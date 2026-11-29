@@ -1,5 +1,12 @@
 {
   "rewrites": [
-    { "source": "/ajira", "destination": "/ajira.html" }
+    {
+      "source": "/ajira",
+      "destination": "/ajira.html"
+    },
+    {
+      "source": "/kazi",
+      "destination": "/kazi.html"
+    }
   ]
 }
