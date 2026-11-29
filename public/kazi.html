@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0B1F45">
+<title>Mahudhurio — Jiko La Bibi JJJ</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#F0F4F8;color:#0B1F45;padding-bottom:40px;min-height:100vh}
+.hdr{background:linear-gradient(135deg,#0B1F45,#1a3a6e);color:#fff;text-align:center;padding:18px 14px}
+.hdr h1{font-family:Georgia,serif;font-size:20px;color:#D4AF37}
+.hdr p{font-size:11px;opacity:.75;margin-top:3px}
+.wrap{max-width:460px;margin:0 auto;padding:14px}
+.card{background:#fff;border:1px solid rgba(11,31,69,.1);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 2px 12px rgba(11,31,69,.06)}
+label{display:block;font-size:11px;font-weight:700;color:rgba(11,31,69,.6);margin:12px 0 4px;text-transform:uppercase;letter-spacing:.5px}
+label:first-child{margin-top:0}
+select,input{width:100%;padding:13px 12px;border:1px solid rgba(11,31,69,.2);border-radius:10px;font-size:17px;color:#0B1F45;outline:none;background:#fff;font-family:Arial}
+select:focus,input:focus{border-color:#B8860B}
+input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
+.go{width:100%;margin-top:16px;padding:18px 10px;border:none;border-radius:14px;font-size:18px;font-weight:800;color:#fff;cursor:pointer;background:#0F766E}
+.go.out{background:#B42318}
+.go:disabled{opacity:.5;cursor:default}
+.msg{margin-top:12px;padding:12px;border-radius:10px;font-size:13px;line-height:1.5}
+.msg.bad{background:#FEE4E2;color:#7A271A;border:1px solid #FDA29B}
+.msg.warn{background:#FEF0C7;color:#7A2E0E;border:1px solid #FEC84B}
+.ok{text-align:center;padding:6px 0}
+.ok .big{font-size:54px;line-height:1}
+.ok h2{font-family:Georgia,serif;font-size:20px;margin:8px 0 4px;color:#0F766E}
+.ok.out h2{color:#B42318}
+.ok p{font-size:13px;color:rgba(11,31,69,.7);line-height:1.6}
+.wa{display:block;text-align:center;margin-top:10px;padding:13px;border-radius:12px;background:#128C7E;color:#fff;text-decoration:none;font-weight:700;font-size:14px}
+.sm{font-size:11px;color:rgba(11,31,69,.55);text-align:center;margin-top:14px;line-height:1.6}
+.spin{display:inline-block;width:16px;height:16px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="hdr"><h1>🕘 Mahudhurio / Attendance</h1><p>Unyamwezini Jiko La Bibi JJJ</p></div>
+<div class="wrap">
+  <div class="card" id="formCard">
+    <label for="who">Jina lako / Your name</label>
+    <select id="who"><option value="">Inapakia… / Loading…</option></select>
+    <label for="pin">PIN yako / Your PIN</label>
+    <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••">
+    <button id="go" class="go" disabled>Chagua jina / Pick your name</button>
+    <div id="msg"></div>
+    <p class="sm">📍 Simu yako itatuma mahali ulipo wakati unabonyeza tu. Hakikisha <b>Location / Mahali</b> imewashwa.<br>Your phone shares its location only at the moment you tap. Make sure Location is turned on.</p>
+  </div>
+  <div class="card hide" id="doneCard"></div>
+</div>
+<script>
+var SB_URL="https://dodnrnefvtbkzusquubu.supabase.co";
+var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
+var OWNER_WA="255655709024";
+var roster=[];
+var $=function(i){return document.getElementById(i)};
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function rpc(fn,body){
+  return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify(body)})
+    .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()});
+}
+function etTime(iso){var d=new Date(iso);return d.toLocaleTimeString("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit"})+" ET";}
+function etDay(iso){return new Date(iso).toLocaleDateString("en-US",{timeZone:"America/New_York",weekday:"short",month:"short",day:"numeric"});}
+function sel(){return roster.filter(function(r){return r.id===$("who").value})[0]||null}
+function refreshBtn(){
+  var b=$("go"),p=sel();
+  if(!p){b.disabled=true;b.className="go";b.textContent="Chagua jina / Pick your name";return}
+  b.disabled=false;
+  if(p.in){b.className="go out";b.textContent="🔴 TOKA KAZINI / CLOCK OUT"}else{b.className="go";b.textContent="🟢 INGIA KAZINI / CLOCK IN"}
+}
+function loadRoster(){
+  rpc("attendance_roster",{}).then(function(r){
+    roster=Array.isArray(r)?r:[];
+    var s=$("who");
+    if(!roster.length){s.innerHTML='<option value="">Bado hakuna aliyewekewa PIN / No PINs set yet</option>';return}
+    s.innerHTML='<option value="">— Chagua / Select —</option>'+roster.map(function(x){return '<option value="'+x.id+'">'+x.name.replace(/[<>&"]/g,"")+(x.in?" (yupo kazini / in)":"")+'</option>'}).join("");
+    var last=ls("kazi-who");if(last&&roster.some(function(x){return x.id===last}))s.value=last;
+    refreshBtn();
+  }).catch(function(){$("who").innerHTML='<option value="">⚠️ Hakuna mtandao / No internet</option>';$("msg").innerHTML='<div class="msg warn">Hakuna mtandao au huduma haijawekwa. Jaribu tena. / No internet or service not set up. Try again.</div>'});
+}
+function getFix(){
+  return new Promise(function(res,rej){
+    if(!navigator.geolocation){rej({code:"nogeo"});return}
+    var best=null,done=false,wid=null,t=null;
+    function fin(){if(done)return;done=true;try{navigator.geolocation.clearWatch(wid)}catch(e){}clearTimeout(t);if(best)res(best);else rej({code:"timeout"})}
+    wid=navigator.geolocation.watchPosition(function(p){
+      if(!best||p.coords.accuracy<best.acc)best={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};
+      if(best.acc<=30)fin();
+    },function(e){if(e&&e.code===1){if(!done){done=true;clearTimeout(t);try{navigator.geolocation.clearWatch(wid)}catch(x){}rej({code:"denied"})}}},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+    t=setTimeout(fin,13000);
+  });
+}
+function showMsg(cls,html){$("msg").innerHTML='<div class="msg '+cls+'">'+html+'</div>'}
+function waLink(p,dist){
+  var t="Habari, naomba idhini ya mahudhurio. Jina: "+(p?p.name:"")+". Niko mgahawani lakini mfumo unasema nipo mita "+dist+" kutoka mahali. / Please approve my attendance. I am at the restaurant but the system says I am "+dist+" m away.";
+  return "https://wa.me/"+OWNER_WA+"?text="+encodeURIComponent(t);
+}
+var busy=false;
+function go(){
+  if(busy)return;var p=sel();if(!p)return;
+  var pin=$("pin").value.replace(/\D/g,"");
+  if(pin.length<4){showMsg("bad","Weka PIN yako (tarakimu 4–6). / Enter your PIN (4–6 digits).");return}
+  busy=true;var b=$("go");b.disabled=true;b.innerHTML='<span class="spin"></span>Inatafuta mahali… / Finding location…';$("msg").innerHTML="";
+  getFix().then(function(f){
+    b.innerHTML='<span class="spin"></span>Inatuma… / Sending…';
+    return rpc("attendance_clock",{p_staff_id:p.id,p_pin:pin,p_lat:f.lat,p_lng:f.lng,p_acc:f.acc});
+  }).then(function(r){
+    busy=false;
+    if(r&&r.ok){
+      ls("kazi-who",p.id);$("pin").value="";
+      var out=r.action==="out";
+      $("formCard").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
+      d.innerHTML='<div class="ok'+(out?" out":"")+'"><div class="big">'+(out?"👋":"✅")+'</div><h2>'+(out?"Umetoka kazini / Clocked out":"Umeingia kazini / Clocked in")+'</h2><p><b>'+r.name+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+(r.duplicate?"<br>(tayari imerekodiwa / already recorded)":"")+'</p></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
+      return;
+    }
+    refreshBtn();
+    var c=r&&r.code;
+    if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
+    else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+" kisha ujaribu tena. / Too many tries. Wait "+r.minutes+" min.");
+    else if(c==="too_far")showMsg("warn","📍 Mfumo unaona uko mita <b>"+r.distance+"</b> kutoka mgahawani (ruhusa ni mita "+r.radius+"). Jaribu tena ukiwa ndani ya mgahawa. Ikiendelea, tuma ombi kwa WhatsApp.<br>The system sees you "+r.distance+" m from the restaurant (limit "+r.radius+" m). Try again inside. If it keeps failing, ask on WhatsApp.<a class=\"wa\" href=\""+waLink(p,r.distance)+"\" target=\"_blank\" rel=\"noopener\">💬 Omba idhini kwa WhatsApp / Ask on WhatsApp</a>");
+    else if(c==="weak_gps")showMsg("warn","📡 Ishara ya GPS ni dhaifu (±"+r.accuracy+" m). Simama karibu na dirisha au mlango na ujaribu tena. / GPS signal is weak. Move near a window or door and try again.");
+    else if(c==="not_configured")showMsg("warn","⚙️ Mmiliki hajaweka mahali pa mgahawa bado. / The owner has not set the restaurant location yet.");
+    else if(c==="inactive"||c==="no_pin")showMsg("bad","Akaunti hii haifanyi kazi. Wasiliana na mmiliki. / This account is not active. Contact the owner.");
+    else showMsg("warn","Hitilafu. Jaribu tena. / Something went wrong. Try again.");
+  }).catch(function(e){
+    busy=false;refreshBtn();
+    var c=e&&e.code;
+    if(c==="denied")showMsg("bad","📍 Location imezuiwa. Washa <b>Location / Mahali</b> kwa tovuti hii (kitufe cha kufuli kando ya anwani → Ruhusa → Mahali → Ruhusu), kisha ujaribu tena.<br>Location is blocked. Allow Location for this site, then try again.");
+    else if(c==="nogeo")showMsg("bad","Simu hii haitumii GPS kwenye kivinjari hiki. Tumia Chrome. / This browser has no GPS. Use Chrome.");
+    else if(c==="timeout")showMsg("warn","Imeshindwa kupata mahali. Washa GPS, simama karibu na dirisha, jaribu tena. / Could not get location. Turn on GPS, move near a window, try again.");
+    else showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.");
+  });
+}
+$("who").addEventListener("change",refreshBtn);
+$("go").addEventListener("click",go);
+$("pin").addEventListener("keydown",function(e){if(e.key==="Enter")go()});
+loadRoster();
+</script>
+</body>
+</html>
