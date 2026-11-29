@@ -112,7 +112,7 @@ export default function Mascot({ goMenu }) {
         sprite.draggable = false;
         sprite.setAttribute("aria-hidden", "true");
         Object.assign(sprite.style, {
-          position: "absolute", top: "0", left: "0", width: "clamp(132px, 43vw, 220px)",
+          position: "absolute", top: "0", left: "0", width: "clamp(112px, 33vw, 175px)",
           height: "auto", display: "block", pointerEvents: "none", userSelect: "none",
           transform: "translate3d(-1000px,0,0)",
         });
