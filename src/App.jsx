@@ -13,6 +13,7 @@ import ItemModal    from "./components/ItemModal";
 import CartDrawer   from "./components/CartDrawer";
 import CheckoutModal from "./components/CheckoutModal";
 import AdminPage    from "./pages/AdminPage";
+import Mascot       from "./components/Mascot";
 
 const GOLD  = "#D4AF37";
 const NAVY  = "#0B1F45";
@@ -351,6 +352,7 @@ export default function App() {
       {page!=="admin" && <Footer/>}
 
       {page!=="admin" && <InstallPrompt/>}
+      {page==="home" && !(cartOpen||checkoutOpen||configItem||drawerOpen) && <Mascot goMenu={() => navigate("menu")} />}
       {page!=="admin" && <BottomNav page={page} setPage={navigate} onCartClick={() => setCartOpen(true)} cartCount={count} />}
 
       <MenuDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} go={p => { setDrawerOpen(false); navigate(p); }} />
