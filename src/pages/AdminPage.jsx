@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-26 · 28 Nov 2026, Mshauri reasons";
+const APP_VERSION = "V4.0-27 · 28 Nov 2026, Mshauri polish";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4248,13 +4248,22 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems){
     const mix={}; S.forEach(r=>{const k=r.service_type||"other";mix[k]=(mix[k]||0)+rev(r);});
     const C=costs.filter(r=>r.cost_date>=from28&&r.cost_date<=td); const cc={}; C.forEach(r=>{const k=r.category||"other";cc[k]=(cc[k]||0)+(Number(r.amount)||0);});
     const costTotal=Object.values(cc).reduce((x,y)=>x+y,0);
+    const from60=dayAdd(td,-59); const d60={rev:{},cost:{}};
+    sales.forEach(r=>{ if(r.sale_date>=from60&&r.sale_date<=td) d60.rev[r.sale_date]=(d60.rev[r.sale_date]||0)+rev(r); });
+    costs.forEach(r=>{ if(r.cost_date>=from60&&r.cost_date<=td) d60.cost[r.cost_date]=(d60.cost[r.cost_date]||0)+(Number(r.amount)||0); });
+    const sortR=o=>Object.fromEntries(Object.entries(o).sort().map(([k,v])=>[k,Math.round(v)]));
+    const daily60={rev:sortR(d60.rev),cost:sortR(d60.cost)};
+    const weekly={}; const monthly={};
+    sales.forEach(r=>{ const d=new Date(r.sale_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); weekly[wk]=(weekly[wk]||0)+rev(r); const mo=r.sale_date.slice(0,7); monthly[mo]=(monthly[mo]||0)+rev(r); });
+    const weeklyKeys=Object.keys(weekly).sort().slice(-12); const weeklyOut=Object.fromEntries(weeklyKeys.map(k=>[k,Math.round(weekly[k])]));
+    const monthlyOut=Object.fromEntries(Object.keys(monthly).sort().slice(-12).map(k=>[k,Math.round(monthly[k])]));
     const dates=sales.map(r=>r.sale_date).sort();
     return {
       asOf:td, timezoneNote:"Dates are Eastern Time; the restaurant is in Dar es Salaam (East Africa Time, 7-8 hours ahead).", currency:"TZS", weekStartsOn:"Saturday",
       dataCoverage:{firstSale:dates[0]||null,lastSale:dates[dates.length-1]||null,daysWithSalesLast28:Object.keys(byDay).length},
       revenue:{last7Days:Math.round(last7),previous7Days:Math.round(prev7),last28Days:Math.round(last28)},
       salesByWeekdayAvg:byWeekday,
-      dailyRevenueLast28:Object.fromEntries(Object.entries(byDay).sort().map(([d,v])=>[d,Math.round(v)])),
+      dailyRevenue60:daily60.rev, dailyCosts60:daily60.cost, weeklyRevenue_weekStartsSaturday:weeklyOut, monthlyRevenue:monthlyOut,
       topItemsLast28:top.slice(0,12).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
       slowestSoldItemsLast28:top.slice(-6).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
       serviceMixRevenueLast28:Object.fromEntries(Object.entries(mix).map(([k,v])=>[k,Math.round(v)])),
@@ -4263,6 +4272,25 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems){
       activeStaffCount:(staff||[]).filter(s=>s.active!==false).length, customMenuItems:(customItems||[]).length,
     };
   }catch(e){ return null; }
+}
+// Safe mini-markdown for AI answers: **bold**, *italic*, # headings, bullets, --- rules (React elements only, no HTML injection).
+function mdInline(str,keyp){
+  return String(str).split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).filter(x=>x!=="").map((x,i)=>{
+    if(/^\*\*[^*]+\*\*$/.test(x)) return <b key={keyp+i}>{x.slice(2,-2)}</b>;
+    if(/^\*[^*\s][^*]*\*$/.test(x)) return <i key={keyp+i}>{x.slice(1,-1)}</i>;
+    return x;
+  });
+}
+function MdLite({text,color,border}){
+  const lines=String(text||"").replace(/\r/g,"").split("\n");
+  return <div>{lines.map((ln,i)=>{
+    const L=ln.trim();
+    if(!L) return <div key={i} style={{height:7}}/>;
+    if(/^[-_*]{3,}$/.test(L)) return <div key={i} style={{borderTop:"1px solid "+border,margin:"8px 0"}}/>;
+    const h=L.match(/^#{1,4}\s+(.*)$/); if(h) return <div key={i} style={{fontWeight:800,margin:"8px 0 2px"}}>{mdInline(h[1].replace(/\*\*/g,""),i+"h")}</div>;
+    const b=L.match(/^(?:[*•-]|\d+[.)])\s+(.*)$/); if(b){ const num=L.match(/^(\d+[.)])/); return <div key={i} style={{display:"flex",gap:6,margin:"2px 0"}}><span style={{flex:"0 0 auto",minWidth:12}}>{num?num[1]:"•"}</span><span style={{minWidth:0,overflowWrap:"anywhere"}}>{mdInline(b[1],i+"b")}</span></div>; }
+    return <div key={i} style={{margin:"2px 0",overflowWrap:"anywhere"}}>{mdInline(L,i+"p")}</div>;
+  })}</div>;
 }
 function AdvisorTab(){
   const {t}=useT();
@@ -4406,13 +4434,13 @@ function AdvisorTab(){
               {f.ms?<span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>{Math.round(f.ms/1000)}s</span>:null}
               <button onClick={()=>copy(item.id,f.text)} style={{marginLeft:"auto",background:"none",border:"1px solid "+t.border,color:t.dim,borderRadius:7,padding:"3px 8px",fontSize:10,cursor:"pointer",flexShrink:0}}>{copied===item.id?"✓":"📋 Nakili / Copy"}</button>
             </div>
-            <div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.65,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{f.text}</div>
+            <div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.6}}><MdLite text={f.text} border={t.border}/></div>
             {det.length>0&&<button onClick={()=>setOpen(o=>({...o,[item.id]:!o[item.id]}))} style={{marginTop:8,background:"none",border:"none",color:t.dim,fontSize:10.5,fontWeight:700,cursor:"pointer",padding:0}}>{open[item.id]?"▲ Ficha majibu ya kila AI / Hide each AI":"▼ Angalia majibu ya kila AI / See each AI ("+det.filter(r=>r.ok).length+"/"+det.length+")"}</button>}
           </div>
           {open[item.id]&&det.map((r,i)=>{ const pp=P(r.provider); return (
             <div key={i} style={{border:"1px solid "+pp.c+"44",borderLeft:"3px solid "+pp.c,borderRadius:10,padding:"8px 10px",marginTop:6}}>
               <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:pp.c,marginBottom:4}}>{pp.name}{r.model?<span style={{fontWeight:500,color:t.dim2}}> · {r.model}</span>:null}</div>
-              {r.ok&&r.text?<div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.6,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{r.text}</div>
+              {r.ok&&r.text?<div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.55}}><MdLite text={r.text} border={t.border}/></div>
                 :<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,lineHeight:1.5,overflowWrap:"anywhere"}}>Haikujibu: {errShort(r)} / No answer.{r.detail?<div style={{color:t.dim,marginTop:3}}>{String(r.detail).slice(0,240)}</div>:null}</div>}
             </div>); })}
         </div>); })}
