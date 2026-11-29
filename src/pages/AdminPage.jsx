@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-27 · 28 Nov 2026, Mshauri polish";
+const APP_VERSION = "V4.0-28 · 29 Nov 2026, Mshauri full history";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4255,7 +4255,12 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems){
     const daily60={rev:sortR(d60.rev),cost:sortR(d60.cost)};
     const weekly={}; const monthly={};
     sales.forEach(r=>{ const d=new Date(r.sale_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); weekly[wk]=(weekly[wk]||0)+rev(r); const mo=r.sale_date.slice(0,7); monthly[mo]=(monthly[mo]||0)+rev(r); });
-    const weeklyKeys=Object.keys(weekly).sort().slice(-12); const weeklyOut=Object.fromEntries(weeklyKeys.map(k=>[k,Math.round(weekly[k])]));
+    const weeklyC={}; const monthlyC={};
+    costs.forEach(r=>{ const d=new Date(r.cost_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); const a=Number(r.amount)||0; weeklyC[wk]=(weeklyC[wk]||0)+a; const mo=r.cost_date.slice(0,7); monthlyC[mo]=(monthlyC[mo]||0)+a; });
+    const allItems={}; sales.forEach(r=>{ const n=r.item_name||r.item_id||"?"; const o=allItems[n]||(allItems[n]={name:n,qty:0,revenue:0}); o.qty+=Number(r.quantity)||0; o.revenue+=rev(r); });
+    const topAll=Object.values(allItems).sort((a,b)=>b.revenue-a.revenue).slice(0,10).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)}));
+    const lastK=(o,n)=>Object.fromEntries(Object.keys(o).sort().slice(-n).map(k=>[k,Math.round(o[k])]));
+    const weeklyKeys=Object.keys(weekly).sort().slice(-30); const weeklyOut=Object.fromEntries(weeklyKeys.map(k=>[k,Math.round(weekly[k])]));
     const monthlyOut=Object.fromEntries(Object.keys(monthly).sort().slice(-12).map(k=>[k,Math.round(monthly[k])]));
     const dates=sales.map(r=>r.sale_date).sort();
     return {
@@ -4263,7 +4268,7 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems){
       dataCoverage:{firstSale:dates[0]||null,lastSale:dates[dates.length-1]||null,daysWithSalesLast28:Object.keys(byDay).length},
       revenue:{last7Days:Math.round(last7),previous7Days:Math.round(prev7),last28Days:Math.round(last28)},
       salesByWeekdayAvg:byWeekday,
-      dailyRevenue60:daily60.rev, dailyCosts60:daily60.cost, weeklyRevenue_weekStartsSaturday:weeklyOut, monthlyRevenue:monthlyOut,
+      dailyRevenue60:daily60.rev, dailyCosts60:daily60.cost, weeklyRevenue_weekStartsSaturday:weeklyOut, weeklyCosts_weekStartsSaturday:lastK(weeklyC,30), monthlyRevenue:monthlyOut, monthlyCosts:lastK(monthlyC,12), topItemsAllTime:topAll,
       topItemsLast28:top.slice(0,12).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
       slowestSoldItemsLast28:top.slice(-6).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
       serviceMixRevenueLast28:Object.fromEntries(Object.entries(mix).map(([k,v])=>[k,Math.round(v)])),
@@ -4307,7 +4312,18 @@ function AdvisorTab(){
   const [showSetup,setShowSetup]=useState(false);
   const [msg,setMsg]=useState("");
   const [copied,setCopied]=useState("");
-  const ctx=useMemo(()=>buildAdvisorContext(allSales,allCosts,staff,customItems),[allSales,allCosts,staff,customItems]);
+  const [hist,setHist]=useState({sales:null,costs:null,state:"loading",n:0,from:null});
+  useEffect(()=>{ let dead=false; (async()=>{
+    try{
+      const {supabase}=await import("../lib/supabase"); if(!supabase){ setHist(h=>({...h,state:"local"})); return; }
+      const page=async(table,cols,col)=>{ let out=[],from=0; for(let i=0;i<80;i++){ const {data,error}=await supabase.from(table).select(cols).gte(col,BUSINESS_START_DATE).order(col,{ascending:true}).range(from,from+999); if(error) throw error; out=out.concat(data||[]); if(!data||data.length<1000) break; from+=1000; } return out; };
+      const [sales,costs]=await Promise.all([ page("sales","sale_date,item_id,item_name,section_id,quantity,unit_price,total_price,service_type","sale_date"), page("daily_costs","cost_date,category,amount","cost_date") ]);
+      if(dead) return;
+      const ds=sales.map(r=>r.sale_date).sort();
+      setHist({sales,costs,state:"ok",n:sales.length,from:ds[0]||null});
+    }catch(e){ if(!dead) setHist(h=>({...h,state:"err"})); }
+  })(); return ()=>{dead=true;}; },[]);
+  const ctx=useMemo(()=>buildAdvisorContext(hist.sales||allSales,hist.costs||allCosts,staff,customItems),[hist,allSales,allCosts,staff,customItems]);
 
   async function errInfo(error){
     try{ if(error&&error.context&&typeof error.context.json==="function"){ const j=await error.context.json(); return {status:error.context.status,...j}; } }catch(e){}
@@ -4407,6 +4423,7 @@ function AdvisorTab(){
       <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
         {status&&ADV_PROVIDERS.map(p=>{ const ok=configured.includes(p.k); return <button key={p.k} onClick={()=>{ if(!ok) setShowSetup(true); }} title={ok?p.name+" imeunganishwa":"Unganisha "+p.name} style={{background:ok?p.c+"1f":"transparent",border:"1px solid "+(ok?p.c+"77":t.border),color:ok?p.c:t.dim2,borderRadius:99,padding:"4px 9px",fontSize:10.5,fontWeight:700,cursor:ok?"default":"pointer"}}>{ok?"✓ ":"+ "}{p.name}</button>; })}
         <label style={{display:"flex",alignItems:"center",gap:5,fontFamily:"sans-serif",fontSize:10.5,color:t.text,cursor:"pointer",marginLeft:"auto"}}><input type="checkbox" checked={useData} onChange={e=>setUseData(e.target.checked)}/> 📊 Takwimu zangu / My numbers</label>
+        <span style={{flexBasis:"100%",fontFamily:"sans-serif",fontSize:9.5,color:t.dim2,textAlign:"right"}}>{hist.state==="loading"?"📚 Inapakia historia… / Loading history…":hist.state==="ok"?"📚 Historia: "+(hist.from||"—")+" → leo / today · "+hist.n+" mauzo / sales":"📚 Historia haikupakiwa — natumia ilichopakiwa / history not loaded, using what is loaded"}</span>
         {status&&status.cap!=null&&<span style={{flexBasis:"100%",fontFamily:"sans-serif",fontSize:9.5,color:t.dim2,textAlign:"right"}}>Leo / Today: {status.used==null?"—":status.used}/{status.cap}</span>}
       </div>
 
