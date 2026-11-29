@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-28 · 29 Nov 2026, Mshauri full history";
+const APP_VERSION = "V4.0-29 · 29 Nov 2026, Mshauri easy cards";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4297,6 +4297,54 @@ function MdLite({text,color,border}){
     return <div key={i} style={{margin:"2px 0",overflowWrap:"anywhere"}}>{mdInline(L,i+"p")}</div>;
   })}</div>;
 }
+// Turns the AI's JSON answer into a short, scannable card. Anything that is not valid JSON falls back to MdLite.
+function parseAdvice(txt){
+  try{
+    let s=String(txt||"").trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
+    const a=s.indexOf("{"), b=s.lastIndexOf("}"); if(a<0||b<=a) return null;
+    const o=JSON.parse(s.slice(a,b+1)); if(!o||typeof o.headline!=="string"||!o.headline.trim()) return null;
+    const c=(x,n)=>String(x==null?"":x).replace(/\*+/g,"").trim().slice(0,n);
+    const tone=x=>["good","ok","warn","bad"].includes(x)?x:"ok";
+    const arr=(x,n)=>Array.isArray(x)?x.slice(0,n):[];
+    return {
+      headline:c(o.headline,220), mood:tone(o.mood),
+      numbers:arr(o.numbers,4).filter(n=>n&&n.label&&n.value!=null&&String(n.value)!=="").map(n=>({label:c(n.label,40),value:c(n.value,30),note:c(n.note,50),tone:tone(n.tone)})),
+      why:arr(o.why,3).map(x=>c(x,160)).filter(Boolean),
+      actions:arr(o.actions,3).map(x=>typeof x==="string"?{do:c(x,160),impact:"med"}:{do:c(x&&x.do,160),impact:["high","med","low"].includes(x&&x.impact)?x.impact:"med"}).filter(x=>x.do),
+      first_step:c(o.first_step,200), ask_me:c(o.ask_me,160), caveat:c(o.caveat,200),
+    };
+  }catch(e){ return null; }
+}
+function adviceToText(a){
+  const L=[a.headline]; if(a.numbers.length) L.push("",...a.numbers.map(n=>"• "+n.label+": "+n.value+(n.note?" ("+n.note+")":"")));
+  if(a.why.length) L.push("","Kwa nini / Why:",...a.why.map(x=>"• "+x));
+  if(a.actions.length) L.push("","Fanya hivi / Do this:",...a.actions.map((x,i)=>(i+1)+". "+x.do));
+  if(a.first_step) L.push("","Anza leo / Start today: "+a.first_step); if(a.caveat) L.push("","⚠️ "+a.caveat);
+  return L.join("\n");
+}
+function AdviceCard({a,t,onAsk,compact}){
+  const TC={good:t.gr,ok:t.bl,warn:"#D9822B",bad:t.rd}; const MI={good:"🟢",ok:"🟡",warn:"🟠",bad:"🔴"};
+  const IM={high:["🔥","Muhimu / High"],med:["⚡","Wastani / Medium"],low:["🌱","Kidogo / Low"]};
+  const lab={fontFamily:"sans-serif",fontSize:10,fontWeight:800,color:t.dim2,textTransform:"uppercase",letterSpacing:"0.6px",margin:"12px 0 5px"};
+  const base={fontFamily:"sans-serif",color:t.text,lineHeight:1.45};
+  return <div style={base}>
+    <div style={{display:"flex",gap:8,alignItems:"flex-start"}}><span style={{fontSize:compact?14:18,lineHeight:1.2}}>{MI[a.mood]}</span><div style={{fontSize:compact?13:15.5,fontWeight:800,lineHeight:1.35,minWidth:0,overflowWrap:"anywhere"}}>{a.headline}</div></div>
+    {a.numbers.length>0&&<div style={{display:"grid",gridTemplateColumns:a.numbers.length===1?"1fr":"1fr 1fr",gap:8,marginTop:10}}>
+      {a.numbers.map((n,i)=><div key={i} style={{borderLeft:"3px solid "+TC[n.tone],background:TC[n.tone]+"14",borderRadius:8,padding:"7px 9px",minWidth:0}}>
+        <div style={{fontSize:10,color:t.dim,lineHeight:1.25,overflowWrap:"anywhere"}}>{n.label}</div>
+        <div style={{fontSize:compact?15:18,fontWeight:800,color:TC[n.tone],lineHeight:1.2,overflowWrap:"anywhere"}}>{n.value}</div>
+        {n.note&&<div style={{fontSize:9.5,color:t.dim2,lineHeight:1.25,overflowWrap:"anywhere"}}>{n.note}</div>}
+      </div>)}
+    </div>}
+    {a.why.length>0&&<div><div style={lab}>💡 Kwa nini / Why</div>{a.why.map((x,i)=><div key={i} style={{display:"flex",gap:6,fontSize:12.5,margin:"3px 0"}}><span style={{flex:"0 0 auto"}}>•</span><span style={{minWidth:0,overflowWrap:"anywhere"}}>{x}</span></div>)}</div>}
+    {a.actions.length>0&&<div><div style={lab}>✅ Fanya hivi / Do this</div>{a.actions.map((x,i)=><div key={i} style={{display:"flex",gap:8,alignItems:"flex-start",background:t.bg4,border:"1px solid "+t.border,borderRadius:10,padding:"8px 9px",margin:"5px 0"}}>
+      <span style={{flex:"0 0 22px",height:22,borderRadius:"50%",background:t.gold,color:"#fff",fontSize:11,fontWeight:800,display:"grid",placeItems:"center"}}>{i+1}</span>
+      <div style={{minWidth:0,flex:1}}><div style={{fontSize:12.5,fontWeight:600,overflowWrap:"anywhere"}}>{x.do}</div><div style={{fontSize:9.5,color:t.dim2,marginTop:2}}>{IM[x.impact][0]} {IM[x.impact][1]}</div></div></div>)}</div>}
+    {a.first_step&&<div style={{marginTop:10,background:t.gold+"1a",border:"1.5px solid "+t.gold,borderRadius:12,padding:"9px 11px"}}><div style={{fontSize:10,fontWeight:800,color:t.gold,textTransform:"uppercase",letterSpacing:"0.6px"}}>👉 Anza leo / Start today</div><div style={{fontSize:13,fontWeight:700,marginTop:3,overflowWrap:"anywhere"}}>{a.first_step}</div></div>}
+    {a.ask_me&&onAsk&&<button onClick={()=>onAsk(a.ask_me)} style={{marginTop:10,width:"100%",textAlign:"left",background:"transparent",border:"1px dashed "+t.gold,color:t.text,borderRadius:10,padding:"8px 10px",fontSize:12,cursor:"pointer",fontFamily:"sans-serif",overflowWrap:"anywhere"}}>💬 {a.ask_me} <b style={{color:t.gold}}>→ Jibu / Answer</b></button>}
+    {a.caveat&&<div style={{marginTop:8,fontSize:10.5,color:t.dim,lineHeight:1.4,overflowWrap:"anywhere"}}>⚠️ {a.caveat}</div>}
+  </div>;
+}
 function AdvisorTab(){
   const {t}=useT();
   const {allSales,allCosts,staff,customItems}=useAdmin();
@@ -4449,15 +4497,15 @@ function AdvisorTab(){
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
               <span style={{fontFamily:"sans-serif",fontSize:12,fontWeight:800,color:p.c}}>{f.provider==="combined"?"🤝 Mshauri Mkuu / Combined AI":f.provider==="local"?"📊 Mshauri wa Msingi / Basic":p.name}</span>
               {f.ms?<span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>{Math.round(f.ms/1000)}s</span>:null}
-              <button onClick={()=>copy(item.id,f.text)} style={{marginLeft:"auto",background:"none",border:"1px solid "+t.border,color:t.dim,borderRadius:7,padding:"3px 8px",fontSize:10,cursor:"pointer",flexShrink:0}}>{copied===item.id?"✓":"📋 Nakili / Copy"}</button>
+              <button onClick={()=>{ const ad=parseAdvice(f.text); copy(item.id,ad?adviceToText(ad):f.text); }} style={{marginLeft:"auto",background:"none",border:"1px solid "+t.border,color:t.dim,borderRadius:7,padding:"3px 8px",fontSize:10,cursor:"pointer",flexShrink:0}}>{copied===item.id?"✓":"📋 Nakili / Copy"}</button>
             </div>
-            <div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.6}}><MdLite text={f.text} border={t.border}/></div>
+            {(()=>{ const adv=parseAdvice(f.text); return adv?<AdviceCard a={adv} t={t} onAsk={busy?null:send}/>:<div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.6}}><MdLite text={f.text} border={t.border}/></div>; })()}
             {det.length>0&&<button onClick={()=>setOpen(o=>({...o,[item.id]:!o[item.id]}))} style={{marginTop:8,background:"none",border:"none",color:t.dim,fontSize:10.5,fontWeight:700,cursor:"pointer",padding:0}}>{open[item.id]?"▲ Ficha majibu ya kila AI / Hide each AI":"▼ Angalia majibu ya kila AI / See each AI ("+det.filter(r=>r.ok).length+"/"+det.length+")"}</button>}
           </div>
           {open[item.id]&&det.map((r,i)=>{ const pp=P(r.provider); return (
             <div key={i} style={{border:"1px solid "+pp.c+"44",borderLeft:"3px solid "+pp.c,borderRadius:10,padding:"8px 10px",marginTop:6}}>
               <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:pp.c,marginBottom:4}}>{pp.name}{r.model?<span style={{fontWeight:500,color:t.dim2}}> · {r.model}</span>:null}</div>
-              {r.ok&&r.text?<div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.55}}><MdLite text={r.text} border={t.border}/></div>
+              {r.ok&&r.text?(()=>{ const adv=parseAdvice(r.text); return adv?<AdviceCard a={adv} t={t} compact/>:<div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.55}}><MdLite text={r.text} border={t.border}/></div>; })()
                 :<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,lineHeight:1.5,overflowWrap:"anywhere"}}>Haikujibu: {errShort(r)} / No answer.{r.detail?<div style={{color:t.dim,marginTop:3}}>{String(r.detail).slice(0,240)}</div>:null}</div>}
             </div>); })}
         </div>); })}
