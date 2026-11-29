@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-22 · 28 Nov 2026, AI Mshauri";
+const APP_VERSION = "V4.0-23 · 28 Nov 2026, AI Mshauri tab";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4590,7 +4590,7 @@ function ChuoTab() {
       </ChuoSection>
 
       <ChuoSection icon="🧠" color={t.pu} titleSw="Mshauri / AI Advisor" titleEn="Ask Claude, Gemini, ChatGPT and Grok" isOpen={open==="mshauri"} onToggle={()=>toggle("mshauri")}>
-        <ChuoBullet title="Ni nini? / What is it?" body="Zaidi → Mshauri. Uliza swali lolote kuhusu biashara, Goba, wateja na utamaduni, upate jibu la kibinadamu na hatua za kufanya wiki hii. / More → Mshauri. Ask anything about the business, Goba, customers and culture and get a human answer with first steps for this week."/>
+        <ChuoBullet title="Ni nini? / What is it?" body="Tabu ya Mshauri (uso wa tabasamu 🙂) iko juu karibu na Leo. Uliza swali lolote kuhusu biashara, Goba, wateja na utamaduni, upate jibu la kibinadamu na hatua za kufanya wiki hii. / The Mshauri tab (smiling face) sits at the top next to Leo. Ask anything about the business, Goba, customers and culture and get a human answer with first steps for this week."/>
         <ChuoBullet title="Washauri wanne / Four advisors" body="Chagua Claude, Gemini, ChatGPT au Grok — au 'Uliza wote' upate maoni manne. 'Unganisha' hutengeneza mpango mmoja kutoka kwa majibu. Jina lenye 'haijawekwa' linahitaji ufunguo (angalia 'Jinsi ya kuweka'). / Pick one or ask all and compare. Combine merges the answers into one plan. 'Not set' means that advisor still needs its key."/>
         <ChuoBullet title="Takwimu zako / Your numbers" body="Ukiwasha 'Tumia takwimu zangu', mshauri anaona jumla za mauzo, vyakula vinavyouzwa, gharama na siku nzuri/mbaya. HAAONI namba za simu za wateja wala majina au mishahara ya wafanyakazi. / With 'Use my numbers' on, the advisor sees sales totals, top dishes, costs and best/slowest days. It never sees customer phones, or staff names or salaries."/>
         <ChuoBullet title="Eleza biashara yako / Tell it more" body="Andika maelezo kama jiko la mkaa, mgao wa umeme, wateja wengi ni familia. Washauri wote wataisoma kila mara. / Add notes such as charcoal cooking, power cuts, family customers. Every advisor reads them each time."/>
@@ -4644,6 +4644,7 @@ export default function AdminPage({onExit}) {
   const t = dark ? DARK : LIGHT;
   const PRIMARY_TABS=[
     {key:"leo",    icon:"ti-home",            label:"Leo",     sub:"Today"},
+    {key:"mshauri",icon:"ti-mood-smile",      label:"Mshauri", sub:"AI Advisor"},
     {key:"ingiza", icon:"ti-plus",            label:"Ingiza",  sub:"Input"},
     {key:"ripoti", icon:"ti-chart-bar",       label:"Ripoti",  sub:"Reports"},
     {key:"akili",  icon:"ti-brain",           label:"Akili",   sub:"Analytics"},
@@ -4656,7 +4657,6 @@ export default function AdminPage({onExit}) {
     {key:"waombaji", icon:"ti-user-search", label:"Waombaji", sub:"Applicants"},
     {key:"ajira", icon:"ti-signature", label:"Ajira", sub:"Contracts"},
     {key:"mihuri", icon:"ti-star", label:"Mihuri", sub:"Stamps"},
-    {key:"mshauri", icon:"ti-sparkles", label:"Mshauri", sub:"AI Advisor"},
     {key:"tovuti", icon:"ti-world", label:"Tovuti", sub:"Website"},
     {key:"backup", icon:"ti-cloud-download",  label:"Hifadhi", sub:"Backup"},
     {key:"chuo", icon:"ti-school", label:"Chuo", sub:"Training"},
@@ -4709,7 +4709,7 @@ export default function AdminPage({onExit}) {
         <div style={{background:t.tabBar,borderBottom:"1px solid "+t.border,display:"flex",overflowX:"auto",scrollbarWidth:"none",position:"sticky",top:48,zIndex:39}}>
           {PRIMARY_TABS.map(tb=><button key={tb.key} onClick={()=>setTab(tb.key)} style={{position:"relative",flex:"0 0 auto",padding:"8px 10px",border:"none",background:"none",cursor:"pointer",borderBottom:tab===tb.key?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:52,transition:"all 0.2s"}}>
             {tb.key==="akili"&&mixFlags.length>0&&tab!=="akili"&&<span className="jiko-pulse" aria-label="alert" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71",boxShadow:"0 0 8px 2px "+(mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71")}}/>}
-            <i className={"ti "+tb.icon} style={{fontSize:17,color:tab===tb.key?t.gold:t.dim2}}/>
+            {tb.key==="mshauri"?<span style={{width:24,height:24,borderRadius:"50%",background:tab===tb.key?t.gold:t.gold+"26",display:"grid",placeItems:"center"}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={tab===tb.key?"#fff":t.gold} strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="0.6" fill={tab===tb.key?"#fff":t.gold}/><circle cx="15" cy="10" r="0.6" fill={tab===tb.key?"#fff":t.gold}/><path d="M8.5 14.5c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/></svg></span>:<i className={"ti "+tb.icon} style={{fontSize:17,color:tab===tb.key?t.gold:t.dim2}}/>}
             <span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:tab===tb.key?t.gold:t.text,whiteSpace:"nowrap"}}>{tb.label}</span>
             <span style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:600,color:tab===tb.key?t.gold:t.dim,whiteSpace:"nowrap"}}>{tb.sub}</span>
           </button>)}
