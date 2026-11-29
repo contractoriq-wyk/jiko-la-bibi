@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-24 · 28 Nov 2026, Mshauri unicorn";
+const APP_VERSION = "V4.0-25 · 28 Nov 2026, Mshauri council";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4187,13 +4187,8 @@ function AjiraTab() {
 }
 
 /* ═══ TAB: MSHAURI / AI BUSINESS ADVISOR — Claude, Gemini, ChatGPT and Grok via a secure Supabase Edge Function (keys never touch the phone) ═══ */
-function Unicorn({size=20,fill="#000",style}){
-  return <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" style={style}>
-    <path fill={fill} d="M41 19 L53 2 L45 21 Z"/><path fill={fill} d="M29 17 L31 6 L38 18 Z"/>
-    <path fill={fill} d="M30 15 C34 16 39 18 43 21 C48 25 54 31 58 37 C60 40 59 43 56 44 L52 45 C50 47 47 48 44 47 C42 46 40 47 40 50 C40 54 42 58 45 62 L10 62 C8 54 9 44 12 36 C14 28 19 20 30 15 Z"/>
-    <circle cx="45.5" cy="29" r="1.8" fill="#F6E7B4"/>
-    <g fill="none" stroke="#F6E7B4" strokeWidth="1.6" strokeLinecap="round"><path d="M28 21 C22 26 19 33 18 42"/><path d="M33 24 C27 30 25 38 24 48"/><path d="M38 28 C33 35 31 44 31 54"/></g>
-  </svg>;
+function Unicorn({size=20,style}){
+  return <img src="/mshauri.png?v=24" alt="" width={size} height={size} draggable={false} style={{display:"block",objectFit:"contain",...style}}/>;
 }
 // Built-in analysis from the owner's own numbers — works with no AI key (plain rules, not AI).
 function localAdvice(ctx,q){
@@ -4273,18 +4268,17 @@ function AdvisorTab(){
   const {t}=useT();
   const {allSales,allCosts,staff,customItems}=useAdmin();
   const [status,setStatus]=useState(null);        // {configured:[], used, cap}
-  const [problem,setProblem]=useState("");        // "deploy" | "auth" | "other" | ""
-  const [sel,setSel]=useState([]);
+  const [problem,setProblem]=useState("");        // "deploy" | "auth" | "other" | "local" | ""
   const [useData,setUseData]=useState(true);
   const [q,setQ]=useState("");
   const [busy,setBusy]=useState(false);
+  const [secs,setSecs]=useState(0);
   const [thread,setThread]=useState([]);
-  const [combining,setCombining]=useState(null);
+  const [open,setOpen]=useState({});              // item id -> details expanded
   const [notes,setNotes]=useState(""); const [notesMsg,setNotesMsg]=useState(""); const [showNotes,setShowNotes]=useState(false);
   const [showSetup,setShowSetup]=useState(false);
   const [msg,setMsg]=useState("");
   const [copied,setCopied]=useState("");
-  const endRef=useRef(null);
   const ctx=useMemo(()=>buildAdvisorContext(allSales,allCosts,staff,customItems),[allSales,allCosts,staff,customItems]);
 
   async function errInfo(error){
@@ -4294,8 +4288,10 @@ function AdvisorTab(){
   async function call(body){
     const {supabase}=await import("../lib/supabase");
     if(!supabase) return {error:{local:true}};
-    const {data,error}=await supabase.functions.invoke("ask-advisor",{body});
-    if(error){ const info=await errInfo(error); return {error:info}; }
+    const run=supabase.functions.invoke("ask-advisor",{body});
+    const guard=new Promise(res=>setTimeout(()=>res({data:null,error:{message:"timeout",timeout:true}}),110000));
+    const {data,error}=await Promise.race([run,guard]);
+    if(error){ if(error.timeout) return {error:{timeout:true,message:"timeout"}}; const info=await errInfo(error); return {error:info}; }
     return {data};
   }
   async function loadStatus(){
@@ -4308,7 +4304,6 @@ function AdvisorTab(){
       return;
     }
     setStatus(r.data);
-    setSel(prev=>prev.length?prev:(r.data.configured||[]).slice(0,1));
     if(!(r.data.configured||[]).length) setShowSetup(true);
   }
   useEffect(()=>{ (async()=>{
@@ -4317,43 +4312,37 @@ function AdvisorTab(){
       const {supabase}=await import("../lib/supabase"); if(!supabase) return;
       const {data}=await supabase.from("advisor_chats").select("qid,question,provider,model,answer,ok,created_at").order("created_at",{ascending:false}).limit(60);
       if(data&&data.length){
-        const g={}; data.forEach(r=>{const k=r.qid||r.created_at; const o=g[k]||(g[k]={id:k,qid:r.qid,q:r.question,ts:r.created_at,results:[],combined:null}); if(r.provider==="combined") o.combined={provider:"combined",ok:r.ok,text:r.answer,model:r.model}; else o.results.push({provider:r.provider,ok:r.ok,text:r.ok?r.answer:"",error:r.ok?null:"error",detail:r.ok?"":r.answer,model:r.model});});
-        setThread(Object.values(g).sort((a,b)=>String(a.ts).localeCompare(String(b.ts))).slice(-8));
+        const g={}; data.forEach(r=>{const k=r.qid||r.created_at; const o=g[k]||(g[k]={id:k,qid:r.qid,q:r.question,ts:r.created_at,results:[],final:null}); if(r.provider==="combined"){ if(r.ok) o.final={provider:"combined",ok:true,text:r.answer,model:r.model}; } else o.results.push({provider:r.provider,ok:r.ok,text:r.ok?r.answer:"",error:r.ok?null:"error",detail:r.ok?"":r.answer,model:r.model});});
+        const items=Object.values(g).map(o=>{ if(!o.final){ const a=o.results.find(r=>r.ok&&r.text); if(a) o.final={...a,via:a.provider}; } return o; }).filter(o=>o.final);
+        setThread(items.sort((a,b)=>String(a.ts).localeCompare(String(b.ts))).slice(-8));
       }
       const {data:n}=await supabase.from("advisor_settings").select("value").eq("key","notes").limit(1); if(n&&n[0]) setNotes(n[0].value||"");
     }catch(e){}
   })(); },[]);
+  useEffect(()=>{ if(!busy){ setSecs(0); return; } const id=setInterval(()=>setSecs(s=>s+1),1000); return ()=>clearInterval(id); },[busy]);
 
   const configured=(status&&status.configured)||[];
-  const toggleP=k=>{ if(!configured.includes(k)){ setShowSetup(true); return; } setSel(p=>p.includes(k)?p.filter(x=>x!==k):[...p,k]); };
 
   async function send(text){
     const question=(text||q).trim(); if(!question||busy) return;
-    const use=sel.filter(k=>configured.includes(k));
-    if(!use.length){
-      setMsg(""); setThread(p=>[...p,{id:"l"+Date.now(),qid:null,q:question,ts:new Date().toISOString(),results:[{provider:"local",ok:true,text:localAdvice(ctx,question),model:"takwimu zako / your numbers"}],combined:null}]); setQ(""); return;
-    }
+    const addLocal=(note)=>{ setThread(p=>[...p,{id:"l"+Date.now(),qid:null,q:question,ts:new Date().toISOString(),results:[],final:{provider:"local",ok:true,text:(note?note+"\n\n":"")+localAdvice(ctx,question),model:"takwimu zako / your numbers"}}]); setQ(""); };
+    if(!configured.length){ setMsg(""); addLocal(""); return; }
     setMsg(""); setBusy(true);
-    const history=thread.slice(-3).map(h=>({q:h.q,a:((h.results.find(r=>r.ok)||{}).text)||""})).filter(h=>h.a);
-    const r=await call({action:"ask",question,providers:use,context:useData?ctx:null,history,lang:"auto"});
+    const history=thread.slice(-3).map(h=>({q:h.q,a:(h.final&&h.final.text)||""})).filter(h=>h.a);
+    const r=await call({action:"council",question,providers:configured,context:useData?ctx:null,history,lang:"auto"});
+    setBusy(false);
     if(r.error){
       const e=r.error;
-      setMsg(e.error==="cap"||e.status===429?"Umefikia kikomo cha leo ("+(e.cap||"?")+" majibu). Kesho utaweza tena. / Daily limit reached.":e.status===403?"Akaunti hii si msimamizi. Toka na uingie tena. / This account is not the admin — sign out and in again.":"Imeshindikana: "+(e.error||e.message||"hitilafu")+" / Failed.");
-      setBusy(false); return;
+      if(e.error==="cap"||e.status===429){ setMsg("Umefikia kikomo cha leo ("+(e.cap||"?")+"). Kesho utaweza tena. / Daily limit reached."); return; }
+      if(e.status===403||e.status===401){ setMsg("Akaunti hii si msimamizi. Toka na uingie tena. / This account is not the admin — sign out and in again."); return; }
+      addLocal("⏱️ AI imechelewa au haikupatikana sasa hivi. Hapa kuna uchambuzi wa haraka kutoka takwimu zako; jaribu tena baadaye. / The AI was slow or unreachable. Here is a quick analysis from your numbers; try again later.");
+      return;
     }
     const d=r.data;
-    setThread(p=>[...p,{id:d.qid,qid:d.qid,q:question,ts:new Date().toISOString(),results:d.results,combined:null}]);
+    if(!d.final){ addLocal("⏱️ Washauri wa AI hawakujibu (zimejaa au zimechelewa). Hapa kuna uchambuzi wa haraka kutoka takwimu zako. / The AI advisors did not answer (busy or slow). Here is a quick analysis from your numbers."); }
+    else setThread(p=>[...p,{id:d.qid,qid:d.qid,q:question,ts:new Date().toISOString(),results:d.results||[],final:d.final}]);
     setStatus(s=>s?{...s,used:d.used,cap:d.cap}:s);
-    setQ(""); setBusy(false);
-  }
-  async function combine(item){
-    const answers=item.results.filter(r=>r.ok&&r.text).map(r=>({provider:r.provider,text:r.text}));
-    if(answers.length<2||combining) return;
-    setCombining(item.id);
-    const r=await call({action:"combine",question:item.q,answers,qid:item.qid,lang:"auto"});
-    if(r.error){ setMsg("Imeshindikana kuunganisha / Could not combine: "+(r.error.error||r.error.message||"")); }
-    else setThread(p=>p.map(x=>x.id===item.id?{...x,combined:r.data.result}:x));
-    setCombining(null);
+    setQ("");
   }
   async function saveNotes(){
     setNotesMsg("");
@@ -4364,45 +4353,40 @@ function AdvisorTab(){
     }catch(e){ setNotesMsg("✗ Haikuhifadhiwa / Not saved — "+(e.message||"error")+" (endesha migration_advisor.sql / run migration_advisor.sql)"); }
   }
   function copy(id,text){ try{ navigator.clipboard.writeText(text); }catch(e){ const a=document.createElement("textarea"); a.value=text; document.body.appendChild(a); a.select(); try{document.execCommand("copy");}catch(x){} a.remove(); } setCopied(id); setTimeout(()=>setCopied(""),1500); }
-  const P=k=>ADV_PROVIDERS.find(p=>p.k===k)||{name:k==="combined"?"Mpango Mmoja / One Plan":k==="local"?"Mshauri wa Msingi / Basic advisor":k,c:t.gold,by:""};
-  const errText=r=>r.error==="no_key"?"Ufunguo haujawekwa / Key not set":r.error==="bad_key"?"Ufunguo si sahihi au umeisha / Key is wrong or expired":r.error==="limit"?"Kikomo cha akaunti yake kimefika / Provider rate or credit limit reached":r.error==="timeout"?"Imechukua muda mrefu — jaribu tena / Took too long — try again":"Hitilafu / Error"+(r.detail?": "+r.detail:"");
+  const P=k=>ADV_PROVIDERS.find(p=>p.k===k)||{name:k==="combined"?"Mshauri Mkuu / Combined":k==="local"?"Mshauri wa Msingi / Basic":k,c:t.gold,by:""};
+  const errShort=r=>r.error==="no_key"?"ufunguo haujawekwa":r.error==="bad_key"?"ufunguo si sahihi":r.error==="limit"?"kikomo cha akaunti":r.error==="timeout"?"ilichelewa":"hitilafu";
   const inp={width:"100%",padding:"10px 12px",borderRadius:12,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
   const Step=({n,children})=><div style={{display:"flex",gap:8,marginBottom:8}}><div style={{flex:"0 0 22px",height:22,borderRadius:"50%",background:t.gold,color:"#fff",fontSize:11,fontWeight:800,display:"grid",placeItems:"center"}}>{n}</div><div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.55,minWidth:0,overflowWrap:"anywhere"}}>{children}</div></div>;
+  const nAI=configured.length;
 
   return (
     <div style={{padding:"1rem"}}>
       <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:12}}>
-        <div style={{flex:"0 0 auto",width:52,height:52,borderRadius:"50%",background:"#F6E7B4",border:"2px solid "+t.gold,display:"grid",placeItems:"center"}}><Unicorn size={36}/></div>
+        <div style={{flex:"0 0 auto",width:56,height:56,borderRadius:"50%",background:"#F6E7B4",border:"2px solid "+t.gold,display:"grid",placeItems:"center",overflow:"hidden"}}><Unicorn size={44}/></div>
         <div style={{minWidth:0}}>
           <div style={{fontFamily:"Georgia,serif",fontSize:18,fontWeight:800,color:t.gold,lineHeight:1.2}}>Mshauri wa Biashara</div>
           <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,lineHeight:1.4}}>Uliza chochote kuhusu biashara, Goba, wateja na utamaduni. / Ask about your business, Goba, customers and culture.</div>
         </div>
       </div>
 
-      <div style={{background:t.bg4,border:"1.5px solid "+t.gold+"66",borderRadius:16,padding:10,marginBottom:10}}>
-        <textarea value={q} onChange={e=>setQ(e.target.value.slice(0,2000))} rows={3} placeholder="Andika swali lako hapa… / Type your question here…" style={{...inp,resize:"none",minHeight:70,maxHeight:160,fontSize:14,border:"1px solid "+t.border}} onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey&&window.matchMedia&&window.matchMedia("(min-width: 700px)").matches){ e.preventDefault(); send(); } }}/>
-        <button onClick={()=>send()} disabled={busy||!q.trim()} style={{width:"100%",marginTop:8,background:busy||!q.trim()?t.bg:t.gold,color:busy||!q.trim()?t.dim2:"#fff",border:"1px solid "+(busy||!q.trim()?t.border:t.gold),borderRadius:12,padding:"12px",fontSize:14,fontWeight:800,cursor:"pointer"}}>{busy?"⏳ Washauri wanafikiri… / Thinking…":"🔍 Uliza / Ask"+(sel.filter(k=>configured.includes(k)).length>1?" ("+sel.filter(k=>configured.includes(k)).length+" AI)":"")}</button>
+      <div style={{background:t.bg4,border:"1.5px solid "+t.gold+"66",borderRadius:16,padding:10,marginBottom:8}}>
+        <textarea value={q} onChange={e=>setQ(e.target.value.slice(0,2000))} rows={3} placeholder="Andika swali lako hapa… / Type your question here…" style={{...inp,resize:"none",minHeight:70,maxHeight:160,fontSize:14}} onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey&&window.matchMedia&&window.matchMedia("(min-width: 700px)").matches){ e.preventDefault(); send(); } }}/>
+        <button onClick={()=>send()} disabled={busy||!q.trim()} style={{width:"100%",marginTop:8,background:busy||!q.trim()?t.bg:t.gold,color:busy||!q.trim()?t.dim2:"#fff",border:"1px solid "+(busy||!q.trim()?t.border:t.gold),borderRadius:12,padding:"12px",fontSize:14,fontWeight:800,cursor:"pointer"}}>{busy?"⏳ Washauri "+nAI+" wanashauriana… "+secs+"s":"🔍 Uliza / Ask"}</button>
+        {busy&&<div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,textAlign:"center",marginTop:6,lineHeight:1.4}}>Inachukua sekunde 15–40. Usifunge ukurasa. / Takes 15–40 seconds. Please keep this page open.</div>}
       </div>
       {msg&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,lineHeight:1.5,margin:"0 0 8px"}}>⚠️ {msg}</p>}
 
-      {problem&&problem!=="deploy"&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,marginBottom:8}}>{problem==="auth"?"🔒 Akaunti hii si msimamizi / This account is not the admin":"⚠️ Hitilafu ya muda — "}<button onClick={loadStatus} style={{background:"none",border:"none",color:t.gold,fontWeight:800,cursor:"pointer",fontSize:11,textDecoration:"underline"}}>Angalia tena / Check again</button></div>}
+      <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
+        {status&&ADV_PROVIDERS.map(p=>{ const ok=configured.includes(p.k); return <button key={p.k} onClick={()=>{ if(!ok) setShowSetup(true); }} title={ok?p.name+" imeunganishwa":"Unganisha "+p.name} style={{background:ok?p.c+"1f":"transparent",border:"1px solid "+(ok?p.c+"77":t.border),color:ok?p.c:t.dim2,borderRadius:99,padding:"4px 9px",fontSize:10.5,fontWeight:700,cursor:ok?"default":"pointer"}}>{ok?"✓ ":"+ "}{p.name}</button>; })}
+        <label style={{display:"flex",alignItems:"center",gap:5,fontFamily:"sans-serif",fontSize:10.5,color:t.text,cursor:"pointer",marginLeft:"auto"}}><input type="checkbox" checked={useData} onChange={e=>setUseData(e.target.checked)}/> 📊 Takwimu zangu / My numbers</label>
+        {status&&status.cap!=null&&<span style={{flexBasis:"100%",fontFamily:"sans-serif",fontSize:9.5,color:t.dim2,textAlign:"right"}}>Leo / Today: {status.used==null?"—":status.used}/{status.cap}</span>}
+      </div>
+
+      {problem&&problem!=="deploy"&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,marginBottom:8}}>{problem==="auth"?"🔒 Akaunti hii si msimamizi / This account is not the admin. ":"⚠️ Hitilafu ya muda. / Temporary problem. "}<button onClick={loadStatus} style={{background:"none",border:"none",color:t.gold,fontWeight:800,cursor:"pointer",fontSize:11,textDecoration:"underline"}}>Angalia tena / Check again</button></div>}
       {(problem==="deploy"||(status&&!configured.length))&&<div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",background:t.gold+"14",border:"1px solid "+t.gold+"55",borderRadius:12,padding:"9px 11px",marginBottom:10}}>
         <span style={{flex:"1 1 180px",fontFamily:"sans-serif",fontSize:11,color:t.text,lineHeight:1.5}}>🔌 AI bado haijaunganishwa — nitajibu kwa <b>takwimu zako</b> (uchambuzi wa msingi). / AI not connected yet — I answer from <b>your numbers</b> (basic analysis).</span>
         <button onClick={()=>{setShowSetup(true);}} style={{background:t.gold,color:"#fff",border:"none",borderRadius:9,padding:"8px 12px",fontSize:11.5,fontWeight:800,cursor:"pointer"}}>Unganisha AI / Connect</button>
       </div>}
-
-      <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>
-        {ADV_PROVIDERS.map(p=>{ const ok=configured.includes(p.k), on=sel.includes(p.k)&&ok; return (
-          <button key={p.k} onClick={()=>toggleP(p.k)} style={{flex:"1 1 70px",background:on?p.c+"22":"transparent",border:"1.5px solid "+(on?p.c:t.border),borderRadius:12,padding:"8px 6px",cursor:"pointer",opacity:ok||!status?1:0.55,textAlign:"center"}}>
-            <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:800,color:on?p.c:t.text}}>{on?"✓ ":""}{p.name}</div>
-            <div style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>{ok?p.by:status?"haijawekwa / not set":p.by}</div>
-          </button>); })}
-      </div>
-      <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
-        {configured.length>1&&<button onClick={()=>setSel(sel.length===configured.length?configured.slice(0,1):configured)} style={{background:"none",border:"1px solid "+t.border,color:t.dim,borderRadius:99,padding:"5px 11px",fontSize:10.5,fontWeight:700,cursor:"pointer"}}>{sel.length===configured.length?"Mmoja tu / Just one":"👥 Uliza wote / Ask all"}</button>}
-        <label style={{display:"flex",alignItems:"center",gap:6,fontFamily:"sans-serif",fontSize:11,color:t.text,cursor:"pointer"}}><input type="checkbox" checked={useData} onChange={e=>setUseData(e.target.checked)}/> 📊 Tumia takwimu zangu / Use my numbers</label>
-        {status&&status.cap!=null&&<span style={{marginLeft:"auto",fontFamily:"sans-serif",fontSize:9.5,color:t.dim2}}>Leo / Today: {status.used==null?"—":status.used}/{status.cap}</span>}
-      </div>
 
       {thread.length===0&&!busy&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
         {ADV_QUICK.map(([e,sw,en],i)=><button key={i} onClick={()=>send(sw)} style={{flex:"1 1 150px",textAlign:"left",background:t.bg4,border:"1px solid "+t.border,borderRadius:12,padding:"9px 10px",cursor:"pointer"}}>
@@ -4411,27 +4395,28 @@ function AdvisorTab(){
         </button>)}
       </div>}
 
-      {thread.slice().reverse().map(item=>(
+      {thread.slice().reverse().map(item=>{ const f=item.final; const p=P(f.provider); const det=(item.results||[]); return (
         <div key={item.id} style={{marginBottom:14}}>
           <div style={{display:"flex",justifyContent:"flex-end",marginBottom:6}}>
             <div style={{maxWidth:"88%",background:t.gold,color:"#fff",borderRadius:"14px 14px 4px 14px",padding:"9px 12px",fontFamily:"sans-serif",fontSize:12.5,lineHeight:1.5,overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>{item.q}</div>
           </div>
-          {item.results.map((r,i)=>{ const p=P(r.provider); return (
-            <div key={i} style={{background:t.bg2||"#fff",border:"1px solid "+p.c+"55",borderLeft:"4px solid "+p.c,borderRadius:12,padding:"10px 12px",marginBottom:6}}>
-              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
-                <span style={{fontFamily:"sans-serif",fontSize:12,fontWeight:800,color:p.c}}>{p.name}</span>
-                {r.model&&<span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0}}>{r.model}{r.ms?" · "+Math.round(r.ms/1000)+"s":""}</span>}
-                {r.ok&&r.text&&<button onClick={()=>copy(item.id+i,r.text)} style={{marginLeft:"auto",background:"none",border:"1px solid "+t.border,color:t.dim,borderRadius:7,padding:"3px 8px",fontSize:10,cursor:"pointer",flexShrink:0}}>{copied===item.id+i?"✓":"📋 Nakili / Copy"}</button>}
-              </div>
-              {r.ok&&r.text?<div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.65,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{r.text}</div>
-                :<div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.rd,lineHeight:1.5}}>{errText(r)}</div>}
+          <div style={{background:t.bg2||"#fff",border:"1.5px solid "+p.c+"66",borderLeft:"4px solid "+p.c,borderRadius:12,padding:"10px 12px"}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+              <span style={{fontFamily:"sans-serif",fontSize:12,fontWeight:800,color:p.c}}>{f.provider==="combined"?"🤝 Mshauri Mkuu / Combined AI":f.provider==="local"?"📊 Mshauri wa Msingi / Basic":p.name}</span>
+              {f.ms?<span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>{Math.round(f.ms/1000)}s</span>:null}
+              <button onClick={()=>copy(item.id,f.text)} style={{marginLeft:"auto",background:"none",border:"1px solid "+t.border,color:t.dim,borderRadius:7,padding:"3px 8px",fontSize:10,cursor:"pointer",flexShrink:0}}>{copied===item.id?"✓":"📋 Nakili / Copy"}</button>
+            </div>
+            <div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.65,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{f.text}</div>
+            {det.length>0&&<button onClick={()=>setOpen(o=>({...o,[item.id]:!o[item.id]}))} style={{marginTop:8,background:"none",border:"none",color:t.dim,fontSize:10.5,fontWeight:700,cursor:"pointer",padding:0}}>{open[item.id]?"▲ Ficha majibu ya kila AI / Hide each AI":"▼ Angalia majibu ya kila AI / See each AI ("+det.filter(r=>r.ok).length+"/"+det.length+")"}</button>}
+          </div>
+          {open[item.id]&&det.map((r,i)=>{ const pp=P(r.provider); return (
+            <div key={i} style={{border:"1px solid "+pp.c+"44",borderLeft:"3px solid "+pp.c,borderRadius:10,padding:"8px 10px",marginTop:6}}>
+              <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:pp.c,marginBottom:4}}>{pp.name}{r.model?<span style={{fontWeight:500,color:t.dim2}}> · {r.model}</span>:null}</div>
+              {r.ok&&r.text?<div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.6,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{r.text}</div>
+                :<div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,lineHeight:1.5}}>Haikujibu: {errShort(r)} / No answer.</div>}
             </div>); })}
-          {item.results.filter(r=>r.ok&&r.text).length>1&&!item.combined&&<button onClick={()=>combine(item)} disabled={combining===item.id} style={{width:"100%",background:t.gold+"18",border:"1px solid "+t.gold+"66",color:t.gold,borderRadius:10,padding:"9px",fontSize:12,fontWeight:800,cursor:"pointer",marginBottom:4}}>{combining===item.id?"⏳ Inaunganisha… / Combining…":"🧩 Unganisha majibu kuwa mpango mmoja / Combine into one plan"}</button>}
-          {item.combined&&<div style={{background:t.gold+"12",border:"1.5px solid "+t.gold,borderRadius:12,padding:"10px 12px"}}>
-            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}><span style={{fontFamily:"sans-serif",fontSize:12,fontWeight:800,color:t.gold}}>🧩 Mpango Mmoja / One Plan</span>{item.combined.ok&&<button onClick={()=>copy(item.id+"c",item.combined.text)} style={{marginLeft:"auto",background:"none",border:"1px solid "+t.border,color:t.dim,borderRadius:7,padding:"3px 8px",fontSize:10,cursor:"pointer"}}>{copied===item.id+"c"?"✓":"📋 Nakili / Copy"}</button>}</div>
-            <div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.65,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{item.combined.ok?item.combined.text:errText(item.combined)}</div>
-          </div>}
-        </div>))}
+        </div>); })}
+
       <Card style={{padding:"0.9rem",marginTop:12}}>
         <button onClick={()=>setShowNotes(v=>!v)} style={{width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",background:"none",border:"none",padding:0,cursor:"pointer",fontFamily:"sans-serif",fontSize:12,fontWeight:800,color:t.text,textAlign:"left"}}><span>📝 Eleza biashara yako zaidi / Tell the advisor more about your business</span><span>{showNotes?"▲":"▼"}</span></button>
         {showNotes&&<div style={{marginTop:8}}>
@@ -4442,14 +4427,13 @@ function AdvisorTab(){
       </Card>
 
       <Card style={{padding:"0.9rem",marginTop:10}}>
-        <button onClick={()=>setShowSetup(v=>!v)} style={{width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",background:"none",border:"none",padding:0,cursor:"pointer",fontFamily:"sans-serif",fontSize:12,fontWeight:800,color:t.text,textAlign:"left"}}><span>⚙️ Jinsi ya kuweka / How to set up (one time)</span><span>{showSetup?"▲":"▼"}</span></button>
+        <button onClick={()=>setShowSetup(v=>!v)} style={{width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",background:"none",border:"none",padding:0,cursor:"pointer",fontFamily:"sans-serif",fontSize:12,fontWeight:800,color:t.text,textAlign:"left"}}><span>⚙️ Kuunganisha AI zaidi / Connect more AIs</span><span>{showSetup?"▲":"▼"}</span></button>
         {showSetup&&<div style={{marginTop:10}}>
-          <Step n="1"><b>Supabase → SQL editor:</b> endesha / run <b>migration_advisor.sql</b>. ("Success. No rows returned" ni sawa / is correct.)</Step>
-          <Step n="2"><b>Supabase → Edge Functions → Deploy a new function → Via Editor.</b> Jina / name: <b>ask-advisor</b>. Bandika / paste msimbo wa faili <b>index.ts</b> (supabase/functions/ask-advisor). Bonyeza Deploy. Acha "Verify JWT" ikiwa IMEWASHWA / leave "Verify JWT" ON.</Step>
-          <Step n="3"><b>Edge Functions → Secrets → Add new secret.</b> Weka funguo ulizonazo (zote si lazima / you do not need all): <b>ANTHROPIC_API_KEY</b> (Claude) · <b>GEMINI_API_KEY</b> (Gemini) · <b>OPENAI_API_KEY</b> (ChatGPT) · <b>XAI_API_KEY</b> (Grok).</Step>
-          <Step n="4">Funguo zinapatikana: console.anthropic.com · aistudio.google.com · platform.openai.com · console.x.ai. Weka <b>kikomo cha matumizi / spend limit</b> kwenye kila akaunti.</Step>
-          <Step n="5">Rudi hapa, bonyeza <b>🔄 Angalia tena / Check again</b>. Ukiona majina ya washauri yakiwa na ✓, uko tayari. / Come back and tap Check again — advisors with a name in colour are ready.</Step>
-          <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,lineHeight:1.55,margin:"6px 0 8px"}}>🔒 Funguo zinakaa kwenye seva ya Supabase TU — hazionekani kamwe kwenye simu wala tovuti. Ni msimamizi pekee anaweza kuuliza. Kuna kikomo cha majibu kwa siku. / Keys live ONLY on the Supabase server — never on the phone or website. Only the admin can ask, and there is a daily answer limit.</p>
+          <Step n="1"><b>Supabase → Edge Functions → Secrets → Add new secret.</b> Weka ufunguo wa kila AI unayotaka / add a key for each AI you want: <b>ANTHROPIC_API_KEY</b> (Claude) · <b>GEMINI_API_KEY</b> (Gemini) · <b>OPENAI_API_KEY</b> (ChatGPT) · <b>XAI_API_KEY</b> (Grok).</Step>
+          <Step n="2">Funguo zinapatikana: console.anthropic.com · aistudio.google.com · platform.openai.com · console.x.ai. Weka <b>kikomo cha matumizi / spend limit</b> kwenye kila akaunti.</Step>
+          <Step n="3">Rudi hapa, bonyeza <b>🔄 Angalia tena / Check again</b>. AI zikiwa na ✓ ni tayari. / Come back and tap Check again — AIs with ✓ are ready. Zikiwa nyingi, zinashauriana na unapata jibu MOJA. / With several, they confer and you get ONE answer.</Step>
+          <Step n="4">Kwanza kabisa (mara moja tu): <b>migration_advisor.sql</b> kwenye SQL editor, na function <b>ask-advisor</b> (Verify JWT = OFF). / First-time only: run migration_advisor.sql and deploy the ask-advisor function (Verify JWT = OFF).</Step>
+          <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,lineHeight:1.55,margin:"6px 0 8px"}}>🔒 Funguo zinakaa kwenye seva ya Supabase TU — hazionekani kamwe kwenye simu wala tovuti. Ni msimamizi pekee anaweza kuuliza. / Keys live ONLY on the Supabase server. Only the admin can ask, and there is a daily limit.</p>
           <button onClick={loadStatus} style={{background:t.gold,color:"#fff",border:"none",borderRadius:9,padding:"9px 14px",fontSize:12,fontWeight:800,cursor:"pointer"}}>🔄 Angalia tena / Check again</button>
         </div>}
       </Card>
@@ -4620,7 +4604,7 @@ function ChuoTab() {
 
       <ChuoSection icon="🧠" color={t.pu} titleSw="Mshauri / AI Advisor" titleEn="Ask Claude, Gemini, ChatGPT and Grok" isOpen={open==="mshauri"} onToggle={()=>toggle("mshauri")}>
         <ChuoBullet title="Ni nini? / What is it?" body="Tabu ya Mshauri (uso wa tabasamu 🙂) iko juu karibu na Leo. Uliza swali lolote kuhusu biashara, Goba, wateja na utamaduni, upate jibu la kibinadamu na hatua za kufanya wiki hii. / The Mshauri tab (smiling face) sits at the top next to Leo. Ask anything about the business, Goba, customers and culture and get a human answer with first steps for this week."/>
-        <ChuoBullet title="Washauri wanne / Four advisors" body="Chagua Claude, Gemini, ChatGPT au Grok — au 'Uliza wote' upate maoni manne. 'Unganisha' hutengeneza mpango mmoja kutoka kwa majibu. Jina lenye 'haijawekwa' linahitaji ufunguo (angalia 'Jinsi ya kuweka'). / Pick one or ask all and compare. Combine merges the answers into one plan. 'Not set' means that advisor still needs its key."/>
+        <ChuoBullet title="AI zote kwa pamoja / All AIs together" body="Bonyeza Uliza tu. AI zote ulizounganisha (Claude, Gemini, ChatGPT, Grok) zinashauriana na unapata jibu MOJA lililounganishwa. Inachukua sekunde 15–40. 'Angalia majibu ya kila AI' inaonyesha kila moja. AI ikichelewa, unapata uchambuzi wa haraka kutoka takwimu zako. / Just tap Ask. Every connected AI answers and you get ONE merged answer in 15–40 seconds. See each AI to compare. If an AI is slow you still get a quick analysis from your numbers."/>
         <ChuoBullet title="Takwimu zako / Your numbers" body="Ukiwasha 'Tumia takwimu zangu', mshauri anaona jumla za mauzo, vyakula vinavyouzwa, gharama na siku nzuri/mbaya. HAAONI namba za simu za wateja wala majina au mishahara ya wafanyakazi. / With 'Use my numbers' on, the advisor sees sales totals, top dishes, costs and best/slowest days. It never sees customer phones, or staff names or salaries."/>
         <ChuoBullet title="Eleza biashara yako / Tell it more" body="Andika maelezo kama jiko la mkaa, mgao wa umeme, wateja wengi ni familia. Washauri wote wataisoma kila mara. / Add notes such as charcoal cooking, power cuts, family customers. Every advisor reads them each time."/>
         <ChuoBullet title="Usalama na gharama / Safety and cost" body="Funguo zinakaa Supabase tu. Kuna kikomo cha majibu kwa siku. Weka spend limit kwenye kila akaunti ya AI. AI inaweza kukosea; thibitisha kodi na sheria. / Keys stay in Supabase only. There is a daily answer limit. Set a spend limit on each AI account. AI can be wrong; check tax and legal matters."/>
