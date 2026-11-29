@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-31 · 29 Nov 2026, 3D unicorn";
+const APP_VERSION = "V4.0-32 · 29 Nov 2026, Mahudhurio";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1075,6 +1075,289 @@ async function syncFavorites(sales,customItems){
     }
     return {ok:true,n:wrote,noKind:!kindOk};
   }catch(e){ return {ok:false,why:String(e.message||e)}; }
+}
+
+// ═══ MAHUDHURIO / ATTENDANCE — staff clock in/out at jikolabibijjj.com/kazi with a PIN; the server checks GPS is at the restaurant. All times shown in Eastern Time. ═══
+const ATT_TZ="America/New_York";
+const ATT_LINK="https://jikolabibijjj.com/kazi";
+function attTime(ts){ return new Date(ts).toLocaleTimeString("en-US",{timeZone:ATT_TZ,hour:"numeric",minute:"2-digit"}); }
+function attDay(ts){ return dateStrET(new Date(ts)); }
+function attDayLabel(ds){ return new Date(ds+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}); }
+// wall-clock time in Eastern Time -> ISO instant (handles daylight saving)
+function etToIso(d,tm){
+  const [y,mo,da]=d.split("-").map(Number); const [h,mi]=tm.split(":").map(Number);
+  const target=Date.UTC(y,mo-1,da,h,mi); let guess=target;
+  const fmt=new Intl.DateTimeFormat("en-US",{timeZone:ATT_TZ,hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});
+  for(let i=0;i<3;i++){
+    const p=fmt.formatToParts(new Date(guess)); const g=k=>+p.find(x=>x.type===k).value;
+    guess+=target-Date.UTC(g("year"),g("month")-1,g("day"),g("hour"),g("minute"));
+  }
+  return new Date(guess).toISOString();
+}
+// accepts "-6.7,39.1" or a long Google Maps link containing @lat,lng or !3dLAT!4dLNG or ?q=lat,lng
+function parseLatLng(s){
+  const str=String(s||"").trim();
+  const m=str.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/)||str.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/)||str.match(/[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i)||str.match(/^\s*\(?(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\)?\s*$/);
+  if(!m) return null; const lat=+m[1], lng=+m[2];
+  return (Math.abs(lat)<=90&&Math.abs(lng)<=180&&!(lat===0&&lng===0))?{lat,lng}:null;
+}
+// rows (ascending, not rejected) -> shifts per person
+function attShifts(rows,nowMs){
+  const by={}; rows.forEach(r=>{ (by[r.staff_id]=by[r.staff_id]||[]).push(r); });
+  const out=[];
+  Object.values(by).forEach(list=>{
+    list.sort((a,b)=>new Date(a.at)-new Date(b.at));
+    let cur=null;
+    const push=(s)=>out.push(s);
+    list.forEach(r=>{
+      if(r.action==="in"){
+        if(cur) push({...cur,flag:"hakutoka"});
+        cur={staff_id:r.staff_id,name:r.staff_name,inAt:r.at,inId:r.id,manual:r.status==="manual"};
+      }else{
+        if(cur&&(new Date(r.at)-new Date(cur.inAt))<=20*36e5){
+          push({...cur,outAt:r.at,outId:r.id,hours:(new Date(r.at)-new Date(cur.inAt))/36e5,manual:cur.manual||r.status==="manual"}); cur=null;
+        }else{
+          if(cur){ push({...cur,flag:"hakutoka"}); cur=null; }
+          push({staff_id:r.staff_id,name:r.staff_name,outAt:r.at,outId:r.id,flag:"hakuingia",manual:r.status==="manual"});
+        }
+      }
+    });
+    if(cur){ const live=(nowMs-new Date(cur.inAt))<16*36e5; push({...cur,flag:live?"live":"hakutoka"}); }
+  });
+  return out.sort((a,b)=>new Date(b.inAt||b.outAt)-new Date(a.inAt||a.outAt));
+}
+
+function AttendanceTab(){
+  const {t}=useT();
+  const {staff}=useAdmin();
+  const [cfg,setCfg]=useState(null);           // attendance_settings row
+  const [pins,setPins]=useState(new Set());
+  const [rows,setRows]=useState(null);         // null = loading
+  const [err,setErr]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [note,setNote]=useState(null);
+  const noteT=useRef(null);
+  const [locIn,setLocIn]=useState("");
+  const [radius,setRadius]=useState(150);
+  const [pinFor,setPinFor]=useState(null);     // staff id whose PIN editor is open
+  const [pinVal,setPinVal]=useState("");
+  const [shown,setShown]=useState(null);       // {id,name,phone,pin} just set — shown once
+  const [mStaff,setMStaff]=useState("");
+  const [mDate,setMDate]=useState(dateStrET());
+  const [mIn,setMIn]=useState("09:00");
+  const [mOut,setMOut]=useState("");
+  const flash=(ok,msg)=>{ setNote({ok,msg}); clearTimeout(noteT.current); noteT.current=setTimeout(()=>setNote(null),ok?4000:9000); };
+  const inp={width:"100%",boxSizing:"border-box",padding:"10px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14,marginBottom:8};
+  const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?c:t.dim});
+  const lbl={fontFamily:"sans-serif",fontSize:11,color:t.dim2,fontWeight:700};
+  const head=(txt)=><div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>{txt}</div>;
+  async function sb(){ const {supabase}=await import("../lib/supabase"); return supabase; }
+  async function load(){
+    setErr("");
+    try{
+      const supabase=await sb();
+      const since=new Date(Date.now()-35*864e5).toISOString();
+      const [c,p,l]=await Promise.all([
+        supabase.from("attendance_settings").select("*").eq("id","main").limit(1),
+        supabase.from("staff_pins").select("staff_id"),
+        supabase.from("attendance_log").select("*").gte("at",since).order("at",{ascending:false}).limit(1500),
+      ]);
+      const bad=c.error||p.error||l.error; if(bad){ setErr(bad.message||"error"); setRows([]); return; }
+      const s=(c.data&&c.data[0])||null; setCfg(s); if(s&&s.radius_m) setRadius(s.radius_m);
+      setPins(new Set((p.data||[]).map(x=>String(x.staff_id)))); setRows(l.data||[]);
+    }catch(e){ setErr(String(e.message||e)); setRows([]); }
+  }
+  useEffect(()=>{ load(); },[]);
+
+  const active=(staff||[]).filter(s=>s.active!==false);
+  const configured=!!(cfg&&cfg.lat!=null&&cfg.lng!=null);
+  const okRows=(rows||[]).filter(r=>r.status!=="rejected");
+  const rejected=(rows||[]).filter(r=>r.status==="rejected").slice(0,10);
+  const shifts=useMemo(()=>attShifts(okRows.slice().reverse(),Date.now()),[rows]); // eslint-disable-line
+  const live=shifts.filter(s=>s.flag==="live");
+  // week starts Saturday (same as the rest of Msimamizi)
+  const d0=new Date(dateStrET()+"T12:00:00"); d0.setDate(d0.getDate()-((d0.getDay()+1)%7)); const weekStart=dateStrET(d0);
+  const week={}; shifts.forEach(s=>{ if(s.inAt&&attDay(s.inAt)>=weekStart){ const w=(week[s.staff_id]=week[s.staff_id]||{name:s.name,h:0,days:new Set(),open:0}); if(s.hours) w.h+=s.hours; w.days.add(attDay(s.inAt)); if(s.flag==="hakutoka") w.open++; } });
+  const byDay={}; shifts.forEach(s=>{ const k=attDay(s.inAt||s.outAt); (byDay[k]=byDay[k]||[]).push(s); });
+  const dayKeys=Object.keys(byDay).sort().reverse().slice(0,10);
+  const nm=id=>{ const s=active.find(x=>String(x.id)===String(id)); return s?s.name:"?"; };
+
+  async function saveLocation(lat,lng){
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("attendance_settings").upsert({id:"main",lat,lng,radius_m:radius,updated_at:new Date().toISOString()}); if(error) throw error; flash(true,"✓ Mahali pa mgahawa pamehifadhiwa / Restaurant location saved"); setLocIn(""); await load(); }
+    catch(e){ flash(false,"✗ Imeshindwa: "+String(e.message||e)); }
+    setBusy(false);
+  }
+  function saveTyped(){ const p=parseLatLng(locIn); if(!p){ flash(false,"✗ Siwezi kusoma nambari. Andika kama -6.7123, 39.1234 au bandika kiungo cha Google Maps / Can't read it. Type -6.7123, 39.1234 or paste a Google Maps link"); return; } saveLocation(p.lat,p.lng); }
+  function useMyGps(){
+    if(!navigator.geolocation){ flash(false,"✗ Simu hii haina GPS kwenye kivinjari / No GPS in this browser"); return; }
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(pos=>{ setBusy(false); if(pos.coords.accuracy>60){ flash(false,"✗ GPS si sahihi vya kutosha (±"+Math.round(pos.coords.accuracy)+" m). Simama nje au karibu na dirisha, jaribu tena / GPS not accurate enough, try near a window"); return; } saveLocation(pos.coords.latitude,pos.coords.longitude); },()=>{ setBusy(false); flash(false,"✗ Ruhusu Location kwenye kivinjari / Allow Location in the browser"); },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  }
+  async function saveRadius(r){ setRadius(r); if(!configured) return; try{ const supabase=await sb(); await supabase.from("attendance_settings").update({radius_m:r,updated_at:new Date().toISOString()}).eq("id","main"); flash(true,"✓ Umbali ruhusa: mita "+r); }catch(e){ flash(false,"✗ "+String(e.message||e)); } }
+  async function setPin(s){
+    const pin=pinVal.replace(/\D/g,"");
+    if(!/^\d{4,6}$/.test(pin)){ flash(false,"✗ PIN iwe tarakimu 4 hadi 6 / PIN must be 4–6 digits"); return; }
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.rpc("attendance_set_pin",{p_staff_id:String(s.id),p_pin:pin}); if(error) throw error; setShown({id:s.id,name:s.name,phone:s.phone,pin}); setPinFor(null); setPinVal(""); await load(); }
+    catch(e){ flash(false,/function|schema cache|does not exist/i.test(String(e.message||e))?"✗ Endesha migration_attendance.sql kwenye Supabase kwanza / Run migration_attendance.sql first":"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  const pinMsg=(n,pin)=>"Habari "+String(n||"").split(" ")[0]+", hapa ni mfumo wa mahudhurio wa Jiko La Bibi: "+ATT_LINK+"\nPIN yako: "+pin+"\nFungua kiungo ukiwa mgahawani, chagua jina lako, weka PIN, bonyeza INGIA. Ukiondoka bonyeza TOKA. Usimpe mtu PIN yako.\n/ Open the link at the restaurant, pick your name, enter your PIN, tap CLOCK IN. Tap CLOCK OUT when you leave. Never share your PIN.";
+  const waTo=(phone,text)=>{ const n=waPhone(phone); return "https://wa.me/"+(n||"")+"?text="+encodeURIComponent(text); };
+  async function delShift(s){
+    if(!window.confirm("Futa rekodi hii? / Delete this record?")) return;
+    setBusy(true);
+    try{ const supabase=await sb(); const ids=[s.inId,s.outId].filter(Boolean); const {error}=await supabase.from("attendance_log").delete().in("id",ids); if(error) throw error; flash(true,"✓ Imefutwa / Deleted"); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function approve(r){
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("attendance_log").update({status:"manual",note:"imeidhinishwa na mmiliki / approved by owner"}).eq("id",r.id); if(error) throw error; flash(true,"✓ Imeidhinishwa / Approved"); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function addManual(){
+    const s=active.find(x=>String(x.id)===mStaff);
+    if(!s){ flash(false,"✗ Chagua mfanyakazi / Pick a staff member"); return; }
+    if(!mDate||!mIn){ flash(false,"✗ Weka tarehe na saa ya kuingia / Enter date and in-time"); return; }
+    const inIso=etToIso(mDate,mIn); const outIso=mOut?etToIso(mDate,mOut):null;
+    if(outIso&&new Date(outIso)<=new Date(inIso)){ flash(false,"✗ Saa ya kutoka iwe baada ya kuingia / Out-time must be after in-time"); return; }
+    setBusy(true);
+    try{
+      const supabase=await sb();
+      const recs=[{staff_id:String(s.id),staff_name:s.name,action:"in",at:inIso,status:"manual",note:"imeongezwa na mmiliki / added by owner"}];
+      if(outIso) recs.push({staff_id:String(s.id),staff_name:s.name,action:"out",at:outIso,status:"manual",note:"imeongezwa na mmiliki / added by owner"});
+      const {error}=await supabase.from("attendance_log").insert(recs); if(error) throw error;
+      flash(true,"✓ Imeongezwa / Added"); setMOut(""); await load();
+    }catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  const hrs=h=>(Math.round(h*10)/10).toFixed(1)+"h";
+
+  return (
+    <div style={{padding:"0 0 24px"}}>
+      {note&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:note.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,boxShadow:"0 6px 20px rgba(0,0,0,.3)"}}>{note.msg}</div>}
+      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Wafanyakazi wanaingia na kutoka kwa kiungo <b>{ATT_LINK.replace("https://","")}</b> kwa PIN yao. Simu inatuma mahali ilipo, na mfumo unakubali tu ikiwa wako mgahawani. Saa zote ni za Eastern Time. / Staff clock in and out with their PIN; the phone's GPS must be at the restaurant. All times are Eastern Time.</p>
+      {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_attendance.sql</b> kwenye Supabase mara moja (Supabase → SQL editor). / Run <b>migration_attendance.sql</b> once in Supabase → SQL editor.<br/><span style={{opacity:.7}}>{err}</span></p></Card>}
+
+      {!configured&&!err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.gold}}><p style={{fontFamily:"sans-serif",fontSize:12,color:t.text,margin:0,lineHeight:1.6}}>👇 <b>Hatua ya 1:</b> weka mahali pa mgahawa hapa chini kwanza. / <b>Step 1:</b> set the restaurant location below first.</p></Card>}
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("🟢 MGAHAWANI SASA / IN NOW")}
+        {rows===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
+        {rows&&live.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna aliyeingia sasa. / Nobody is clocked in right now.</p>}
+        {live.map(s=>(<div key={s.inId} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}><span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1}}>🟢 {s.name}</span><span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim}}>tangu {attTime(s.inAt)} ET</span></div>))}
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("📍 MAHALI PA MGAHAWA / RESTAURANT LOCATION")}
+        {configured
+          ?<p style={{fontFamily:"sans-serif",fontSize:12,color:t.text,margin:"0 0 8px"}}>✓ Imewekwa: {Number(cfg.lat).toFixed(5)}, {Number(cfg.lng).toFixed(5)} · <a href={"https://www.google.com/maps?q="+cfg.lat+","+cfg.lng} target="_blank" rel="noopener" style={{color:t.bl}}>Tazama kwenye ramani / View on map</a></p>
+          :<p style={{fontFamily:"sans-serif",fontSize:12,color:t.rd,margin:"0 0 8px"}}>Bado haijawekwa / Not set yet</p>}
+        <label style={lbl}>Bandika nambari za mahali au kiungo cha Google Maps / Paste coordinates or a Google Maps link</label>
+        <input value={locIn} onChange={e=>setLocIn(e.target.value)} placeholder="-6.7123, 39.1234" style={{...inp,marginTop:4}}/>
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"-2px 0 8px",lineHeight:1.5}}>Kwenye Google Maps: bonyeza kwa muda mrefu kwenye jengo la mgahawa, nambari (mfano -6.7123, 39.1234) zinaonekana juu — gusa nambari ili kuzinakili. / In Google Maps long-press the restaurant building; the numbers appear at the top — tap to copy.</p>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
+          <button disabled={busy||!locIn.trim()} onClick={saveTyped} style={{...pill(true,t.gold),opacity:locIn.trim()?1:.4}}>💾 Hifadhi / Save</button>
+          <button disabled={busy} onClick={useMyGps} style={pill(false,t.gr)}>📱 Niko mgahawani sasa — tumia GPS ya simu hii / I'm at the restaurant — use this phone's GPS</button>
+        </div>
+        <label style={lbl}>Umbali ruhusa kutoka mahali / Allowed distance</label>
+        <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}}>{[100,150,200,300].map(r=><button key={r} onClick={()=>saveRadius(r)} style={pill(radius===r,t.gold)}>{r} m</button>)}</div>
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0",lineHeight:1.5}}>GPS ndani ya jengo huchelewa/hukosea kidogo — 150 m ni salama kuanza nayo. / GPS indoors drifts a little — 150 m is a safe start.</p>
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("🔑 PIN ZA WAFANYAKAZI / STAFF PINs")}
+        {active.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna waajiriwa. Waongeze kwenye kichupo cha Waajiriwa. / No staff yet — add them in the Waajiriwa tab.</p>}
+        {active.map(s=>{ const has=pins.has(String(s.id)); return (
+          <div key={s.id} style={{borderTop:"1px solid "+t.border,padding:"8px 0"}}>
+            <div style={{display:"flex",alignItems:"center",gap:8}}>
+              <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1,overflowWrap:"anywhere"}}>{s.name}</span>
+              <span style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,color:has?t.gr:t.dim2}}>{has?"PIN ✓":"Hana PIN"}</span>
+              <button onClick={()=>{ setPinFor(pinFor===s.id?null:s.id); setPinVal(String(1000+Math.floor(Math.random()*9000))); }} style={pill(false,t.gold)}>{has?"Badili":"Weka"}</button>
+            </div>
+            {pinFor===s.id&&(<div style={{marginTop:8}}>
+              <div style={{display:"flex",gap:8}}>
+                <input value={pinVal} onChange={e=>setPinVal(e.target.value.replace(/\D/g,"").slice(0,6))} inputMode="numeric" style={{...inp,marginBottom:0,letterSpacing:4,fontWeight:700}}/>
+                <button onClick={()=>setPinVal(String(1000+Math.floor(Math.random()*9000)))} style={pill(false,t.bl)}>🎲</button>
+                <button disabled={busy} onClick={()=>setPin(s)} style={pill(true,t.gr)}>Hifadhi</button>
+              </div>
+              <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"4px 0 0"}}>Tarakimu 4–6. Tuma kwa mfanyakazi kupitia WhatsApp baada ya kuhifadhi. / 4–6 digits. Send it to them on WhatsApp after saving.</p>
+            </div>)}
+            {shown&&shown.id===s.id&&(<div style={{marginTop:8,padding:"10px 12px",borderRadius:10,background:t.gr+"18",border:"1px solid "+t.gr+"55"}}>
+              <div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,fontWeight:700}}>✓ PIN ya {s.name.split(" ")[0]}: <span style={{letterSpacing:3,fontSize:16}}>{shown.pin}</span></div>
+              <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"3px 0 8px"}}>Itaonekana mara hii tu. / Shown only this once.</div>
+              <a href={waTo(s.phone,pinMsg(s.name,shown.pin))} target="_blank" rel="noopener" style={{display:"inline-block",background:"#128C7E",color:"#fff",textDecoration:"none",fontFamily:"sans-serif",fontWeight:800,fontSize:12.5,padding:"9px 14px",borderRadius:10}}>💬 Tuma kwa WhatsApp / Send on WhatsApp</a>
+              <button onClick={()=>setShown(null)} style={{...pill(false,t.dim),marginLeft:8}}>Funga</button>
+            </div>)}
+          </div>); })}
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>Majina yenye PIN tu ndiyo yanaonekana kwenye ukurasa wa kuingia. Mtu akiacha kazi, mzime kwenye kichupo cha Waajiriwa. / Only people with a PIN appear on the clock-in page; deactivate leavers in the Waajiriwa tab.</p>
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("🔗 KIUNGO CHA WAFANYAKAZI / STAFF LINK")}
+        <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,overflowWrap:"anywhere",marginBottom:8}}>{ATT_LINK}</div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+          <button onClick={()=>{ try{ navigator.clipboard.writeText(ATT_LINK); flash(true,"✓ Kimenakiliwa / Copied"); }catch(e){ flash(false,"Nakili kwa mkono / Copy manually"); } }} style={pill(false,t.gold)}>📋 Nakili / Copy</button>
+          <a href={"https://wa.me/?text="+encodeURIComponent("Mahudhurio ya Jiko La Bibi — ingia/toka hapa: "+ATT_LINK)} target="_blank" rel="noopener" style={{...pill(false,"#128C7E"),textDecoration:"none"}}>💬 WhatsApp</a>
+        </div>
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>Ushauri: kila mfanyakazi aweke kiungo hiki kwenye skrini ya nyumbani (Chrome → ⋮ → Ongeza kwenye skrini ya nyumbani). / Tip: staff add this link to their home screen (Chrome → ⋮ → Add to Home screen).</p>
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("⏱️ SAA WIKI HII / HOURS THIS WEEK (Jumamosi → Ijumaa)")}
+        {Object.keys(week).length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi wiki hii. / No records this week yet.</p>}
+        {Object.entries(week).sort((a,b)=>b[1].h-a[1].h).map(([id,w])=>(<div key={id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
+          <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1}}>{w.name||nm(id)}</span>
+          <span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim}}>siku {w.days.size}{w.open?" · ⚠️ "+w.open+" hakutoka":""}</span>
+          <span style={{fontFamily:"sans-serif",fontSize:14,fontWeight:800,color:t.gold,minWidth:52,textAlign:"right"}}>{hrs(w.h)}</span>
+        </div>))}
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("📒 REKODI / LOG (siku 10 / last 10 days, ET)")}
+        {rows&&dayKeys.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi. / No records yet.</p>}
+        {dayKeys.map(k=>(<div key={k} style={{marginBottom:8}}>
+          <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:t.gold,padding:"4px 0"}}>{attDayLabel(k)}</div>
+          {byDay[k].map((s,i)=>(<div key={(s.inId||s.outId)+i} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{s.name||nm(s.staff_id)}{s.manual?" ✋":""}</div>
+              <div style={{fontFamily:"sans-serif",fontSize:11,color:s.flag&&s.flag!=="live"?t.rd:t.dim}}>
+                {s.inAt?attTime(s.inAt):"?"} → {s.outAt?attTime(s.outAt):(s.flag==="live"?"yupo kazini / still in":"hakutoka / no clock-out")}
+                {s.flag==="hakuingia"?" · ⚠️ hakuingia / no clock-in":""}
+              </div>
+            </div>
+            <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.gold}}>{s.hours!=null?hrs(s.hours):"—"}</span>
+            <button disabled={busy} onClick={()=>delShift(s)} aria-label="Futa / Delete" style={{background:"none",border:"none",cursor:"pointer",fontSize:15,color:t.dim2}}>🗑️</button>
+          </div>))}
+        </div>))}
+      </Card>
+
+      {rejected.length>0&&<Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("🚫 MAJARIBIO YA NJE YA ENEO / OUT-OF-AREA ATTEMPTS")}
+        {rejected.map(r=>(<div key={r.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
+          <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text}}>{r.staff_name} · {r.action==="in"?"Ingia":"Toka"}</div>
+            <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim}}>{attDayLabel(attDay(r.at))} {attTime(r.at)} ET · mita {Math.round(r.distance_m||0)} · <a href={"https://www.google.com/maps?q="+r.lat+","+r.lng} target="_blank" rel="noopener" style={{color:t.bl}}>ramani / map</a></div></div>
+          <button disabled={busy} onClick={()=>approve(r)} style={pill(true,t.gr)}>✅ Idhinisha</button>
+        </div>))}
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0",lineHeight:1.5}}>Idhinisha tu ukiwa na uhakika mtu alikuwa mgahawani (mfano ameomba kwa WhatsApp). / Approve only if you are sure they were there (e.g. they asked on WhatsApp).</p>
+      </Card>}
+
+      <Card style={{padding:"12px 14px"}}>
+        {head("✋ ONGEZA KWA MKONO / ADD BY HAND")}
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Kwa mtu aliyesahau kubonyeza au simu iliyoharibika. Saa ni Eastern Time. / For a forgotten tap or a broken phone. Times are Eastern Time.</p>
+        <select value={mStaff} onChange={e=>setMStaff(e.target.value)} style={inp}><option value="">— Mfanyakazi / Staff —</option>{active.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select>
+        <input type="date" value={mDate} onChange={e=>setMDate(e.target.value)} style={inp}/>
+        <div style={{display:"flex",gap:8}}>
+          <div style={{flex:1}}><label style={lbl}>Aliingia / In</label><input type="time" value={mIn} onChange={e=>setMIn(e.target.value)} style={{...inp,marginTop:4}}/></div>
+          <div style={{flex:1}}><label style={lbl}>Alitoka / Out</label><input type="time" value={mOut} onChange={e=>setMOut(e.target.value)} style={{...inp,marginTop:4}}/></div>
+        </div>
+        <button disabled={busy} onClick={addManual} style={{...pill(true,t.gold),opacity:busy?.6:1}}>➕ Ongeza / Add</button>
+      </Card>
+    </div>
+  );
 }
 
 // ═══ MIHURI / STAMP CARD — staff add a stamp per order; customers see their own card on the website ═══
@@ -4762,6 +5045,7 @@ export default function AdminPage({onExit}) {
     {key:"wafanyakazi", icon:"ti-users", label:"Waajiriwa", sub:"Staff"},
     {key:"waombaji", icon:"ti-user-search", label:"Waombaji", sub:"Applicants"},
     {key:"ajira", icon:"ti-signature", label:"Ajira", sub:"Contracts"},
+    {key:"mahudhurio", icon:"ti-clock-check", label:"Mahudhurio", sub:"Attendance"},
     {key:"mihuri", icon:"ti-star", label:"Mihuri", sub:"Stamps"},
     {key:"tovuti", icon:"ti-world", label:"Tovuti", sub:"Website"},
     {key:"backup", icon:"ti-cloud-download",  label:"Hifadhi", sub:"Backup"},
@@ -4853,6 +5137,7 @@ export default function AdminPage({onExit}) {
         {tab==="maagizo"&&<MaagizoTab/>}
         {tab==="wafanyakazi" &&<WafanyakaziTab/>}
         {tab==="waombaji" &&<ApplicantsTab onCount={setNewApps}/>}
+        {tab==="mahudhurio" &&<AttendanceTab/>}
         {tab==="mihuri" &&<StampsTab/>}
         {tab==="mshauri" &&<AdvisorTab/>}
         {tab==="tovuti" &&<StorefrontTab/>}
