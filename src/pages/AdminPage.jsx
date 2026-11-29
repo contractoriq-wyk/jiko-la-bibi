@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-25 · 28 Nov 2026, Mshauri council";
+const APP_VERSION = "V4.0-26 · 28 Nov 2026, Mshauri reasons";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4325,7 +4325,7 @@ function AdvisorTab(){
 
   async function send(text){
     const question=(text||q).trim(); if(!question||busy) return;
-    const addLocal=(note)=>{ setThread(p=>[...p,{id:"l"+Date.now(),qid:null,q:question,ts:new Date().toISOString(),results:[],final:{provider:"local",ok:true,text:(note?note+"\n\n":"")+localAdvice(ctx,question),model:"takwimu zako / your numbers"}}]); setQ(""); };
+    const addLocal=(note,res)=>{ setThread(p=>[...p,{id:"l"+Date.now(),qid:null,q:question,ts:new Date().toISOString(),results:res||[],final:{provider:"local",ok:true,text:(note?note+"\n\n":"")+localAdvice(ctx,question),model:"takwimu zako / your numbers"}}]); setQ(""); };
     if(!configured.length){ setMsg(""); addLocal(""); return; }
     setMsg(""); setBusy(true);
     const history=thread.slice(-3).map(h=>({q:h.q,a:(h.final&&h.final.text)||""})).filter(h=>h.a);
@@ -4339,7 +4339,7 @@ function AdvisorTab(){
       return;
     }
     const d=r.data;
-    if(!d.final){ addLocal("⏱️ Washauri wa AI hawakujibu (zimejaa au zimechelewa). Hapa kuna uchambuzi wa haraka kutoka takwimu zako. / The AI advisors did not answer (busy or slow). Here is a quick analysis from your numbers."); }
+    if(!d.final){ addLocal("⏱️ Washauri wa AI hawakujibu (zimejaa au zimechelewa). Hapa kuna uchambuzi wa haraka kutoka takwimu zako. Bonyeza 'Angalia majibu ya kila AI' kuona sababu. / The AI advisors did not answer. Here is a quick analysis from your numbers. Tap 'See each AI' below for the reason.",d.results||[]); setOpen(o=>({...o,["l"+Date.now()]:false})); }
     else setThread(p=>[...p,{id:d.qid,qid:d.qid,q:question,ts:new Date().toISOString(),results:d.results||[],final:d.final}]);
     setStatus(s=>s?{...s,used:d.used,cap:d.cap}:s);
     setQ("");
@@ -4413,7 +4413,7 @@ function AdvisorTab(){
             <div key={i} style={{border:"1px solid "+pp.c+"44",borderLeft:"3px solid "+pp.c,borderRadius:10,padding:"8px 10px",marginTop:6}}>
               <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:pp.c,marginBottom:4}}>{pp.name}{r.model?<span style={{fontWeight:500,color:t.dim2}}> · {r.model}</span>:null}</div>
               {r.ok&&r.text?<div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.6,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{r.text}</div>
-                :<div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,lineHeight:1.5}}>Haikujibu: {errShort(r)} / No answer.</div>}
+                :<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,lineHeight:1.5,overflowWrap:"anywhere"}}>Haikujibu: {errShort(r)} / No answer.{r.detail?<div style={{color:t.dim,marginTop:3}}>{String(r.detail).slice(0,240)}</div>:null}</div>}
             </div>); })}
         </div>); })}
 
