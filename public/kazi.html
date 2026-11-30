@@ -50,6 +50,9 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
 <body>
 <div class="hdr"><h1>🕘 Mahudhurio / Attendance</h1><p>Unyamwezini Jiko La Bibi JJJ</p></div>
 <div class="wrap">
+  <div class="card" id="steps" style="padding:12px 14px">
+    <div style="font-size:13px;line-height:1.7"><b>1</b> Chagua jina lako · <i>Pick your name</i><br><b>2</b> Weka PIN yako · <i>Type your PIN</i><br><b>3</b> Bonyeza kitufe kijani/chekundu · <i>Tap the green/red button</i></div>
+  </div>
   <div class="card" id="formCard">
     <label for="who">Jina lako / Your name</label>
     <select id="who"><option value="">Inapakia… / Loading…</option></select>
@@ -124,7 +127,7 @@ function go(){
     if(r&&r.ok){
       ls("kazi-who",p.id);$("pin").value="";
       var out=r.action==="out";
-      $("formCard").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
+      $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
       d.innerHTML='<div class="ok'+(out?" out":"")+'"><div class="big">'+(out?"👋":"✅")+'</div><h2>'+(out?"Umetoka kazini / Clocked out":"Umeingia kazini / Clocked in")+'</h2><p><b>'+r.name+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+(r.duplicate?"<br>(tayari imerekodiwa / already recorded)":"")+'</p></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
       return;
     }
@@ -167,13 +170,13 @@ function showPts(){
     }
     $("pin").value="";
     var rec=(r.recent||[]).map(function(x){var am=x.kind==="bonus_paid";return '<div class="rw"><span>'+esc(x.reason||(am?"Bonasi imelipwa / Bonus paid":""))+'<br><small style="color:#888">'+etDay(x.at)+'</small></span><i style="color:'+(am?'#0F766E':(x.points<0?'#B42318':'#0F766E'))+'">'+(am?tzs(x.amount):(x.points>0?"+":"")+x.points)+'</i></div>'}).join("")||'<p class="sm">Bado hakuna pointi. Hudumia vizuri! / No points yet. Serve well!</p>';
-    $("formCard").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
+    $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
     d.innerHTML='<h2 style="font-family:Georgia,serif;font-size:19px">⭐ '+esc(r.name)+' — Pointi / Points</h2>'
      +'<div class="pg"><div><b>'+r.month_points+'</b><span>Pointi mwezi huu / This month</span></div><div><b>'+r.rank+' / '+r.of+'</b><span>Nafasi yako / Your rank</span></div>'
      +'<div><b>'+(r.avg_stars==null?"–":r.avg_stars+" ★")+'</b><span>Wastani wa wateja (siku 30) / Customer avg</span></div><div><b>'+(r.bonus_if_win_tzs>0?tzs(r.bonus_if_win_tzs):r.bonus_pct+"%")+'</b><span>Zawadi ya mshindi / Winner prize</span></div></div>'
      +'<div class="msg '+(r.leading?'ok2':'warn')+'" style="text-align:center;margin:0 0 10px">'+(r.leading?'👑 <b>Unaongoza mwezi huu!</b> Endelea hivyo — mshindi anapata '+r.bonus_pct+'% ya mshahara wake.<br>You are leading! The winner gets '+r.bonus_pct+'% of their salary.':'💪 Mshindi wa mwezi anapata <b>'+r.bonus_pct+'% ya mshahara wake</b>. Unahitaji pointi '+(r.gap+1)+' zaidi kuongoza.<br>The month\'s winner gets '+r.bonus_pct+'% of salary. You need '+(r.gap+1)+' more points to lead.')+'</div>'
 +rec+'<div style="text-align:center"><button class="bk" id="bk">← Rudi / Back</button></div>';
-    $("bk").addEventListener("click",function(){d.classList.add("hide");$("formCard").classList.remove("hide");refreshBtn()});
+    $("bk").addEventListener("click",function(){d.classList.add("hide");$("formCard").classList.remove("hide");$("steps").classList.remove("hide");refreshBtn()});
   }).catch(function(){busy=false;$("pt").disabled=false;showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.")});
 }
 $("pt").addEventListener("click",showPts);
