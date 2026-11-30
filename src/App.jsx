@@ -127,9 +127,9 @@ function StaffBox() {
             <div style={{ fontFamily:"Georgia,serif", fontWeight:800, fontSize:"18px", color:NAVY }}>⭐ Maoni / Customer rating</div>
             <div style={{ fontFamily:"sans-serif", fontSize:"12px", opacity:0.65, margin:"2px 0 6px" }}>Mteja anakupa nyota, unapata pointi / Customer rates you, you earn points</div>
             {step(1, "Mteja akimaliza kula, mwambie: \"Tafadhali tupe maoni.\"", "When a customer finishes, say: \"Please rate us.\"")}
-            {step(2, "Bonyeza kitufe cha njano, mpe simu au amwonyeshe QR mezani.", "Tap the gold button, hand over the phone or point to the QR on the table.")}
-            {step(3, "Mteja anachagua jina lako na nyota 1–5, kisha anatuma.", "The customer picks your name and 1–5 stars, then sends.")}
-            <a href="/maoni" style={btn("#B8860B")}>⭐ Fungua Maoni / Open</a>
+            {step(2, "Bonyeza kitufe cha njano — QR kubwa inatokea. Mwonyeshe mteja skrini.", "Tap the gold button — a big QR appears. Show the screen to the customer.")}
+            {step(3, "Mteja anapiga picha QR kwa SIMU YAKE, anachagua jina lako, anatoa nyota na kuandika maoni.", "The customer scans the QR with THEIR OWN phone, picks your name, gives stars and writes a comment.")}
+            <a href="/maoni-qr" style={btn("#B8860B")}>⭐ Onyesha QR kwa Mteja / Show QR</a>
           </div>
         </div>
       )}
