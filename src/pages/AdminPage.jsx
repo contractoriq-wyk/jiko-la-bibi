@@ -46,7 +46,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-39 · 29 Nov 2026, Rekebisho";
+const APP_VERSION = "V4.0-40 · 29 Nov 2026, Nafasi za Kazi";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4327,6 +4327,7 @@ function applicantMsg(kind,a,when,place){
   return "Habari *"+first+"*,\n\nAsante kwa kuomba kazi ya *"+role+"* Unyamwezini Jiko La Bibi JJJ. Kwa sasa hatuna nafasi inayokufaa, lakini tumehifadhi taarifa zako na tutakutafuta nafasi ikipatikana. Tunakutakia kila la heri.\n\n— — —\nHello *"+first+"*,\n\nThank you for applying for the *"+role+"* position at Unyamwezini Jiko La Bibi JJJ. We have no suitable opening right now, but we have saved your details and will contact you if one comes up. We wish you all the best.\n\n— Uongozi / Management";
 }
 function etStamp(ts){ try{ return new Date(ts).toLocaleString("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+" ET"; }catch{ return ts||""; } }
+const JOB_ROLES=["Mpishi / Cook","Mhudumu / Waitress","Usafi wa Jumla / General Housekeeping","Mtafuta Wateja na Mpelekaji / Customer Finder & Delivery"]; // must match the list in public/ajira.html
 function ApplicantsTab({onCount}) {
   const {t} = useT();
   const {staff,addStaff}=useAdmin();
@@ -4364,11 +4365,29 @@ function ApplicantsTab({onCount}) {
   const [hiring,setHiring]=useState(null);   // null = unknown/not set up
   const [hiringBusy,setHiringBusy]=useState(false);
   const [hiringErr,setHiringErr]=useState("");
+  const [openRoles,setOpenRoles]=useState(null);   // null = every position open
+  const [rolesSetup,setRolesSetup]=useState(true); // false = migration_open_roles.sql not run yet
+  const [rolesBusy,setRolesBusy]=useState(false);
   useEffect(()=>{ (async()=>{ try{
     const {supabase}=await Promise.resolve(SUPA); if(!supabase) return;
-    const {data,error}=await supabase.from("site_flags").select("hiring_open").eq("id","main").maybeSingle();
-    if(!error && data) setHiring(!!data.hiring_open); else if(error) setHiringErr(error.message||"error");
+    let q=await supabase.from("site_flags").select("hiring_open,open_roles").eq("id","main").maybeSingle();
+    if(q.error){ setRolesSetup(false); q=await supabase.from("site_flags").select("hiring_open").eq("id","main").maybeSingle(); }
+    const {data,error}=q;
+    if(!error && data){ setHiring(!!data.hiring_open); if(Array.isArray(data.open_roles)) setOpenRoles(data.open_roles); } else if(error) setHiringErr(error.message||"error");
   }catch(e){ setHiringErr(String(e.message||e)); } })(); },[]);
+  async function saveRoles(list){
+    if(rolesBusy) return; setRolesBusy(true); setHiringErr("");
+    try{
+      const {supabase}=await Promise.resolve(SUPA);
+      const {error}=await supabase.from("site_flags").upsert({id:"main",open_roles:list,updated_at:new Date().toISOString()});
+      if(error) setHiringErr(error.message||"error"); else setOpenRoles(list);
+    }catch(e){ setHiringErr(String(e.message||e)); }
+    setRolesBusy(false);
+  }
+  function toggleRole(r){
+    const cur=openRoles||JOB_ROLES;
+    saveRoles(cur.includes(r)?cur.filter(x=>x!==r):JOB_ROLES.filter(x=>x===r||cur.includes(x)));
+  }
   async function toggleHiring(){
     if(hiring===null||hiringBusy) return;
     const next=!hiring; setHiringBusy(true); setHiringErr("");
@@ -4435,6 +4454,17 @@ function ApplicantsTab({onCount}) {
           </div>
         )}
       </Card>
+      {hiring!==null&&<Card style={{padding:"12px 14px",marginBottom:10}}>
+        <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:6}}>🎯 NAFASI ZILIZO WAZI / OPEN POSITIONS</div>
+        {!rolesSetup?<p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_open_roles.sql</b> kwenye Supabase mara moja ili uchague nafasi. / Run <b>migration_open_roles.sql</b> once in Supabase to choose positions.</p>:<>
+          <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Washa tu kazi unayohitaji sasa. Waombaji wataona nafasi zilizowashwa tu. / Switch on only the jobs you need now. Applicants see only the ones that are on.</p>
+          {JOB_ROLES.map(r=>{ const on=(openRoles||JOB_ROLES).includes(r); return (
+            <button key={r} type="button" disabled={rolesBusy} onClick={()=>toggleRole(r)} style={{display:"flex",alignItems:"center",gap:10,width:"100%",textAlign:"left",padding:"11px 12px",marginBottom:6,borderRadius:10,cursor:"pointer",border:"1px solid "+(on?t.gr:t.border),background:on?t.gr+"18":"transparent",color:t.text,fontFamily:"sans-serif",fontSize:13,fontWeight:700,opacity:rolesBusy?0.6:1}}>
+              <span style={{fontSize:18}}>{on?"🟢":"⚪"}</span><span style={{flex:1}}>{r}</span><span style={{fontSize:11,color:on?t.gr:t.dim2}}>{on?"Wazi / Open":"Imefungwa / Closed"}</span>
+            </button>); })}
+          {openRoles&&openRoles.length===0&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,margin:"4px 0 0",lineHeight:1.5}}>Hakuna nafasi iliyowashwa — fomu inasema hatupokei maombi. / No position is on — the form says we are not hiring.</p>}
+        </>}
+      </Card>}
       <a href="/ajira" target="_blank" rel="noopener" style={{display:"block",textAlign:"center",fontFamily:"sans-serif",fontSize:11,color:t.dim,marginBottom:10,textDecoration:"underline"}}>Kiungo cha waombaji: jikolabibijjj.com/ajira (kichupo cha 🙋 Omba Kazi) / Applicant link</a>
       {(()=>{ const sc={}; rows.forEach(r=>{ const k=(r.source||"").split(":")[0].split(" / ")[0].trim()||"Haijulikani"; sc[k]=(sc[k]||0)+1; }); const ent=Object.entries(sc).sort((a,b)=>b[1]-a[1]); if(rows.length===0) return null; const mx=ent[0][1];
         return <Card style={{padding:"12px 14px",marginBottom:10}}>
