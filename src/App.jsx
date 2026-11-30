@@ -12,7 +12,7 @@ import { OpenStrip, ServiceButtons, OrderAgain, Favorites } from "./components/S
 import ItemModal    from "./components/ItemModal";
 import CartDrawer   from "./components/CartDrawer";
 import CheckoutModal from "./components/CheckoutModal";
-import AdminPage    from "./pages/AdminPage";
+const AdminPage = React.lazy(() => import("./pages/AdminPage"));
 import Mascot       from "./components/Mascot";
 
 const GOLD  = "#D4AF37";
@@ -81,6 +81,7 @@ function MenuEmbed() {
 function HomePage({ onPick, goMenu }) {
   return (
     <div className="page-enter">
+      <h1 style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap" }}>Unyamwezini Jiko La Bibi JJJ — chakula halisi cha Tanzania, Goba Njia Nne, Dar es Salaam</h1>
       <OpenStrip />
       <Hero compact />
       <ServiceButtons goMenu={goMenu} />
@@ -101,8 +102,43 @@ function HomePage({ onPick, goMenu }) {
   );
 }
 
+function StaffBox() {
+  const [open, setOpen] = useState(false);
+  const num = (n) => (<span style={{ flex:"none", width:"26px", height:"26px", borderRadius:"50%", background:GOLD, color:NAVY, fontFamily:"sans-serif", fontWeight:800, fontSize:"14px", display:"flex", alignItems:"center", justifyContent:"center" }}>{n}</span>);
+  const step = (n, sw, en) => (<div style={{ display:"flex", gap:"10px", alignItems:"flex-start", margin:"8px 0" }}>{num(n)}<div style={{ fontFamily:"sans-serif", fontSize:"14px", color:NAVY, lineHeight:1.45 }}><b>{sw}</b><br /><span style={{ fontSize:"12px", opacity:0.65 }}>{en}</span></div></div>);
+  const btn = (bg) => ({ display:"block", textAlign:"center", textDecoration:"none", background:bg, color:"#fff", fontFamily:"sans-serif", fontWeight:800, fontSize:"16px", padding:"15px 10px", borderRadius:"14px", marginTop:"12px" });
+  return (
+    <div style={{ maxWidth:"720px", margin:"0 auto", padding:"8px 1rem 24px" }}>
+      <button type="button" onClick={() => setOpen(!open)} style={{ width:"100%", background:"#fff", border:"2px dashed "+GOLD, borderRadius:"14px", padding:"14px", fontFamily:"sans-serif", fontWeight:800, fontSize:"15px", color:NAVY, cursor:"pointer" }}>
+        👩‍🍳 Wafanyakazi tu / Staff only {open ? "▲" : "▼"}
+      </button>
+      {open && (
+        <div style={{ marginTop:"10px", display:"grid", gap:"12px" }}>
+          <div style={{ background:"#fff", borderRadius:"16px", padding:"16px", boxShadow:"0 2px 10px rgba(11,31,69,0.08)", borderLeft:"5px solid #0F766E" }}>
+            <div style={{ fontFamily:"Georgia,serif", fontWeight:800, fontSize:"18px", color:NAVY }}>🕘 Mahudhurio / Attendance</div>
+            <div style={{ fontFamily:"sans-serif", fontSize:"12px", opacity:0.65, margin:"2px 0 6px" }}>Kuingia na kutoka kazini / Clock in and out</div>
+            {step(1, "Ukifika mgahawani, bonyeza kitufe kijani hapa chini.", "When you arrive at the restaurant, tap the green button below.")}
+            {step(2, "Chagua jina lako, weka PIN yako.", "Pick your name, type your PIN.")}
+            {step(3, "Bonyeza INGIA KAZINI. Ukiondoka, rudi bonyeza TOKA KAZINI.", "Tap CLOCK IN. When you leave, come back and tap CLOCK OUT.")}
+            <a href="/kazi" style={btn("#0F766E")}>🟢 Fungua Mahudhurio / Open</a>
+            <div style={{ fontFamily:"sans-serif", fontSize:"11px", opacity:0.6, marginTop:"8px", lineHeight:1.5 }}>📍 Washa Location kwenye simu. / Turn Location on. Pointi zako: kwenye ukurasa huo huo, kitufe cha ⭐. / Your points: same page, ⭐ button.</div>
+          </div>
+          <div style={{ background:"#fff", borderRadius:"16px", padding:"16px", boxShadow:"0 2px 10px rgba(11,31,69,0.08)", borderLeft:"5px solid "+GOLD }}>
+            <div style={{ fontFamily:"Georgia,serif", fontWeight:800, fontSize:"18px", color:NAVY }}>⭐ Maoni / Customer rating</div>
+            <div style={{ fontFamily:"sans-serif", fontSize:"12px", opacity:0.65, margin:"2px 0 6px" }}>Mteja anakupa nyota, unapata pointi / Customer rates you, you earn points</div>
+            {step(1, "Mteja akimaliza kula, mwambie: \"Tafadhali tupe maoni.\"", "When a customer finishes, say: \"Please rate us.\"")}
+            {step(2, "Bonyeza kitufe cha njano, mpe simu au amwonyeshe QR mezani.", "Tap the gold button, hand over the phone or point to the QR on the table.")}
+            {step(3, "Mteja anachagua jina lako na nyota 1–5, kisha anatuma.", "The customer picks your name and 1–5 stars, then sends.")}
+            <a href="/maoni" style={btn("#B8860B")}>⭐ Fungua Maoni / Open</a>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MenuPage() {
-  return (<div className="page-enter"><MenuEmbed /></div>);
+  return (<div className="page-enter"><MenuEmbed /><StaffBox /></div>);
 }
 
 function AboutPage() {
@@ -347,7 +383,7 @@ export default function App() {
       {page==="rewards" && <RewardsPage goMenu={() => navigate("menu")} />}
       {page==="about"  && <AboutPage />}
       {page==="policy" && <PolicyPage />}
-      {page==="admin"  && <AdminPage onExit={() => navigate("home")} />}
+      {page==="admin"  && <React.Suspense fallback={<div style={{ minHeight:"100vh", background:"#06132E", color:"#D4AF37", display:"flex", alignItems:"center", justifyContent:"center", fontFamily:"sans-serif", fontSize:14 }}>Inapakia… / Loading…</div>}><AdminPage onExit={() => navigate("home")} /></React.Suspense>}
 
       {page!=="admin" && <Footer/>}
 
