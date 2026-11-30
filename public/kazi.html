@@ -36,6 +36,14 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
 .spin{display:inline-block;width:16px;height:16px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:6px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .hide{display:none}
+.pt{width:100%;margin-top:10px;padding:13px 10px;border:2px solid #B8860B;border-radius:14px;font-size:15px;font-weight:800;color:#7A5A00;background:#FFF8E1;cursor:pointer}
+.pg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.pg div{background:#F0F4F8;border-radius:12px;padding:10px;text-align:center}
+.pg b{display:block;font-size:22px;color:#0B1F45}
+.pg span{font-size:10px;color:rgba(11,31,69,.6)}
+.rw{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:7px 0;border-bottom:1px solid rgba(11,31,69,.08)}
+.rw i{font-style:normal;font-weight:800;white-space:nowrap}
+.bk{background:none;border:none;color:#0B1F45;font-weight:700;font-size:13px;cursor:pointer;margin-top:12px;text-decoration:underline}
 </style>
 </head>
 <body>
@@ -47,6 +55,7 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
     <label for="pin">PIN yako / Your PIN</label>
     <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••">
     <button id="go" class="go" disabled>Chagua jina / Pick your name</button>
+    <button id="pt" class="pt" disabled>⭐ Pointi zangu / My points</button>
     <div id="msg"></div>
     <p class="sm">📍 Simu yako itatuma mahali ulipo wakati unabonyeza tu. Hakikisha <b>Location / Mahali</b> imewashwa.<br>Your phone shares its location only at the moment you tap. Make sure Location is turned on.</p>
   </div>
@@ -68,6 +77,7 @@ function etDay(iso){return new Date(iso).toLocaleDateString("en-US",{timeZone:"A
 function sel(){return roster.filter(function(r){return r.id===$("who").value})[0]||null}
 function refreshBtn(){
   var b=$("go"),p=sel();
+  $("pt").disabled=!p;
   if(!p){b.disabled=true;b.className="go";b.textContent="Chagua jina / Pick your name";return}
   b.disabled=false;
   if(p.in){b.className="go out";b.textContent="🔴 TOKA KAZINI / CLOCK OUT"}else{b.className="go";b.textContent="🟢 INGIA KAZINI / CLOCK IN"}
@@ -137,6 +147,36 @@ function go(){
 }
 $("who").addEventListener("change",refreshBtn);
 $("go").addEventListener("click",go);
+function esc(x){return String(x==null?"":x).replace(/[<>&"]/g,"")}
+function tzs(n){return Number(n||0).toLocaleString("en-US")+" TZS"}
+function showPts(){
+  if(busy)return;var p=sel();if(!p)return;
+  var pin=$("pin").value.replace(/\D/g,"");
+  if(pin.length<4){showMsg("bad","Weka PIN yako kwanza. / Enter your PIN first.");return}
+  busy=true;$("pt").disabled=true;$("msg").innerHTML="";
+  rpc("staff_points_me",{p_staff_id:p.id,p_pin:pin}).then(function(r){
+    busy=false;$("pt").disabled=false;
+    if(!r||!r.ok){
+      var c=r&&r.code;
+      if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
+      else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+". / Too many tries. Wait "+r.minutes+" min.");
+      else if(c==="inactive"||c==="no_pin")showMsg("bad","Akaunti hii haifanyi kazi. / This account is not active.");
+      else showMsg("warn","Pointi bado hazijawashwa au kuna hitilafu. / Points are not switched on yet, or an error occurred.");
+      return;
+    }
+    $("pin").value="";
+    var rec=(r.recent||[]).map(function(x){var am=x.kind==="bonus_paid";return '<div class="rw"><span>'+esc(x.reason||(am?"Bonasi imelipwa / Bonus paid":""))+'<br><small style="color:#888">'+etDay(x.at)+'</small></span><i style="color:'+(am?'#0F766E':(x.points<0?'#B42318':'#0F766E'))+'">'+(am?tzs(x.amount):(x.points>0?"+":"")+x.points)+'</i></div>'}).join("")||'<p class="sm">Bado hakuna pointi. Hudumia vizuri! / No points yet. Serve well!</p>';
+    $("formCard").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
+    d.innerHTML='<h2 style="font-family:Georgia,serif;font-size:19px">⭐ '+esc(r.name)+' — Pointi / Points</h2>'
+     +'<div class="pg"><div><b>'+r.month_points+'</b><span>Pointi mwezi huu / This month</span></div><div><b>'+r.rank+' / '+r.of+'</b><span>Nafasi yako / Your rank</span></div>'
+     +'<div><b>'+(r.avg_stars==null?"–":r.avg_stars+" ★")+'</b><span>Wastani wa wateja (siku 30) / Customer avg</span></div><div><b>'+tzs(r.bonus_estimate_tzs)+'</b><span>Bonasi inayokadiriwa / Est. bonus</span></div></div>'
+     +'<p class="sm" style="margin:0 0 8px">Kila pointi 1 = '+tzs(r.tzs_per_point)+'. Bonasi ya mwisho wa mwezi huamuliwa na mmiliki. / Each point = '+tzs(r.tzs_per_point)+'. Month-end bonus is confirmed by the owner.</p>'
+     +rec+'<div style="text-align:center"><button class="bk" id="bk">← Rudi / Back</button></div>';
+    $("bk").addEventListener("click",function(){d.classList.add("hide");$("formCard").classList.remove("hide");refreshBtn()});
+  }).catch(function(){busy=false;$("pt").disabled=false;showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.")});
+}
+$("pt").addEventListener("click",showPts);
+
 $("pin").addEventListener("keydown",function(e){if(e.key==="Enter")go()});
 loadRoster();
 </script>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B1F45">
+<title>Tupe maoni — Jiko La Bibi JJJ</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#FFF8EC;color:#0B1F45;min-height:100vh;padding-bottom:30px}
+.hdr{background:linear-gradient(135deg,#0B1F45,#1a3a6e);color:#fff;text-align:center;padding:20px 14px}
+.hdr h1{font-family:Georgia,serif;font-size:22px;color:#D4AF37}
+.hdr p{font-size:12px;opacity:.8;margin-top:4px}
+.wrap{max-width:440px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid rgba(11,31,69,.1);border-radius:16px;padding:18px;box-shadow:0 2px 12px rgba(11,31,69,.07)}
+label{display:block;font-size:12px;font-weight:700;color:rgba(11,31,69,.65);margin:16px 0 6px}
+label:first-child{margin-top:0}
+select,textarea{width:100%;padding:13px 12px;border:1px solid rgba(11,31,69,.2);border-radius:10px;font-size:16px;color:#0B1F45;background:#fff;font-family:Arial;outline:none}
+textarea{min-height:84px;resize:vertical}
+select:focus,textarea:focus{border-color:#B8860B}
+.stars{display:flex;justify-content:space-between;gap:4px}
+.stars button{flex:1;background:none;border:none;font-size:42px;line-height:1;cursor:pointer;padding:4px 0;filter:grayscale(1);opacity:.35;transition:transform .1s}
+.stars button.on{filter:none;opacity:1}
+.stars button:active{transform:scale(1.15)}
+.lab{text-align:center;font-size:14px;font-weight:700;min-height:20px;margin-top:4px;color:#B8860B}
+.go{width:100%;margin-top:18px;padding:16px;border:none;border-radius:14px;font-size:17px;font-weight:800;color:#fff;background:#0F766E;cursor:pointer}
+.go:disabled{opacity:.45}
+.msg{margin-top:12px;padding:11px;border-radius:10px;font-size:13px;line-height:1.5;background:#FEF0C7;color:#7A2E0E;border:1px solid #FEC84B}
+.thanks{text-align:center;padding:14px 4px}
+.thanks .big{font-size:64px}
+.thanks h2{font-family:Georgia,serif;font-size:22px;margin:10px 0 6px;color:#0F766E}
+.thanks p{font-size:14px;line-height:1.6;color:rgba(11,31,69,.75)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="hdr"><h1>🍲 Jiko La Bibi JJJ</h1><p>Tupe maoni yako — sekunde 20 tu! / Rate us — takes 20 seconds!</p></div>
+<div class="wrap">
+ <div class="card" id="form">
+  <label for="who">Nani alikuhudumia? / Who served you?</label>
+  <select id="who"><option value="">Inapakia… / Loading…</option></select>
+  <label>Huduma ilikuwaje? / How was the service?</label>
+  <div class="stars" id="stars"><button type="button" data-n="1" aria-label="1">⭐</button><button type="button" data-n="2" aria-label="2">⭐</button><button type="button" data-n="3" aria-label="3">⭐</button><button type="button" data-n="4" aria-label="4">⭐</button><button type="button" data-n="5" aria-label="5">⭐</button></div>
+  <div class="lab" id="lab"></div>
+  <label for="cm">Maoni (si lazima) / Comment (optional)</label>
+  <textarea id="cm" maxlength="300" placeholder="Mfano: Chakula kitamu, mhudumu mkarimu… / e.g. Great food, kind waiter…"></textarea>
+  <button class="go" id="go" disabled>Tuma maoni / Send</button>
+  <div id="msg"></div>
+ </div>
+ <div class="card hide" id="done"><div class="thanks"><div class="big">🙏</div><h2>Asante sana! / Thank you!</h2><p>Maoni yako yamepokelewa. Karibu tena Jiko La Bibi!<br>Your feedback was received. Welcome back soon!</p></div></div>
+</div>
+<script>
+var SB_URL="https://dodnrnefvtbkzusquubu.supabase.co";
+var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
+var stars=0;
+var $=function(i){return document.getElementById(i)};
+var LABS={1:"😞 Si nzuri / Poor",2:"😕 Hafifu / Fair",3:"🙂 Sawa / Okay",4:"😊 Nzuri / Good",5:"🤩 Bora sana! / Excellent!"};
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function rpc(fn,body){return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})}
+function upd(){$("go").disabled=!stars}
+rpc("rating_roster",{}).then(function(r){
+  var a=Array.isArray(r)?r:[];
+  $("who").innerHTML='<option value="">— Sikumbuki jina / Not sure —</option>'+a.map(function(x){return '<option value="'+x.id+'">'+String(x.name).replace(/[<>&"]/g,"")+'</option>'}).join("");
+}).catch(function(){$("who").innerHTML='<option value="">— Sikumbuki jina / Not sure —</option>'});
+Array.prototype.forEach.call(document.querySelectorAll("#stars button"),function(b){b.addEventListener("click",function(){
+  stars=+b.getAttribute("data-n");
+  Array.prototype.forEach.call(document.querySelectorAll("#stars button"),function(x){x.className=(+x.getAttribute("data-n")<=stars)?"on":""});
+  $("lab").textContent=LABS[stars];upd();
+})});
+var sending=false;
+$("go").addEventListener("click",function(){
+  if(sending||!stars)return;
+  var last=+(ls("maoni-last")||0);
+  if(Date.now()-last<60000){$("msg").innerHTML='<div class="msg">Umeshatuma maoni sasa hivi. Asante! / You just sent feedback. Thank you!</div>';return}
+  sending=true;$("go").disabled=true;$("go").textContent="Inatuma… / Sending…";$("msg").innerHTML="";
+  rpc("service_rate",{p_staff_id:$("who").value||"",p_stars:stars,p_comment:$("cm").value||""}).then(function(r){
+    sending=false;
+    if(r&&r.ok){ls("maoni-last",String(Date.now()));$("form").className="card hide";$("done").className="card";return}
+    $("go").disabled=false;$("go").textContent="Tuma maoni / Send";
+    $("msg").innerHTML='<div class="msg">'+(r&&r.code==="busy"?"Mfumo una shughuli nyingi. Jaribu tena baada ya dakika chache. / Busy, please try again in a few minutes.":"Imeshindwa kutuma. Jaribu tena. / Could not send. Try again.")+'</div>';
+  }).catch(function(){sending=false;$("go").disabled=false;$("go").textContent="Tuma maoni / Send";$("msg").innerHTML='<div class="msg">Hakuna mtandao. Jaribu tena. / No internet. Try again.</div>'});
+});
+</script>
+</body>
+</html>
