@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useContext, createContext, useRef } from "react";
 import { menu, sections } from "../data/menu";
 import { business } from "../data/businessConfig";
+import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code-split, a dynamic import of the shared client breaks in production builds
 import { useAdmin } from "../admin/AdminContext";
 
 /* ═══ THEME SYSTEM ═══ */
@@ -45,7 +46,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-38 · 29 Nov 2026, Muhtasari";
+const APP_VERSION = "V4.0-39 · 29 Nov 2026, Rekebisho";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -77,7 +78,7 @@ function PhotoPicker({value,onChange,t}){
       cx.drawImage(bmp,0,0,cv.width,cv.height); if(bmp.close) bmp.close();
       const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.82));
       if(!blob) throw new Error("encode");
-      const {supabase}=await import("../lib/supabase");
+      const {supabase}=await Promise.resolve(SUPA);
       if(!supabase)throw new Error("no-supabase");
       const path="item-"+Date.now()+"-"+Math.random().toString(36).slice(2,7)+".jpg";
       let up=await withTimeout(supabase.storage.from("menu-photos").upload(path,blob,{contentType:"image/jpeg",upsert:false}),45000).catch(x=>({error:x}));
@@ -991,7 +992,7 @@ function ComparisonRow({range, cStart, cEnd, currentGross}) {
   useEffect(()=>{
     async function fetchPrev(){
       const p = getPreviousPeriod(); if(!p) return;
-      const {supabase} = await import("../lib/supabase");
+      const {supabase} = await Promise.resolve(SUPA);
       if(!supabase) return;
       const {data} = await supabase.from("sales").select("total_price").gte("sale_date",p.start).lte("sale_date",p.end);
       const sum = (data||[]).reduce((s,r)=>s+r.total_price,0);
@@ -1029,7 +1030,7 @@ const FAV_SECTIONS = ["mchele","standard","pilau","specials","jioni"];
 const FAV_KINDS=[{kind:"soft",n:4,l:"🥤 Vinywaji Baridi / Soft drinks"},{kind:"beer",n:4,l:"🍺 Bia / Beer"},{kind:"spirits",n:4,l:"🥃 Gin na Pombe Kali / Gin & Spirits"}];
 async function syncFavorites(sales,customItems){
   try{
-    const {supabase}=await import("../lib/supabase"); if(!supabase) return {ok:false,why:"no-supabase"};
+    const {supabase}=await Promise.resolve(SUPA); if(!supabase) return {ok:false,why:"no-supabase"};
     const cust={}, cm={}; (customItems||[]).forEach(c=>{ cust[c.id]=c; cm[c.id]=c.sectionName||""; });
     const meals={}; menu.forEach(m=>{ if(FAV_SECTIONS.includes(m.section)) meals[m.id]=m; });
     const now=new Date().toISOString();
@@ -1151,7 +1152,7 @@ function AttendanceTab(){
   const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?c:t.dim});
   const lbl={fontFamily:"sans-serif",fontSize:11,color:t.dim2,fontWeight:700};
   const head=(txt)=><div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>{txt}</div>;
-  async function sb(){ const {supabase}=await import("../lib/supabase"); return supabase; }
+  async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
   async function load(){
     setErr("");
     try{
@@ -1390,7 +1391,7 @@ function PointsTab(){
   const lbl={fontFamily:"sans-serif",fontSize:11,color:t.dim2,fontWeight:700};
   const head=(txt)=><div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>{txt}</div>;
   const money=n=>Number(n||0).toLocaleString("en-US")+" TZS";
-  async function sb(){ const {supabase}=await import("../lib/supabase"); return supabase; }
+  async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
   const ymOf=off=>{ const [y,m]=dateStrET().slice(0,7).split("-").map(Number); const d=new Date(Date.UTC(y,m-1+off,1)); return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0"); };
   const ym=ymOf(mon);
   const monthName=new Date(ym+"-15T12:00:00Z").toLocaleDateString("en-US",{timeZone:"UTC",month:"long",year:"numeric"});
@@ -1602,7 +1603,7 @@ function StampsTab(){
   const flash=(ok,msg)=>{ setNote({ok,msg}); clearTimeout(noteT.current); noteT.current=setTimeout(()=>setNote(null),ok?4000:9000); };
   const inp={width:"100%",boxSizing:"border-box",padding:"10px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14,marginBottom:8};
   const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?c:t.dim2});
-  async function sb(){ const {supabase}=await import("../lib/supabase"); return supabase; }
+  async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
   async function load(){
     setErr("");
     try{
@@ -1714,7 +1715,7 @@ function StorefrontTab(){
     return o;
   },[customItems,cmap]);
 
-  async function sb(){ const {supabase}=await import("../lib/supabase"); return supabase; }
+  async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
   async function load(){
     setErr("");
     try{
@@ -4305,7 +4306,7 @@ function HirePanel({person,onSave,onClose}){
 // Save a "not now" reply to the Waombaji list so it syncs and is not lost
 async function logNotNow(name,phone,roleLabel,note){
   try{
-    const {supabase}=await import("../lib/supabase"); if(!supabase) return;
+    const {supabase}=await Promise.resolve(SUPA); if(!supabase) return;
     const now=new Date().toISOString(); const p=waPhone(phone)||phone;
     const {data}=await supabase.from("job_applicants").select("id").eq("phone",phone).limit(1);
     if(data&&data.length) await supabase.from("job_applicants").update({status:"not_now",contacted_at:now}).eq("id",data[0].id);
@@ -4349,7 +4350,7 @@ function ApplicantsTab({onCount}) {
 
   async function load(){
     try{
-      const {supabase}=await import("../lib/supabase");
+      const {supabase}=await Promise.resolve(SUPA);
       if(!supabase){setLoading(false);return;}
       const {data,error}=await supabase.from("job_applicants").select("*").order("created_at",{ascending:false}).limit(300);
       if(error){ setErr(error.message||"error"); } else { setErr(""); setRows(data||[]); }
@@ -4364,7 +4365,7 @@ function ApplicantsTab({onCount}) {
   const [hiringBusy,setHiringBusy]=useState(false);
   const [hiringErr,setHiringErr]=useState("");
   useEffect(()=>{ (async()=>{ try{
-    const {supabase}=await import("../lib/supabase"); if(!supabase) return;
+    const {supabase}=await Promise.resolve(SUPA); if(!supabase) return;
     const {data,error}=await supabase.from("site_flags").select("hiring_open").eq("id","main").maybeSingle();
     if(!error && data) setHiring(!!data.hiring_open); else if(error) setHiringErr(error.message||"error");
   }catch(e){ setHiringErr(String(e.message||e)); } })(); },[]);
@@ -4372,7 +4373,7 @@ function ApplicantsTab({onCount}) {
     if(hiring===null||hiringBusy) return;
     const next=!hiring; setHiringBusy(true); setHiringErr("");
     try{
-      const {supabase}=await import("../lib/supabase");
+      const {supabase}=await Promise.resolve(SUPA);
       const {error}=await supabase.from("site_flags").upsert({id:"main",hiring_open:next,updated_at:new Date().toISOString()});
       if(error) setHiringErr(error.message||"error"); else setHiring(next);
     }catch(e){ setHiringErr(String(e.message||e)); }
@@ -4381,12 +4382,12 @@ function ApplicantsTab({onCount}) {
 
   async function patch(id,fields){
     setRows(prev=>prev.map(r=>r.id===id?{...r,...fields}:r));
-    try{ const {supabase}=await import("../lib/supabase"); if(supabase) await supabase.from("job_applicants").update(fields).eq("id",id); }catch(e){ console.warn("Applicant update failed",e); }
+    try{ const {supabase}=await Promise.resolve(SUPA); if(supabase) await supabase.from("job_applicants").update(fields).eq("id",id); }catch(e){ console.warn("Applicant update failed",e); }
   }
   async function remove(r){
     if(!confirm("Futa ombi la "+r.name+"? / Delete "+r.name+"'s application?")) return;
     setRows(prev=>prev.filter(x=>x.id!==r.id));
-    try{ const {supabase}=await import("../lib/supabase"); if(supabase) await supabase.from("job_applicants").delete().eq("id",r.id); }catch(e){}
+    try{ const {supabase}=await Promise.resolve(SUPA); if(supabase) await supabase.from("job_applicants").delete().eq("id",r.id); }catch(e){}
   }
   function startCompose(r,kind){ setOpen({id:r.id,kind}); setWhen(""); setEdit(null); }
   function send(r){
@@ -4572,7 +4573,7 @@ function AjiraTab() {
   useEffect(()=>{
     async function loadContracts(){
       try {
-        const {supabase} = await import("../lib/supabase");
+        const {supabase} = await Promise.resolve(SUPA);
         if(!supabase){setLoading(false);return;}
         const {data} = await supabase.from("signed_contracts")
           .select("id,doc_type,employee_name,employee_phone,signed_at,form_data")
@@ -4588,7 +4589,7 @@ function AjiraTab() {
 
   async function viewRecord(id){
     try {
-      const {supabase} = await import("../lib/supabase");
+      const {supabase} = await Promise.resolve(SUPA);
       const {data} = await supabase.from("signed_contracts").select("*").eq("id",id).single();
       if(!data) return;
       const r = data;
@@ -4603,12 +4604,12 @@ function AjiraTab() {
     if(!archReady){ setArchMsg("Endesha migration_archive_contracts.sql kwenye Supabase mara moja ili kuhifadhi kumbukumbu. / Run migration_archive_contracts.sql in Supabase once to enable Archive."); return; }
     setArchMsg("");
     setArchived(prev=>{const n={...prev}; ids.forEach(i=>{ if(val) n[i]=true; else delete n[i]; }); return n;});
-    try{ const {supabase}=await import("../lib/supabase"); await supabase.from("signed_contracts").update({archived:val}).in("id",ids); }catch(e){ console.warn("archive failed",e); }
+    try{ const {supabase}=await Promise.resolve(SUPA); await supabase.from("signed_contracts").update({archived:val}).in("id",ids); }catch(e){ console.warn("archive failed",e); }
   }
   async function delContract(r){
     if(!confirm("FUTA KABISA mkataba wa "+r.employee_name+"? Hili haliwezi kurudishwa. (Kama unataka kuuficha tu, tumia Hifadhi/Archive.) / PERMANENTLY delete "+r.employee_name+"'s contract? This cannot be undone. (To just hide it, use Archive.)")) return;
     setRecords(prev=>prev.filter(x=>x.id!==r.id));
-    try{ const {supabase}=await import("../lib/supabase"); await supabase.from("signed_contracts").delete().eq("id",r.id); }catch(e){ console.warn("delete failed",e); }
+    try{ const {supabase}=await Promise.resolve(SUPA); await supabase.from("signed_contracts").delete().eq("id",r.id); }catch(e){ console.warn("delete failed",e); }
   }
   const archCount=records.filter(r=>archived[r.id]).length;
   const visibleRecords=records.filter(r=>showArch?!!archived[r.id]:!archived[r.id]);
@@ -4871,7 +4872,7 @@ function AdvisorTab(){
   const [hist,setHist]=useState({sales:null,costs:null,state:"loading",n:0,from:null});
   useEffect(()=>{ let dead=false; (async()=>{
     try{
-      const {supabase}=await import("../lib/supabase"); if(!supabase){ setHist(h=>({...h,state:"local"})); return; }
+      const {supabase}=await Promise.resolve(SUPA); if(!supabase){ setHist(h=>({...h,state:"local"})); return; }
       const page=async(table,cols,col)=>{ let out=[],from=0; for(let i=0;i<80;i++){ const {data,error}=await supabase.from(table).select(cols).gte(col,BUSINESS_START_DATE).order(col,{ascending:true}).range(from,from+999); if(error) throw error; out=out.concat(data||[]); if(!data||data.length<1000) break; from+=1000; } return out; };
       const [sales,costs]=await Promise.all([ page("sales","sale_date,item_id,item_name,section_id,quantity,unit_price,total_price,service_type","sale_date"), page("daily_costs","cost_date,category,amount","cost_date") ]);
       if(dead) return;
@@ -4886,7 +4887,7 @@ function AdvisorTab(){
     return {status:error&&error.context&&error.context.status,message:error&&error.message};
   }
   async function call(body){
-    const {supabase}=await import("../lib/supabase");
+    const {supabase}=await Promise.resolve(SUPA);
     if(!supabase) return {error:{local:true}};
     const run=supabase.functions.invoke("ask-advisor",{body});
     const guard=new Promise(res=>setTimeout(()=>res({data:null,error:{message:"timeout",timeout:true}}),110000));
@@ -4909,7 +4910,7 @@ function AdvisorTab(){
   useEffect(()=>{ (async()=>{
     loadStatus();
     try{
-      const {supabase}=await import("../lib/supabase"); if(!supabase) return;
+      const {supabase}=await Promise.resolve(SUPA); if(!supabase) return;
       const {data}=await supabase.from("advisor_chats").select("qid,question,provider,model,answer,ok,created_at").order("created_at",{ascending:false}).limit(60);
       if(data&&data.length){
         const g={}; data.forEach(r=>{const k=r.qid||r.created_at; const o=g[k]||(g[k]={id:k,qid:r.qid,q:r.question,ts:r.created_at,results:[],final:null}); if(r.provider==="combined"){ if(r.ok) o.final={provider:"combined",ok:true,text:r.answer,model:r.model}; } else o.results.push({provider:r.provider,ok:r.ok,text:r.ok?r.answer:"",error:r.ok?null:"error",detail:r.ok?"":r.answer,model:r.model});});
@@ -4947,7 +4948,7 @@ function AdvisorTab(){
   async function saveNotes(){
     setNotesMsg("");
     try{
-      const {supabase}=await import("../lib/supabase"); if(!supabase) throw new Error("no connection");
+      const {supabase}=await Promise.resolve(SUPA); if(!supabase) throw new Error("no connection");
       const {error}=await supabase.from("advisor_settings").upsert({key:"notes",value:notes.slice(0,1500),updated_at:new Date().toISOString()},{onConflict:"key"});
       if(error) throw error; setNotesMsg("✓ Imehifadhiwa / Saved");
     }catch(e){ setNotesMsg("✗ Haikuhifadhiwa / Not saved — "+(e.message||"error")+" (endesha migration_advisor.sql / run migration_advisor.sql)"); }
@@ -5250,7 +5251,7 @@ export default function AdminPage({onExit}) {
   const [authed,setAuthed]=useState(false);
   const [tab,setTab]=useState("leo");
   // new job applicants (Waombaji) — pulse the More button so you notice them
-  useEffect(()=>{ if(!uid||tab==="waombaji") return; let off=false; (async()=>{ try{ const {supabase}=await import("../lib/supabase"); if(!supabase) return; const {count,error}=await supabase.from("job_applicants").select("id",{count:"exact",head:true}).eq("status","new"); if(!off&&!error&&typeof count==="number") setNewApps(count); }catch{} })(); return ()=>{off=true;}; },[uid,tab]);
+  useEffect(()=>{ if(!uid||tab==="waombaji") return; let off=false; (async()=>{ try{ const {supabase}=await Promise.resolve(SUPA); if(!supabase) return; const {count,error}=await supabase.from("job_applicants").select("id",{count:"exact",head:true}).eq("status","new"); if(!off&&!error&&typeof count==="number") setNewApps(count); }catch{} })(); return ()=>{off=true;}; },[uid,tab]);
   const [dark,setDark]=useState(()=>localStorage.getItem("jiko-theme")==="dark");
   function toggle(){const nd=!dark;setDark(nd);localStorage.setItem("jiko-theme",nd?"dark":"light");}
   const [presenterMode,setPresenterMode]=useState(false);
