@@ -25,6 +25,7 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
 .go:disabled{opacity:.5;cursor:default}
 .msg{margin-top:12px;padding:12px;border-radius:10px;font-size:13px;line-height:1.5}
 .msg.bad{background:#FEE4E2;color:#7A271A;border:1px solid #FDA29B}
+.msg.ok2{background:#D1FADF;color:#05603A;border:1px solid #6CE9A6}
 .msg.warn{background:#FEF0C7;color:#7A2E0E;border:1px solid #FEC84B}
 .ok{text-align:center;padding:6px 0}
 .ok .big{font-size:54px;line-height:1}
@@ -169,9 +170,9 @@ function showPts(){
     $("formCard").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
     d.innerHTML='<h2 style="font-family:Georgia,serif;font-size:19px">⭐ '+esc(r.name)+' — Pointi / Points</h2>'
      +'<div class="pg"><div><b>'+r.month_points+'</b><span>Pointi mwezi huu / This month</span></div><div><b>'+r.rank+' / '+r.of+'</b><span>Nafasi yako / Your rank</span></div>'
-     +'<div><b>'+(r.avg_stars==null?"–":r.avg_stars+" ★")+'</b><span>Wastani wa wateja (siku 30) / Customer avg</span></div><div><b>'+tzs(r.bonus_estimate_tzs)+'</b><span>Bonasi inayokadiriwa / Est. bonus</span></div></div>'
-     +'<p class="sm" style="margin:0 0 8px">Kila pointi 1 = '+tzs(r.tzs_per_point)+'. Bonasi ya mwisho wa mwezi huamuliwa na mmiliki. / Each point = '+tzs(r.tzs_per_point)+'. Month-end bonus is confirmed by the owner.</p>'
-     +rec+'<div style="text-align:center"><button class="bk" id="bk">← Rudi / Back</button></div>';
+     +'<div><b>'+(r.avg_stars==null?"–":r.avg_stars+" ★")+'</b><span>Wastani wa wateja (siku 30) / Customer avg</span></div><div><b>'+(r.bonus_if_win_tzs>0?tzs(r.bonus_if_win_tzs):r.bonus_pct+"%")+'</b><span>Zawadi ya mshindi / Winner prize</span></div></div>'
+     +'<div class="msg '+(r.leading?'ok2':'warn')+'" style="text-align:center;margin:0 0 10px">'+(r.leading?'👑 <b>Unaongoza mwezi huu!</b> Endelea hivyo — mshindi anapata '+r.bonus_pct+'% ya mshahara wake.<br>You are leading! The winner gets '+r.bonus_pct+'% of their salary.':'💪 Mshindi wa mwezi anapata <b>'+r.bonus_pct+'% ya mshahara wake</b>. Unahitaji pointi '+(r.gap+1)+' zaidi kuongoza.<br>The month\'s winner gets '+r.bonus_pct+'% of salary. You need '+(r.gap+1)+' more points to lead.')+'</div>'
++rec+'<div style="text-align:center"><button class="bk" id="bk">← Rudi / Back</button></div>';
     $("bk").addEventListener("click",function(){d.classList.add("hide");$("formCard").classList.remove("hide");refreshBtn()});
   }).catch(function(){busy=false;$("pt").disabled=false;showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.")});
 }
