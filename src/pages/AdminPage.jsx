@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-37 · 29 Nov 2026, QR Maoni";
+const APP_VERSION = "V4.0-38 · 29 Nov 2026, Muhtasari";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1530,6 +1530,24 @@ function PointsTab(){
           </div>); })}
         {inbox.length>15&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"8px 0 0"}}>+{inbox.length-15} zaidi baada ya kushughulikia hizi / more after you clear these</p>}
       </Card>
+
+      {(()=>{
+        const recent=rat.filter(x=>Date.now()-new Date(x.created_at).getTime()<30*864e5);
+        const avg=recent.length?Math.round(recent.reduce((q,x)=>q+x.stars,0)/recent.length*10)/10:null;
+        const tags={}; recent.forEach(x=>{ const m=/^\[Boresha: ([^\]]+)\]/.exec(x.comment||""); if(m) m[1].split(",").map(z=>z.trim()).filter(Boolean).forEach(z=>{ tags[z]=(tags[z]||0)+1; }); });
+        const list=Object.entries(tags).sort((x,y)=>y[1]-x[1]).slice(0,6); const mx=list.length?list[0][1]:1;
+        const dist=[5,4,3,2,1].map(n=>[n,recent.filter(x=>x.stars===n).length]);
+        return (
+        <Card style={{padding:"12px 14px",marginBottom:12}}>
+          {head("📊 MUHTASARI WA MAONI (SIKU 30) / FEEDBACK SUMMARY")}
+          {recent.length===0?<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna maoni. / No ratings yet.</p>:<>
+            <div style={{fontFamily:"sans-serif",fontSize:13,color:t.text,marginBottom:8}}><b style={{fontSize:22,color:t.gold}}>⭐ {avg}</b> · maoni {recent.length} / ratings</div>
+            {dist.map(([n,c])=><div key={n} style={{display:"flex",alignItems:"center",gap:6,fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginBottom:3}}><span style={{width:22}}>{n}★</span><div style={{flex:1,height:8,borderRadius:4,background:t.border}}><div style={{width:(c/recent.length*100)+"%",height:8,borderRadius:4,background:n>=4?"#0F766E":n===3?t.gold:t.rd}}/></div><span style={{width:22,textAlign:"right"}}>{c}</span></div>)}
+            <div style={{...lbl,margin:"12px 0 6px"}}>Wateja wanataka kuboresha / Customers want improved:</div>
+            {list.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna aliyechagua bado. / None selected yet.</p>}
+            {list.map(([k,c])=><div key={k} style={{display:"flex",alignItems:"center",gap:6,fontFamily:"sans-serif",fontSize:12,color:t.text,marginBottom:4}}><span style={{width:84}}>{k}</span><div style={{flex:1,height:10,borderRadius:5,background:t.border}}><div style={{width:(c/mx*100)+"%",height:10,borderRadius:5,background:t.gold}}/></div><b style={{width:22,textAlign:"right"}}>{c}</b></div>)}
+          </>}
+        </Card>); })()}
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
         {head("📱 QR YA WATEJA / CUSTOMER QR")}
