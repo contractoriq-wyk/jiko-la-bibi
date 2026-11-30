@@ -9,6 +9,10 @@
       "destination": "/kazi.html"
     },
     {
+      "source": "/maoni-qr",
+      "destination": "/maoni-qr.html"
+    },
+    {
       "source": "/maoni",
       "destination": "/maoni.html"
     }
