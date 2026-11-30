@@ -32,6 +32,9 @@ select:focus,textarea:focus{border-color:#B8860B}
 .thanks .big{font-size:64px}
 .thanks h2{font-family:Georgia,serif;font-size:22px;margin:10px 0 6px;color:#0F766E}
 .thanks p{font-size:14px;line-height:1.6;color:rgba(11,31,69,.75)}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chips button{border:1px solid rgba(11,31,69,.25);background:#fff;color:#0B1F45;border-radius:99px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer}
+.chips button.on{background:#0B1F45;color:#fff;border-color:#0B1F45}
 .hide{display:none}
 </style>
 </head>
@@ -44,8 +47,10 @@ select:focus,textarea:focus{border-color:#B8860B}
   <label>Huduma ilikuwaje? / How was the service?</label>
   <div class="stars" id="stars"><button type="button" data-n="1" aria-label="1">⭐</button><button type="button" data-n="2" aria-label="2">⭐</button><button type="button" data-n="3" aria-label="3">⭐</button><button type="button" data-n="4" aria-label="4">⭐</button><button type="button" data-n="5" aria-label="5">⭐</button></div>
   <div class="lab" id="lab"></div>
-  <label for="cm">Maoni (si lazima) / Comment (optional)</label>
-  <textarea id="cm" maxlength="300" placeholder="Mfano: Chakula kitamu, mhudumu mkarimu… / e.g. Great food, kind waiter…"></textarea>
+  <label>Tunaweza kuboresha nini? (si lazima) / What can we improve? (optional)</label>
+  <div class="chips" id="chips"><button type="button" data-v="Chakula">🍲 Chakula / Food</button><button type="button" data-v="Huduma">🙋 Huduma / Service</button><button type="button" data-v="Kasi">⏱️ Kasi / Speed</button><button type="button" data-v="Usafi">🧼 Usafi / Cleanliness</button><button type="button" data-v="Bei">💰 Bei / Price</button><button type="button" data-v="Mazingira">🪑 Mazingira / Place</button></div>
+  <label for="cm">Maoni yako (si lazima) / Your comments (optional)</label>
+  <textarea id="cm" maxlength="250" placeholder="Kilichokupendeza au tunachopaswa kuboresha… / What you liked, or what we should improve…"></textarea>
   <button class="go" id="go" disabled>Tuma maoni / Send</button>
   <div id="msg"></div>
  </div>
@@ -69,13 +74,15 @@ Array.prototype.forEach.call(document.querySelectorAll("#stars button"),function
   Array.prototype.forEach.call(document.querySelectorAll("#stars button"),function(x){x.className=(+x.getAttribute("data-n")<=stars)?"on":""});
   $("lab").textContent=LABS[stars];upd();
 })});
+Array.prototype.forEach.call(document.querySelectorAll("#chips button"),function(b){b.addEventListener("click",function(){b.className=b.className==="on"?"":"on"})});
+function comment(){var c=Array.prototype.map.call(document.querySelectorAll("#chips button.on"),function(b){return b.getAttribute("data-v")});var t=($("cm").value||"").trim();var s=(c.length?"[Boresha: "+c.join(", ")+"] ":"")+t;return s.slice(0,300)}
 var sending=false;
 $("go").addEventListener("click",function(){
   if(sending||!stars)return;
   var last=+(ls("maoni-last")||0);
   if(Date.now()-last<60000){$("msg").innerHTML='<div class="msg">Umeshatuma maoni sasa hivi. Asante! / You just sent feedback. Thank you!</div>';return}
   sending=true;$("go").disabled=true;$("go").textContent="Inatuma… / Sending…";$("msg").innerHTML="";
-  rpc("service_rate",{p_staff_id:$("who").value||"",p_stars:stars,p_comment:$("cm").value||""}).then(function(r){
+  rpc("service_rate",{p_staff_id:$("who").value||"",p_stars:stars,p_comment:comment()}).then(function(r){
     sending=false;
     if(r&&r.ok){ls("maoni-last",String(Date.now()));$("form").className="card hide";$("done").className="card";return}
     $("go").disabled=false;$("go").textContent="Tuma maoni / Send";
