@@ -393,10 +393,13 @@ const STUDY = ["Hakuna taaluma maalum / No specific field","Upishi na Hoteli / C
 const PROB = ["Ndiyo, nakubali siku 60 za majaribio / Yes, I accept a 60-day probation","Hapana, sikubali / No, I do not accept","Naomba tujadili / I would like to discuss it"];
 function esc(x){ return String(x||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 let hiringOpen = true; // false only when the owner switched applications off
+let openRoles = null;  // null = every position open; otherwise only these (set by the owner in Msimamizi)
 async function checkHiring(){
   try{
-    const r = await fetch(SB_URL + "/rest/v1/site_flags?id=eq.main&select=hiring_open", { headers:{ apikey:SB_KEY, Authorization:"Bearer "+SB_KEY } });
-    if(r.ok){ const j = await r.json(); if(j && j[0] && j[0].hiring_open === false) hiringOpen = false; }
+    const H = { apikey:SB_KEY, Authorization:"Bearer "+SB_KEY };
+    let r = await fetch(SB_URL + "/rest/v1/site_flags?id=eq.main&select=hiring_open,open_roles", { headers:H });
+    if(!r.ok) r = await fetch(SB_URL + "/rest/v1/site_flags?id=eq.main&select=hiring_open", { headers:H }); // positions column not added yet
+    if(r.ok){ const j = await r.json(); if(j && j[0]){ if(j[0].hiring_open === false) hiringOpen = false; if(Array.isArray(j[0].open_roles)){ openRoles = j[0].open_roles; if(!openRoles.length) hiringOpen = false; } } }
   }catch(e){}
   if(currentDoc==="omba") renderApply();
 }
@@ -441,7 +444,8 @@ function renderApply(){
       <input id="a_wanum" inputmode="tel" maxlength="30" style="display:none" placeholder="Namba ya WhatsApp / WhatsApp number (07xx xxx xxx)">
       <label>Umri / Age *</label><input id="a_age" type="number" inputmode="numeric" min="18" max="70" placeholder="Miaka / Years (e.g. 25)">
       <label>Jinsia / Gender *</label><select id="a_gender"><option value="">— Chagua / Choose —</option>${GENDERS.map(x=>`<option>${x}</option>`).join("")}</select>
-      <label>Kazi Unayoomba / Job you want *</label><select id="a_role"><option value="">— Chagua kazi / Choose a job —</option>${ROLES.map(r=>`<option>${r}</option>`).join("")}</select>
+      <label>Kazi Unayoomba / Job you want *</label><select id="a_role"><option value="">— Chagua kazi / Choose a job —</option>${ROLES.filter(r=>!openRoles||openRoles.indexOf(r)>=0).map(r=>`<option>${r}</option>`).join("")}</select>
+      ${openRoles?`<div style="font-size:11.5px;line-height:1.6;background:#E8F7EE;border:1px solid #2E9E5B;border-radius:8px;padding:7px 10px;margin:-2px 0 8px;color:#0B3D22">✅ <b>Nafasi zilizo wazi sasa / Open positions now:</b> ${ROLES.filter(r=>openRoles.indexOf(r)>=0).map(esc).join(" · ")}</div>`:""}
       <div id="a_roleinfo" style="display:none;font-size:11.5px;line-height:1.6;background:#FFF8E1;border:1px solid #D4AF37;border-radius:8px;padding:8px 10px;margin:-2px 0 8px;color:#5a4300"><b>Mtafuta Wateja na Mpelekaji:</b> Mtu wa kutafuta wateja wa chakula, kuchukua oda kwao na kuwapelekea chakula.<br><span style="opacity:.85">Someone who finds food customers, takes their orders and delivers the food to them.</span></div>
       <label>Elimu Yako / Your education (highest level completed) *</label><select id="a_edu"><option value="">— Chagua / Choose —</option>${EDU.map(x=>`<option>${x}</option>`).join("")}</select>
       <label>Taaluma Uliyosomea / Professional field of study *</label><select id="a_study"><option value="">— Chagua / Choose —</option>${STUDY.map(x=>`<option>${x}</option>`).join("")}</select>
