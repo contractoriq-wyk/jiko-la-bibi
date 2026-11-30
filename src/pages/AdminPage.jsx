@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-33 · 29 Nov 2026, Pointi";
+const APP_VERSION = "V4.0-35 · 29 Nov 2026, Bonasi 10%";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1360,7 +1360,7 @@ function AttendanceTab(){
   );
 }
 
-// ═══ POINTI / SERVICE POINTS & MONTHLY BONUS — owner awards points, customers rate via QR, bonus = points × rate (capped) ═══
+// ═══ POINTI / SERVICE POINTS & MONTHLY BONUS — owner awards points, customers rate via QR, month's top scorer wins bonus_pct % of their salary ═══
 const MAONI_LINK = "https://jikolabibijjj.com/maoni";
 const PTS_PRESETS = [
   {l:"🙏 Mteja alimsifu / Customer praised",p:5},
@@ -1372,7 +1372,8 @@ const PTS_PRESETS = [
 function PointsTab(){
   const {t}=useT();
   const {staff}=useAdmin();
-  const [cfg,setCfg]=useState({tzs_per_point:500,monthly_cap_tzs:100000});
+  const [cfg,setCfg]=useState({bonus_pct:10});
+  const [mon,setMon]=useState(0);               // 0 = this month, -1 = last month (ET)
   const [pts,setPts]=useState(null);           // staff_points rows this month (null = loading)
   const [rat,setRat]=useState([]);             // service_ratings (latest 100)
   const [err,setErr]=useState("");
@@ -1382,8 +1383,7 @@ function PointsTab(){
   const [aStaff,setAStaff]=useState("");
   const [aPts,setAPts]=useState("");
   const [aWhy,setAWhy]=useState("");
-  const [rateIn,setRateIn]=useState("500");
-  const [capIn,setCapIn]=useState("100000");
+  const [pctIn,setPctIn]=useState("10");
   const flash=(ok,msg)=>{ setNote({ok,msg}); clearTimeout(noteT.current); noteT.current=setTimeout(()=>setNote(null),ok?4000:9000); };
   const inp={width:"100%",boxSizing:"border-box",padding:"10px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14,marginBottom:8};
   const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 10px",borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?c:t.dim,textAlign:"left"});
@@ -1391,38 +1391,44 @@ function PointsTab(){
   const head=(txt)=><div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>{txt}</div>;
   const money=n=>Number(n||0).toLocaleString("en-US")+" TZS";
   async function sb(){ const {supabase}=await import("../lib/supabase"); return supabase; }
-  const monthStartIso=()=>etToIso(dateStrET().slice(0,7)+"-01","00:00");
+  const ymOf=off=>{ const [y,m]=dateStrET().slice(0,7).split("-").map(Number); const d=new Date(Date.UTC(y,m-1+off,1)); return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0"); };
+  const ym=ymOf(mon);
+  const monthName=new Date(ym+"-15T12:00:00Z").toLocaleDateString("en-US",{timeZone:"UTC",month:"long",year:"numeric"});
   async function load(){
     setErr("");
     try{
       const supabase=await sb();
-      const [c,p,r]=await Promise.all([
+      const start=etToIso(ym+"-01","00:00"), nxt=ymOf(mon+1), end=new Date(new Date(etToIso(nxt+"-01","00:00")).getTime()-1).toISOString();
+      const [c,p,r,b]=await Promise.all([
         supabase.from("points_settings").select("*").eq("id","main").limit(1),
-        supabase.from("staff_points").select("*").gte("created_at",monthStartIso()).order("created_at",{ascending:false}).limit(1000),
+        supabase.from("staff_points").select("*").gte("created_at",start).lte("created_at",end).order("created_at",{ascending:false}).limit(1000),
         supabase.from("service_ratings").select("*").order("created_at",{ascending:false}).limit(100),
+        supabase.from("staff_points").select("*").eq("period",ym).order("created_at",{ascending:false}).limit(200),
       ]);
-      const bad=c.error||p.error||r.error; if(bad){ setErr(bad.message||"error"); setPts([]); return; }
-      const s=(c.data&&c.data[0])||null; if(s){ setCfg(s); setRateIn(String(s.tzs_per_point)); setCapIn(String(s.monthly_cap_tzs)); }
-      setPts(p.data||[]); setRat(r.data||[]);
+      const bad=c.error||p.error||r.error||b.error; if(bad){ setErr(bad.message||"error"); setPts([]); return; }
+      const s=(c.data&&c.data[0])||null; if(s&&s.bonus_pct!=null){ setCfg(s); setPctIn(String(s.bonus_pct)); }
+      const paidRows=(b.data||[]).filter(x=>x.kind==="bonus_paid");
+      setPts([...(p.data||[]).filter(x=>x.kind!=="bonus_paid"),...paidRows].sort((x,y)=>String(y.created_at).localeCompare(String(x.created_at)))); setRat(r.data||[]);
     }catch(e){ setErr(String(e.message||e)); setPts([]); }
   }
-  useEffect(()=>{ load(); },[]);
+  useEffect(()=>{ load(); },[mon]); // eslint-disable-line
 
   const active=(staff||[]).filter(s=>s.active!==false);
-  const rate=Number(cfg.tzs_per_point)||500, cap=Number(cfg.monthly_cap_tzs)||100000;
+  const pct=Number(cfg.bonus_pct)||10;
   const board=active.map(s=>{
     const mine=(pts||[]).filter(x=>String(x.staff_id)===String(s.id));
-    const p=mine.reduce((a,x)=>a+(x.points||0),0);
+    const p=mine.reduce((a,x)=>a+(x.kind==="bonus_paid"?0:(x.points||0)),0);
     const paid=mine.filter(x=>x.kind==="bonus_paid").reduce((a,x)=>a+(x.amount_tzs||0),0);
-    const est=Math.max(0,Math.min(Math.max(p,0)*rate,cap)-paid);
     const rs=rat.filter(x=>String(x.staff_id)===String(s.id)&&Date.now()-new Date(x.created_at).getTime()<30*864e5);
     const avg=rs.length?Math.round(rs.reduce((a,x)=>a+x.stars,0)/rs.length*10)/10:null;
-    return {s,p,paid,est,avg,n:rs.length};
+    const sal=Number(s.monthly_salary)||0;
+    return {s,p,paid,avg,n:rs.length,sal,prize:Math.round(sal*pct/100)};
   }).sort((a,b)=>b.p-a.p);
+  const top=board.length?board[0].p:0;
+  board.forEach(b=>{ b.win=top>0&&b.p===top; b.est=b.win?Math.max(0,b.prize-b.paid):0; });
   const inbox=rat.filter(x=>x.status==="new");
   const suggest=st=>st===5?5:st===4?3:st===3?1:0;
   const stars=n=>"★".repeat(n)+"☆".repeat(5-n);
-  const monthName=new Date().toLocaleDateString("en-US",{timeZone:"America/New_York",month:"long",year:"numeric"});
 
   async function award(){
     const s=active.find(x=>String(x.id)===aStaff);
@@ -1451,16 +1457,15 @@ function PointsTab(){
     if(b.est<=0) return;
     if(!window.confirm("Weka alama kuwa umemlipa "+b.s.name+" "+money(b.est)+"? / Mark "+money(b.est)+" as paid to "+b.s.name+"?")) return;
     setBusy(true);
-    try{ const supabase=await sb(); const {error}=await supabase.from("staff_points").insert({staff_id:String(b.s.id),staff_name:b.s.name,points:0,amount_tzs:b.est,kind:"bonus_paid",reason:"Bonasi ya "+monthName+" imelipwa / Bonus paid"}); if(error) throw error; flash(true,"✓ Imewekwa: "+money(b.est)); await load(); }
+    try{ const supabase=await sb(); const {error}=await supabase.from("staff_points").insert({staff_id:String(b.s.id),staff_name:b.s.name,points:0,amount_tzs:b.est,kind:"bonus_paid",period:ym,reason:"Bonasi ya "+monthName+" imelipwa / Bonus paid"}); if(error) throw error; flash(true,"✓ Imewekwa: "+money(b.est)); await load(); }
     catch(e){ flash(false,"✗ "+String(e.message||e)); }
     setBusy(false);
   }
   async function saveCfg(){
-    const r=parseInt(rateIn,10), c=parseInt(capIn,10);
-    if(!(r>=50&&r<=10000)){ flash(false,"✗ Thamani ya pointi iwe 50–10,000 TZS / Value per point must be 50–10,000 TZS"); return; }
-    if(!(c>=1000&&c<=5000000)){ flash(false,"✗ Kikomo cha mwezi kiwe 1,000–5,000,000 TZS / Monthly cap must be 1,000–5,000,000 TZS"); return; }
+    const r=parseInt(pctIn,10);
+    if(!(r>=1&&r<=50)){ flash(false,"✗ Asilimia iwe 1–50 / Percent must be 1–50"); return; }
     setBusy(true);
-    try{ const supabase=await sb(); const {error}=await supabase.from("points_settings").upsert({id:"main",tzs_per_point:r,monthly_cap_tzs:c,updated_at:new Date().toISOString()}); if(error) throw error; flash(true,"✓ Imehifadhiwa / Saved"); await load(); }
+    try{ const supabase=await sb(); const {error}=await supabase.from("points_settings").upsert({id:"main",bonus_pct:r,updated_at:new Date().toISOString()}); if(error) throw error; flash(true,"✓ Imehifadhiwa / Saved"); await load(); }
     catch(e){ flash(false,"✗ "+String(e.message||e)); }
     setBusy(false);
   }
@@ -1470,11 +1475,15 @@ function PointsTab(){
   return (
     <div style={{padding:"0 0 24px"}}>
       {note&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:note.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:13,fontWeight:700,boxShadow:"0 4px 16px rgba(0,0,0,.3)"}}>{note.msg}</div>}
-      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Pointi za huduma nzuri. Wewe unatoa pointi; wateja wanatoa nyota kupitia QR; mwisho wa mwezi bonasi = pointi × {money(rate)} (kikomo {money(cap)}). / Service points: you award points, customers rate via QR, month-end bonus = points × {money(rate)} (cap {money(cap)}).</p>
+      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Pointi zinaendelea kuongezeka mwezi mzima. Mwisho wa mwezi, mwenye pointi nyingi zaidi anapata <b>{pct}% ya mshahara wake</b> kama bonasi. / Points keep adding up all month. At month end the top scorer gets <b>{pct}% of their salary</b> as a bonus.</p>
       {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_points.sql</b> kwenye Supabase (SQL editor) mara moja. / Run <b>migration_points.sql</b> once in the Supabase SQL editor.<br/><span style={{opacity:.7}}>{err}</span></p></Card>}
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
         {head("🏆 ORODHA YA "+monthName.toUpperCase()+" / LEADERBOARD")}
+        <div style={{display:"flex",gap:6,marginBottom:8}}>
+          <button type="button" onClick={()=>setMon(0)} style={pill(mon===0,t.gold)}>Mwezi huu / This month</button>
+          <button type="button" onClick={()=>setMon(-1)} style={pill(mon===-1,t.gold)}>Uliopita / Last month</button>
+        </div>
         {pts===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
         {pts&&board.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna wafanyakazi. / No staff yet.</p>}
         {pts&&board.map((b,i)=>(
@@ -1482,10 +1491,10 @@ function PointsTab(){
             <div style={{fontSize:18,width:26,textAlign:"center"}}>{i===0&&b.p>0?"🥇":i===1&&b.p>0?"🥈":i===2&&b.p>0?"🥉":i+1}</div>
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.s.name}</div>
-              <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>{b.avg!=null?"⭐ "+b.avg+" ("+b.n+") · ":""}Bonasi: <b>{money(b.est)}</b>{b.paid>0?" · imelipwa "+money(b.paid):""}</div>
+              <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>{b.avg!=null?"⭐ "+b.avg+" ("+b.n+") · ":""}{b.win?<span>👑 <b>Mshindi / Winner</b>: {b.sal>0?money(b.prize)+" ("+pct+"% ya "+money(b.sal)+")":"weka mshahara kwenye Wafanyakazi / set salary in Staff"}</span>:<span>{b.sal>0?"Anaweza kupata "+money(b.prize):"—"}</span>}{b.paid>0?" · imelipwa "+money(b.paid):""}</div>
             </div>
             <div style={{fontFamily:"sans-serif",fontSize:16,fontWeight:800,color:b.p<0?t.rd:t.gold,minWidth:34,textAlign:"right"}}>{b.p}</div>
-            <button disabled={busy||b.est<=0} onClick={()=>payBonus(b)} style={{...pill(b.est>0,"#0F766E"),opacity:b.est>0?1:.4,padding:"7px 9px"}}>💵 Lipwa</button>
+            {b.win&&<button disabled={busy||b.est<=0} onClick={()=>payBonus(b)} style={{...pill(b.est>0,"#0F766E"),opacity:b.est>0?1:.4,padding:"7px 9px"}}>💵 Lipwa</button>}
           </div>
         ))}
       </Card>
@@ -1539,10 +1548,8 @@ function PointsTab(){
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
         {head("⚙️ MIPANGO YA BONASI / BONUS SETTINGS")}
-        <div style={lbl}>Thamani ya pointi 1 (TZS) / Value of 1 point</div>
-        <input value={rateIn} onChange={e=>setRateIn(e.target.value.replace(/\D/g,"").slice(0,5))} inputMode="numeric" style={inp}/>
-        <div style={lbl}>Kikomo cha bonasi kwa mtu kwa mwezi (TZS) / Max bonus per person per month</div>
-        <input value={capIn} onChange={e=>setCapIn(e.target.value.replace(/\D/g,"").slice(0,7))} inputMode="numeric" style={inp}/>
+        <div style={lbl}>Bonasi kwa mshindi wa mwezi (% ya mshahara wake) / Winner's bonus (% of own salary)</div>
+        <input value={pctIn} onChange={e=>setPctIn(e.target.value.replace(/\D/g,"").slice(0,2))} inputMode="numeric" style={inp}/>
         <button disabled={busy} onClick={saveCfg} style={{width:"100%",padding:"11px",borderRadius:10,border:"1px solid "+t.gold,background:"transparent",color:t.gold,fontFamily:"sans-serif",fontSize:13,fontWeight:800,cursor:"pointer"}}>Hifadhi / Save</button>
       </Card>
 
