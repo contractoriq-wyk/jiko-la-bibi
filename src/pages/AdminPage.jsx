@@ -45,7 +45,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-32 · 29 Nov 2026, Mahudhurio";
+const APP_VERSION = "V4.0-33 · 29 Nov 2026, Pointi";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1355,6 +1355,206 @@ function AttendanceTab(){
           <div style={{flex:1}}><label style={lbl}>Alitoka / Out</label><input type="time" value={mOut} onChange={e=>setMOut(e.target.value)} style={{...inp,marginTop:4}}/></div>
         </div>
         <button disabled={busy} onClick={addManual} style={{...pill(true,t.gold),opacity:busy?.6:1}}>➕ Ongeza / Add</button>
+      </Card>
+    </div>
+  );
+}
+
+// ═══ POINTI / SERVICE POINTS & MONTHLY BONUS — owner awards points, customers rate via QR, bonus = points × rate (capped) ═══
+const MAONI_LINK = "https://jikolabibijjj.com/maoni";
+const PTS_PRESETS = [
+  {l:"🙏 Mteja alimsifu / Customer praised",p:5},
+  {l:"✨ Usafi bora / Great cleanliness",p:3},
+  {l:"🤝 Alimsaidia mwenzake / Helped a colleague",p:3},
+  {l:"🔥 Alienda hatua ya ziada / Went the extra mile",p:10},
+  {l:"⚠️ Kosa dogo / Small mistake",p:-3},
+];
+function PointsTab(){
+  const {t}=useT();
+  const {staff}=useAdmin();
+  const [cfg,setCfg]=useState({tzs_per_point:500,monthly_cap_tzs:100000});
+  const [pts,setPts]=useState(null);           // staff_points rows this month (null = loading)
+  const [rat,setRat]=useState([]);             // service_ratings (latest 100)
+  const [err,setErr]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [note,setNote]=useState(null);
+  const noteT=useRef(null);
+  const [aStaff,setAStaff]=useState("");
+  const [aPts,setAPts]=useState("");
+  const [aWhy,setAWhy]=useState("");
+  const [rateIn,setRateIn]=useState("500");
+  const [capIn,setCapIn]=useState("100000");
+  const flash=(ok,msg)=>{ setNote({ok,msg}); clearTimeout(noteT.current); noteT.current=setTimeout(()=>setNote(null),ok?4000:9000); };
+  const inp={width:"100%",boxSizing:"border-box",padding:"10px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14,marginBottom:8};
+  const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 10px",borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?c:t.dim,textAlign:"left"});
+  const lbl={fontFamily:"sans-serif",fontSize:11,color:t.dim2,fontWeight:700};
+  const head=(txt)=><div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>{txt}</div>;
+  const money=n=>Number(n||0).toLocaleString("en-US")+" TZS";
+  async function sb(){ const {supabase}=await import("../lib/supabase"); return supabase; }
+  const monthStartIso=()=>etToIso(dateStrET().slice(0,7)+"-01","00:00");
+  async function load(){
+    setErr("");
+    try{
+      const supabase=await sb();
+      const [c,p,r]=await Promise.all([
+        supabase.from("points_settings").select("*").eq("id","main").limit(1),
+        supabase.from("staff_points").select("*").gte("created_at",monthStartIso()).order("created_at",{ascending:false}).limit(1000),
+        supabase.from("service_ratings").select("*").order("created_at",{ascending:false}).limit(100),
+      ]);
+      const bad=c.error||p.error||r.error; if(bad){ setErr(bad.message||"error"); setPts([]); return; }
+      const s=(c.data&&c.data[0])||null; if(s){ setCfg(s); setRateIn(String(s.tzs_per_point)); setCapIn(String(s.monthly_cap_tzs)); }
+      setPts(p.data||[]); setRat(r.data||[]);
+    }catch(e){ setErr(String(e.message||e)); setPts([]); }
+  }
+  useEffect(()=>{ load(); },[]);
+
+  const active=(staff||[]).filter(s=>s.active!==false);
+  const rate=Number(cfg.tzs_per_point)||500, cap=Number(cfg.monthly_cap_tzs)||100000;
+  const board=active.map(s=>{
+    const mine=(pts||[]).filter(x=>String(x.staff_id)===String(s.id));
+    const p=mine.reduce((a,x)=>a+(x.points||0),0);
+    const paid=mine.filter(x=>x.kind==="bonus_paid").reduce((a,x)=>a+(x.amount_tzs||0),0);
+    const est=Math.max(0,Math.min(Math.max(p,0)*rate,cap)-paid);
+    const rs=rat.filter(x=>String(x.staff_id)===String(s.id)&&Date.now()-new Date(x.created_at).getTime()<30*864e5);
+    const avg=rs.length?Math.round(rs.reduce((a,x)=>a+x.stars,0)/rs.length*10)/10:null;
+    return {s,p,paid,est,avg,n:rs.length};
+  }).sort((a,b)=>b.p-a.p);
+  const inbox=rat.filter(x=>x.status==="new");
+  const suggest=st=>st===5?5:st===4?3:st===3?1:0;
+  const stars=n=>"★".repeat(n)+"☆".repeat(5-n);
+  const monthName=new Date().toLocaleDateString("en-US",{timeZone:"America/New_York",month:"long",year:"numeric"});
+
+  async function award(){
+    const s=active.find(x=>String(x.id)===aStaff);
+    const n=parseInt(aPts,10);
+    if(!s){ flash(false,"✗ Chagua mfanyakazi / Pick a staff member"); return; }
+    if(!n||n<-50||n>50){ flash(false,"✗ Pointi ziwe kati ya -50 na 50 (si 0) / Points must be between -50 and 50 (not 0)"); return; }
+    if(!aWhy.trim()){ flash(false,"✗ Andika sababu / Write a reason"); return; }
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("staff_points").insert({staff_id:String(s.id),staff_name:s.name,points:n,kind:n<0?"penalty":"award",reason:aWhy.trim().slice(0,200)}); if(error) throw error; flash(true,"✓ "+(n>0?"+":"")+n+" → "+s.name); setAPts(""); setAWhy(""); await load(); }
+    catch(e){ flash(false,/relation|schema cache|does not exist/i.test(String(e.message||e))?"✗ Endesha migration_points.sql kwenye Supabase kwanza / Run migration_points.sql first":"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function countRating(r,n){
+    setBusy(true);
+    try{ const supabase=await sb(); const {data,error}=await supabase.rpc("points_count_rating",{p_rating_id:r.id,p_points:n}); if(error) throw error; if(data&&data.ok===false) flash(false,"✗ Tayari imeshughulikiwa / Already handled"); else flash(true,"✓ Imehesabiwa / Counted"+(n?" ("+(n>0?"+":"")+n+")":"")); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function ignoreRating(r){
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.rpc("points_ignore_rating",{p_rating_id:r.id}); if(error) throw error; flash(true,"✓ Imeondolewa / Dismissed"); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function payBonus(b){
+    if(b.est<=0) return;
+    if(!window.confirm("Weka alama kuwa umemlipa "+b.s.name+" "+money(b.est)+"? / Mark "+money(b.est)+" as paid to "+b.s.name+"?")) return;
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("staff_points").insert({staff_id:String(b.s.id),staff_name:b.s.name,points:0,amount_tzs:b.est,kind:"bonus_paid",reason:"Bonasi ya "+monthName+" imelipwa / Bonus paid"}); if(error) throw error; flash(true,"✓ Imewekwa: "+money(b.est)); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function saveCfg(){
+    const r=parseInt(rateIn,10), c=parseInt(capIn,10);
+    if(!(r>=50&&r<=10000)){ flash(false,"✗ Thamani ya pointi iwe 50–10,000 TZS / Value per point must be 50–10,000 TZS"); return; }
+    if(!(c>=1000&&c<=5000000)){ flash(false,"✗ Kikomo cha mwezi kiwe 1,000–5,000,000 TZS / Monthly cap must be 1,000–5,000,000 TZS"); return; }
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("points_settings").upsert({id:"main",tzs_per_point:r,monthly_cap_tzs:c,updated_at:new Date().toISOString()}); if(error) throw error; flash(true,"✓ Imehifadhiwa / Saved"); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  const shareTxt="Tupe maoni kuhusu huduma yetu (sekunde 20): "+MAONI_LINK+" — Asante! Jiko La Bibi JJJ";
+  const ledger=(pts||[]).slice(0,25);
+
+  return (
+    <div style={{padding:"0 0 24px"}}>
+      {note&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:note.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:13,fontWeight:700,boxShadow:"0 4px 16px rgba(0,0,0,.3)"}}>{note.msg}</div>}
+      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Pointi za huduma nzuri. Wewe unatoa pointi; wateja wanatoa nyota kupitia QR; mwisho wa mwezi bonasi = pointi × {money(rate)} (kikomo {money(cap)}). / Service points: you award points, customers rate via QR, month-end bonus = points × {money(rate)} (cap {money(cap)}).</p>
+      {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_points.sql</b> kwenye Supabase (SQL editor) mara moja. / Run <b>migration_points.sql</b> once in the Supabase SQL editor.<br/><span style={{opacity:.7}}>{err}</span></p></Card>}
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("🏆 ORODHA YA "+monthName.toUpperCase()+" / LEADERBOARD")}
+        {pts===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
+        {pts&&board.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna wafanyakazi. / No staff yet.</p>}
+        {pts&&board.map((b,i)=>(
+          <div key={b.s.id} style={{display:"flex",alignItems:"center",gap:8,padding:"9px 0",borderTop:i?"1px solid "+t.border:"none"}}>
+            <div style={{fontSize:18,width:26,textAlign:"center"}}>{i===0&&b.p>0?"🥇":i===1&&b.p>0?"🥈":i===2&&b.p>0?"🥉":i+1}</div>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.s.name}</div>
+              <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>{b.avg!=null?"⭐ "+b.avg+" ("+b.n+") · ":""}Bonasi: <b>{money(b.est)}</b>{b.paid>0?" · imelipwa "+money(b.paid):""}</div>
+            </div>
+            <div style={{fontFamily:"sans-serif",fontSize:16,fontWeight:800,color:b.p<0?t.rd:t.gold,minWidth:34,textAlign:"right"}}>{b.p}</div>
+            <button disabled={busy||b.est<=0} onClick={()=>payBonus(b)} style={{...pill(b.est>0,"#0F766E"),opacity:b.est>0?1:.4,padding:"7px 9px"}}>💵 Lipwa</button>
+          </div>
+        ))}
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("➕ TOA POINTI / AWARD POINTS")}
+        <select value={aStaff} onChange={e=>setAStaff(e.target.value)} style={inp}><option value="">— Chagua mfanyakazi / Pick staff —</option>{active.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select>
+        <div style={{display:"flex",flexDirection:"column",gap:6,marginBottom:8}}>
+          {PTS_PRESETS.map(pr=><button key={pr.l} type="button" onClick={()=>{ setAPts(String(pr.p)); setAWhy(pr.l); }} style={pill(aWhy===pr.l,pr.p<0?t.rd:"#0F766E")}>{pr.l} <b style={{float:"right"}}>{pr.p>0?"+":""}{pr.p}</b></button>)}
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          <input value={aPts} onChange={e=>setAPts(e.target.value.replace(/[^\d-]/g,"").slice(0,3))} inputMode="numeric" placeholder="± pointi" style={{...inp,width:96,flex:"none"}}/>
+          <input value={aWhy} onChange={e=>setAWhy(e.target.value)} maxLength={200} placeholder="Sababu / Reason" style={{...inp,flex:1,minWidth:0}}/>
+        </div>
+        <button disabled={busy} onClick={award} style={{width:"100%",padding:"12px",borderRadius:10,border:"none",background:t.gold,color:"#0B1F45",fontFamily:"sans-serif",fontSize:14,fontWeight:800,cursor:"pointer"}}>Hifadhi pointi / Save points</button>
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("💬 MAONI YA WATEJA / CUSTOMER RATINGS ("+inbox.length+")")}
+        {inbox.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna maoni mapya. Weka QR mezani! / No new ratings. Put the QR on the tables!</p>}
+        {inbox.slice(0,15).map((r,i)=>{ const sg=suggest(r.stars), has=!!r.staff_id; return (
+          <div key={r.id} style={{padding:"9px 0",borderTop:i?"1px solid "+t.border:"none"}}>
+            <div style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:12,color:t.text}}>
+              <span><b style={{color:r.stars<=2?t.rd:t.gold,letterSpacing:1}}>{stars(r.stars)}</b> · {r.staff_name||"—"}</span>
+              <span style={{fontSize:10,color:t.dim2}}>{attDay(r.created_at).slice(5)} {attTime(r.created_at)}</span>
+            </div>
+            {r.comment&&<div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:"4px 0",lineHeight:1.5}}>“{r.comment}”</div>}
+            <div style={{display:"flex",gap:6,marginTop:6}}>
+              {has&&<button disabled={busy} onClick={()=>countRating(r,sg)} style={pill(true,"#0F766E")}>✓ Hesabu {sg>0?"+"+sg:"0"}</button>}
+              <button disabled={busy} onClick={()=>ignoreRating(r)} style={pill(false,t.dim)}>✕ Puuza / Dismiss</button>
+            </div>
+            {!has&&<div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,marginTop:4}}>Maoni ya jumla — hayana mfanyakazi / General — no staff member</div>}
+          </div>); })}
+        {inbox.length>15&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"8px 0 0"}}>+{inbox.length-15} zaidi baada ya kushughulikia hizi / more after you clear these</p>}
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("📱 QR YA WATEJA / CUSTOMER QR")}
+        <div style={{display:"flex",gap:12,alignItems:"center"}}>
+          <img src="/maoni-qr.png" alt="QR" width={110} height={157} style={{borderRadius:8,border:"1px solid "+t.border,background:"#fff",flex:"none"}}/>
+          <div style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:11,color:t.dim2,lineHeight:1.6}}>
+            Chapisha picha hii uibandike mezani/kaunta. Mteja anapiga picha, anachagua aliyemhudumia, anatoa nyota. / Print this poster for tables and counter.
+            <div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:8}}>
+              <a href="/maoni-qr.png" download="maoni-qr.png" style={{...pill(true,t.gold),textDecoration:"none"}}>⬇ Pakua / Download</a>
+              <button type="button" style={pill(false,t.dim)} onClick={()=>{ try{ navigator.clipboard.writeText(MAONI_LINK); flash(true,"✓ Kiungo kimenakiliwa / Link copied"); }catch(e){ flash(false,MAONI_LINK); } }}>📋 Nakili</button>
+              <a href={"https://wa.me/?text="+encodeURIComponent(shareTxt)} target="_blank" rel="noreferrer" style={{...pill(false,"#128C7E"),textDecoration:"none"}}>WhatsApp</a>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("⚙️ MIPANGO YA BONASI / BONUS SETTINGS")}
+        <div style={lbl}>Thamani ya pointi 1 (TZS) / Value of 1 point</div>
+        <input value={rateIn} onChange={e=>setRateIn(e.target.value.replace(/\D/g,"").slice(0,5))} inputMode="numeric" style={inp}/>
+        <div style={lbl}>Kikomo cha bonasi kwa mtu kwa mwezi (TZS) / Max bonus per person per month</div>
+        <input value={capIn} onChange={e=>setCapIn(e.target.value.replace(/\D/g,"").slice(0,7))} inputMode="numeric" style={inp}/>
+        <button disabled={busy} onClick={saveCfg} style={{width:"100%",padding:"11px",borderRadius:10,border:"1px solid "+t.gold,background:"transparent",color:t.gold,fontFamily:"sans-serif",fontSize:13,fontWeight:800,cursor:"pointer"}}>Hifadhi / Save</button>
+      </Card>
+
+      <Card style={{padding:"12px 14px"}}>
+        {head("📜 HISTORIA YA MWEZI HUU / THIS MONTH'S LEDGER")}
+        {ledger.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna. / Nothing yet.</p>}
+        {ledger.map((x,i)=>(
+          <div key={x.id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"7px 0",borderTop:i?"1px solid "+t.border:"none",fontFamily:"sans-serif",fontSize:12,color:t.text}}>
+            <span style={{minWidth:0}}><b>{x.staff_name||"?"}</b> · {x.reason||""}<br/><span style={{fontSize:10,color:t.dim2}}>{attDay(x.created_at).slice(5)} {attTime(x.created_at)}</span></span>
+            <b style={{whiteSpace:"nowrap",color:x.kind==="bonus_paid"?"#0F766E":(x.points<0?t.rd:t.gold)}}>{x.kind==="bonus_paid"?money(x.amount_tzs):(x.points>0?"+":"")+x.points}</b>
+          </div>
+        ))}
       </Card>
     </div>
   );
@@ -5046,6 +5246,7 @@ export default function AdminPage({onExit}) {
     {key:"waombaji", icon:"ti-user-search", label:"Waombaji", sub:"Applicants"},
     {key:"ajira", icon:"ti-signature", label:"Ajira", sub:"Contracts"},
     {key:"mahudhurio", icon:"ti-clock-check", label:"Mahudhurio", sub:"Attendance"},
+    {key:"pointi", icon:"ti-trophy", label:"Pointi", sub:"Points & Bonus"},
     {key:"mihuri", icon:"ti-star", label:"Mihuri", sub:"Stamps"},
     {key:"tovuti", icon:"ti-world", label:"Tovuti", sub:"Website"},
     {key:"backup", icon:"ti-cloud-download",  label:"Hifadhi", sub:"Backup"},
@@ -5138,6 +5339,7 @@ export default function AdminPage({onExit}) {
         {tab==="wafanyakazi" &&<WafanyakaziTab/>}
         {tab==="waombaji" &&<ApplicantsTab onCount={setNewApps}/>}
         {tab==="mahudhurio" &&<AttendanceTab/>}
+        {tab==="pointi" &&<PointsTab/>}
         {tab==="mihuri" &&<StampsTab/>}
         {tab==="mshauri" &&<AdvisorTab/>}
         {tab==="tovuti" &&<StorefrontTab/>}
