@@ -1,16 +1,24 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { business } from "../data/businessConfig";
 import { useLang } from "../lang/LanguageContext";
 
 export default function Hero({ compact = false }) {
   const { lang, t } = useLang();
   const vref = useRef(null);
+  // The 736 KB clip waits until the page and picture have loaded, so the first screen appears fast on slow phones.
+  const [vid, setVid] = useState(false);
+  useEffect(() => {
+    let t = 0;
+    const arm = () => { t = setTimeout(() => setVid(true), 1200); };
+    if (document.readyState === "complete") arm(); else window.addEventListener("load", arm, { once:true });
+    return () => { clearTimeout(t); window.removeEventListener("load", arm); };
+  }, []);
   const reduceMotion = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Start the clip by hand too: some phones ignore autoplay until the first touch or scroll.
   useEffect(() => {
     const v = vref.current;
-    if (!v) return;
+    if (!v || !vid) return;
     const go = () => { const r = v.play(); if (r && r.catch) r.catch(() => {}); };
     go();
     const kick = () => { go(); };
@@ -22,7 +30,7 @@ export default function Hero({ compact = false }) {
       window.removeEventListener("scroll", kick);
       window.removeEventListener("click", kick);
     };
-  }, []);
+  }, [vid]);
 
   function handleWA() {
     const text = encodeURIComponent(
@@ -50,7 +58,7 @@ export default function Hero({ compact = false }) {
           style={{ display:"block", width:"100%", height:"auto" }}
         />
         {/* Moving banner (muted, looping, plays inline on phones) */}
-        {!reduceMotion && (
+        {!reduceMotion && vid && (
           <video
             ref={vref}
             src="/banner.mp4?v=14"

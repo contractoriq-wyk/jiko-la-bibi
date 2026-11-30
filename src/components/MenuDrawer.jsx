@@ -49,6 +49,10 @@ export default function MenuDrawer({ open, onClose, go }) {
         <a style={row} href={wa} target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>
         <button style={row} onClick={toggle}>🌐 {sw ? "Language: English" : "Lugha: Kiswahili"}</button>
 
+        <div style={{ padding:"14px 18px 6px", fontFamily:"sans-serif", fontSize:10, fontWeight:700, letterSpacing:"2px", color:GOLD }}>{sw ? "WAFANYAKAZI TU" : "STAFF ONLY"}</div>
+        <a style={row} href="/kazi">🕘 {sw ? "Mahudhurio (Ingia / Toka kazini)" : "Attendance (Clock in / out)"}</a>
+        <a style={row} href="/maoni">⭐ {sw ? "Maoni ya Wateja" : "Customer Ratings"}</a>
+
         <div style={{ marginTop:"auto", padding:"14px 18px 18px" }}>
           <button onClick={() => go("admin")} style={{ background:"none", border:"1px solid rgba(212,175,55,0.3)", color:"rgba(253,245,228,0.55)", borderRadius:99, padding:"8px 16px", fontFamily:"sans-serif", fontSize:11, cursor:"pointer" }}>🔒 Msimamizi</button>
         </div>

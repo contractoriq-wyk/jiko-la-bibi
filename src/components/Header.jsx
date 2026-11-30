@@ -46,7 +46,7 @@ export default function Header({ onCartClick, onMenuClick }) {
           <div className="flex items-center gap-2">
             <button onClick={toggle}
               style={{border:"1px solid rgba(212,175,55,0.5)",color:"#D4AF37",borderRadius:"16px",
-                padding:"4px 12px",fontSize:"11px",fontWeight:"bold",background:"transparent",cursor:"pointer"}}>
+                padding:"9px 14px",minHeight:"40px",fontSize:"12px",fontWeight:"bold",background:"transparent",cursor:"pointer"}}>
               {lang === "sw" ? "EN" : "SW"}
             </button>
             <button onClick={onCartClick} aria-label="Open cart"

@@ -218,7 +218,7 @@ function Marquee({ count, cardW, gap = 10, speed = 28, reverse = false, render }
   };
   const arrow = (dir) => (
     <button type="button" aria-label={dir < 0 ? "Previous" : "Next"} onClick={() => nudge(dir)}
-      style={{ position:"absolute", top:"38%", [dir < 0 ? "left" : "right"]:2, width:30, height:30, borderRadius:"50%", border:"1px solid rgba(212,175,55,0.6)", background:"rgba(11,31,69,0.72)", color:"#F7E8A0", fontSize:18, lineHeight:"26px", padding:0, cursor:"pointer", zIndex:2, boxShadow:"0 2px 8px rgba(0,0,0,0.25)" }}>
+      style={{ position:"absolute", top:"38%", [dir < 0 ? "left" : "right"]:2, width:40, height:40, borderRadius:"50%", border:"1px solid rgba(212,175,55,0.6)", background:"rgba(11,31,69,0.72)", color:"#F7E8A0", fontSize:22, lineHeight:"36px", padding:0, cursor:"pointer", zIndex:2, boxShadow:"0 2px 8px rgba(0,0,0,0.25)" }}>
       {dir < 0 ? "‹" : "›"}
     </button>
   );

@@ -4,7 +4,7 @@ import { useLang } from "../lang/LanguageContext";
 import { whatsappEnquiryLink } from "../utils/order";
 
 // Build label shown at the very bottom of the site so you can see which version is live.
-const SITE_VERSION = "V4.0-35 · 29 Nov 2026";
+const SITE_VERSION = "V4.0-36 · 29 Nov 2026";
 
 export default function Footer() {
   const { lang, t } = useLang();
@@ -59,7 +59,7 @@ export default function Footer() {
             </h4>
             <a
               href={`tel:${business.phoneDisplay}`}
-              className="mb-2 flex items-center gap-2 text-sm hover:text-gold transition-colors"
+              className="mb-1 flex items-center gap-2 py-2 text-sm hover:text-gold transition-colors"
             >
               <i className="ti ti-phone text-gold" aria-hidden="true" />
               {business.phoneDisplay}
@@ -68,7 +68,7 @@ export default function Footer() {
               href={whatsappEnquiryLink(lang)}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center gap-2 text-sm hover:text-gold transition-colors"
+              className="flex items-center gap-2 py-2 text-sm hover:text-gold transition-colors"
             >
               <i className="ti ti-brand-whatsapp text-[#25d366]" aria-hidden="true" />
               WhatsApp Business

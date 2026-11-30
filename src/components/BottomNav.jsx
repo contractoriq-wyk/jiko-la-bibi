@@ -33,7 +33,7 @@ export default function BottomNav({ page, setPage, onCartClick, cartCount }) {
               }} />
             )}
             <i className={`ti ${item.icon}`} style={{ fontSize:"20px" }} aria-hidden="true" />
-            <span style={{ fontSize:"9px", fontFamily:"sans-serif", fontWeight:active?700:400, letterSpacing:"0.3px" }}>
+            <span style={{ fontSize:"10.5px", fontFamily:"sans-serif", fontWeight:active?700:400, letterSpacing:"0.3px" }}>
               {item.sw}
             </span>
           </button>
@@ -48,7 +48,7 @@ export default function BottomNav({ page, setPage, onCartClick, cartCount }) {
         color:"rgba(253,245,228,0.42)", position:"relative",
       }}>
         <i className="ti ti-shopping-bag" style={{ fontSize:"20px" }} aria-hidden="true" />
-        <span style={{ fontSize:"9px", fontFamily:"sans-serif" }}>Oda / Bag</span>
+        <span style={{ fontSize:"10.5px", fontFamily:"sans-serif" }}>Oda / Bag</span>
         {cartCount > 0 && (
           <span style={{
             position:"absolute", top:"8px", left:"54%",
