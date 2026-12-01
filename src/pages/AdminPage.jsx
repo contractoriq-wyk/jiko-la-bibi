@@ -46,7 +46,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-40 · 29 Nov 2026, Nafasi za Kazi";
+const APP_VERSION = "V4.0-41 · 30 Nov 2026, PIN pekee";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1196,15 +1196,16 @@ function AttendanceTab(){
     navigator.geolocation.getCurrentPosition(pos=>{ setBusy(false); if(pos.coords.accuracy>60){ flash(false,"✗ GPS si sahihi vya kutosha (±"+Math.round(pos.coords.accuracy)+" m). Simama nje au karibu na dirisha, jaribu tena / GPS not accurate enough, try near a window"); return; } saveLocation(pos.coords.latitude,pos.coords.longitude); },()=>{ setBusy(false); flash(false,"✗ Ruhusu Location kwenye kivinjari / Allow Location in the browser"); },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
   }
   async function saveRadius(r){ setRadius(r); if(!configured) return; try{ const supabase=await sb(); await supabase.from("attendance_settings").update({radius_m:r,updated_at:new Date().toISOString()}).eq("id","main"); flash(true,"✓ Umbali ruhusa: mita "+r); }catch(e){ flash(false,"✗ "+String(e.message||e)); } }
+  const rndPin=()=>String(10000+Math.floor(Math.random()*90000)); // 5 digits: the PIN alone identifies a person, so longer is safer
   async function setPin(s){
     const pin=pinVal.replace(/\D/g,"");
     if(!/^\d{4,6}$/.test(pin)){ flash(false,"✗ PIN iwe tarakimu 4 hadi 6 / PIN must be 4–6 digits"); return; }
     setBusy(true);
     try{ const supabase=await sb(); const {error}=await supabase.rpc("attendance_set_pin",{p_staff_id:String(s.id),p_pin:pin}); if(error) throw error; setShown({id:s.id,name:s.name,phone:s.phone,pin}); setPinFor(null); setPinVal(""); await load(); }
-    catch(e){ flash(false,/function|schema cache|does not exist/i.test(String(e.message||e))?"✗ Endesha migration_attendance.sql kwenye Supabase kwanza / Run migration_attendance.sql first":"✗ "+String(e.message||e)); }
+    catch(e){ const m=String(e.message||e); if(/PIN_TAKEN/.test(m)){ setPinVal(rndPin()); flash(false,"✗ PIN hii tayari inatumiwa na mtu mwingine. Nimekupa nyingine — bonyeza Hifadhi tena. / That PIN is already used by someone else. I picked a new one — tap Save again."); } else flash(false,/function|schema cache|does not exist/i.test(m)?"✗ Endesha migration_pin_only.sql kwenye Supabase kwanza / Run migration_pin_only.sql first":"✗ "+m); }
     setBusy(false);
   }
-  const pinMsg=(n,pin)=>"Habari "+String(n||"").split(" ")[0]+", hapa ni mfumo wa mahudhurio wa Jiko La Bibi: "+ATT_LINK+"\nPIN yako: "+pin+"\nFungua kiungo ukiwa mgahawani, chagua jina lako, weka PIN, bonyeza INGIA. Ukiondoka bonyeza TOKA. Usimpe mtu PIN yako.\n/ Open the link at the restaurant, pick your name, enter your PIN, tap CLOCK IN. Tap CLOCK OUT when you leave. Never share your PIN.";
+  const pinMsg=(n,pin)=>"Habari "+String(n||"").split(" ")[0]+", hapa ni mfumo wa mahudhurio wa Jiko La Bibi: "+ATT_LINK+"\nPIN yako: "+pin+"\nFungua kiungo ukiwa mgahawani, weka PIN yako tu, bonyeza kitufe (INGIA au TOKA). Usimpe mtu PIN yako.\n/ Open the link at the restaurant, type only your PIN, tap the button (clock in or out). Never share your PIN.";
   const waTo=(phone,text)=>{ const n=waPhone(phone); return "https://wa.me/"+(n||"")+"?text="+encodeURIComponent(text); };
   async function delShift(s){
     if(!window.confirm("Futa rekodi hii? / Delete this record?")) return;
@@ -1277,12 +1278,12 @@ function AttendanceTab(){
             <div style={{display:"flex",alignItems:"center",gap:8}}>
               <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1,overflowWrap:"anywhere"}}>{s.name}</span>
               <span style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,color:has?t.gr:t.dim2}}>{has?"PIN ✓":"Hana PIN"}</span>
-              <button onClick={()=>{ setPinFor(pinFor===s.id?null:s.id); setPinVal(String(1000+Math.floor(Math.random()*9000))); }} style={pill(false,t.gold)}>{has?"Badili":"Weka"}</button>
+              <button onClick={()=>{ setPinFor(pinFor===s.id?null:s.id); setPinVal(rndPin()); }} style={pill(false,t.gold)}>{has?"Badili":"Weka"}</button>
             </div>
             {pinFor===s.id&&(<div style={{marginTop:8}}>
               <div style={{display:"flex",gap:8}}>
                 <input value={pinVal} onChange={e=>setPinVal(e.target.value.replace(/\D/g,"").slice(0,6))} inputMode="numeric" style={{...inp,marginBottom:0,letterSpacing:4,fontWeight:700}}/>
-                <button onClick={()=>setPinVal(String(1000+Math.floor(Math.random()*9000)))} style={pill(false,t.bl)}>🎲</button>
+                <button onClick={()=>setPinVal(rndPin())} style={pill(false,t.bl)}>🎲</button>
                 <button disabled={busy} onClick={()=>setPin(s)} style={pill(true,t.gr)}>Hifadhi</button>
               </div>
               <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"4px 0 0"}}>Tarakimu 4–6. Tuma kwa mfanyakazi kupitia WhatsApp baada ya kuhifadhi. / 4–6 digits. Send it to them on WhatsApp after saving.</p>
@@ -1294,7 +1295,7 @@ function AttendanceTab(){
               <button onClick={()=>setShown(null)} style={{...pill(false,t.dim),marginLeft:8}}>Funga</button>
             </div>)}
           </div>); })}
-        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>Majina yenye PIN tu ndiyo yanaonekana kwenye ukurasa wa kuingia. Mtu akiacha kazi, mzime kwenye kichupo cha Waajiriwa. / Only people with a PIN appear on the clock-in page; deactivate leavers in the Waajiriwa tab.</p>
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>Ukurasa wa kuingia hauonyeshi majina — kila mtu anaweka PIN yake tu, na PIN ni lazima iwe ya kipekee. Mtu akiacha kazi, mzime kwenye kichupo cha Waajiriwa. / The clock-in page shows no names — each person types only their PIN, and every PIN must be unique. Deactivate leavers in the Waajiriwa tab.</p>
       </Card>
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
