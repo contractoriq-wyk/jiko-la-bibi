@@ -51,14 +51,12 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
 <div class="hdr"><h1>🕘 Mahudhurio / Attendance</h1><p>Unyamwezini Jiko La Bibi JJJ</p></div>
 <div class="wrap">
   <div class="card" id="steps" style="padding:12px 14px">
-    <div style="font-size:13px;line-height:1.7"><b>1</b> Chagua jina lako · <i>Pick your name</i><br><b>2</b> Weka PIN yako · <i>Type your PIN</i><br><b>3</b> Bonyeza kitufe kijani/chekundu · <i>Tap the green/red button</i></div>
+    <div style="font-size:13px;line-height:1.7"><b>1</b> Weka PIN yako · <i>Type your PIN</i><br><b>2</b> Bonyeza kitufe · <i>Tap the button</i><br><b>3</b> Jina lako litaonekana likiwa tayari · <i>Your name appears when done</i></div>
   </div>
   <div class="card" id="formCard">
-    <label for="who">Jina lako / Your name</label>
-    <select id="who"><option value="">Inapakia… / Loading…</option></select>
     <label for="pin">PIN yako / Your PIN</label>
     <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••">
-    <button id="go" class="go" disabled>Chagua jina / Pick your name</button>
+    <button id="go" class="go" disabled>Weka PIN yako / Enter your PIN</button>
     <button id="pt" class="pt" disabled>⭐ Pointi zangu / My points</button>
     <div id="msg"></div>
     <p class="sm">📍 Simu yako itatuma mahali ulipo wakati unabonyeza tu. Hakikisha <b>Location / Mahali</b> imewashwa.<br>Your phone shares its location only at the moment you tap. Make sure Location is turned on.</p>
@@ -69,7 +67,6 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
 var SB_URL="https://dodnrnefvtbkzusquubu.supabase.co";
 var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
 var OWNER_WA="255655709024";
-var roster=[];
 var $=function(i){return document.getElementById(i)};
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 function rpc(fn,body){
@@ -78,23 +75,11 @@ function rpc(fn,body){
 }
 function etTime(iso){var d=new Date(iso);return d.toLocaleTimeString("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit"})+" ET";}
 function etDay(iso){return new Date(iso).toLocaleDateString("en-US",{timeZone:"America/New_York",weekday:"short",month:"short",day:"numeric"});}
-function sel(){return roster.filter(function(r){return r.id===$("who").value})[0]||null}
+function pinVal(){return $("pin").value.replace(/\D/g,"")}
 function refreshBtn(){
-  var b=$("go"),p=sel();
-  $("pt").disabled=!p;
-  if(!p){b.disabled=true;b.className="go";b.textContent="Chagua jina / Pick your name";return}
-  b.disabled=false;
-  if(p.in){b.className="go out";b.textContent="🔴 TOKA KAZINI / CLOCK OUT"}else{b.className="go";b.textContent="🟢 INGIA KAZINI / CLOCK IN"}
-}
-function loadRoster(){
-  rpc("attendance_roster",{}).then(function(r){
-    roster=Array.isArray(r)?r:[];
-    var s=$("who");
-    if(!roster.length){s.innerHTML='<option value="">Bado hakuna aliyewekewa PIN / No PINs set yet</option>';return}
-    s.innerHTML='<option value="">— Chagua / Select —</option>'+roster.map(function(x){return '<option value="'+x.id+'">'+x.name.replace(/[<>&"]/g,"")+(x.in?" (yupo kazini / in)":"")+'</option>'}).join("");
-    var last=ls("kazi-who");if(last&&roster.some(function(x){return x.id===last}))s.value=last;
-    refreshBtn();
-  }).catch(function(){$("who").innerHTML='<option value="">⚠️ Hakuna mtandao / No internet</option>';$("msg").innerHTML='<div class="msg warn">Hakuna mtandao au huduma haijawekwa. Jaribu tena. / No internet or service not set up. Try again.</div>'});
+  var b=$("go"),ok=pinVal().length>=4;
+  $("pt").disabled=!ok;b.disabled=!ok;b.className="go";
+  b.textContent=ok?"✅ Gonga: INGIA au TOKA / CLOCK IN or OUT":"Weka PIN yako / Enter your PIN";
 }
 function getFix(){
   return new Promise(function(res,rej){
@@ -109,23 +94,23 @@ function getFix(){
   });
 }
 function showMsg(cls,html){$("msg").innerHTML='<div class="msg '+cls+'">'+html+'</div>'}
-function waLink(p,dist){
-  var t="Habari, naomba idhini ya mahudhurio. Jina: "+(p?p.name:"")+". Niko mgahawani lakini mfumo unasema nipo mita "+dist+" kutoka mahali. / Please approve my attendance. I am at the restaurant but the system says I am "+dist+" m away.";
+function waLink(nm,dist){
+  var t="Habari, naomba idhini ya mahudhurio. Jina: "+(nm||"")+". Niko mgahawani lakini mfumo unasema nipo mita "+dist+" kutoka mahali. / Please approve my attendance. I am at the restaurant but the system says I am "+dist+" m away.";
   return "https://wa.me/"+OWNER_WA+"?text="+encodeURIComponent(t);
 }
 var busy=false;
 function go(){
-  if(busy)return;var p=sel();if(!p)return;
-  var pin=$("pin").value.replace(/\D/g,"");
+  if(busy)return;
+  var pin=pinVal();
   if(pin.length<4){showMsg("bad","Weka PIN yako (tarakimu 4–6). / Enter your PIN (4–6 digits).");return}
   busy=true;var b=$("go");b.disabled=true;b.innerHTML='<span class="spin"></span>Inatafuta mahali… / Finding location…';$("msg").innerHTML="";
   getFix().then(function(f){
     b.innerHTML='<span class="spin"></span>Inatuma… / Sending…';
-    return rpc("attendance_clock",{p_staff_id:p.id,p_pin:pin,p_lat:f.lat,p_lng:f.lng,p_acc:f.acc});
+    return rpc("attendance_clock_pin",{p_pin:pin,p_lat:f.lat,p_lng:f.lng,p_acc:f.acc});
   }).then(function(r){
     busy=false;
     if(r&&r.ok){
-      ls("kazi-who",p.id);$("pin").value="";
+      $("pin").value="";
       var out=r.action==="out";
       $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
       d.innerHTML='<div class="ok'+(out?" out":"")+'"><div class="big">'+(out?"👋":"✅")+'</div><h2>'+(out?"Umetoka kazini / Clocked out":"Umeingia kazini / Clocked in")+'</h2><p><b>'+r.name+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+(r.duplicate?"<br>(tayari imerekodiwa / already recorded)":"")+'</p></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
@@ -135,10 +120,11 @@ function go(){
     var c=r&&r.code;
     if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
     else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+" kisha ujaribu tena. / Too many tries. Wait "+r.minutes+" min.");
-    else if(c==="too_far")showMsg("warn","📍 Mfumo unaona uko mita <b>"+r.distance+"</b> kutoka mgahawani (ruhusa ni mita "+r.radius+"). Jaribu tena ukiwa ndani ya mgahawa. Ikiendelea, tuma ombi kwa WhatsApp.<br>The system sees you "+r.distance+" m from the restaurant (limit "+r.radius+" m). Try again inside. If it keeps failing, ask on WhatsApp.<a class=\"wa\" href=\""+waLink(p,r.distance)+"\" target=\"_blank\" rel=\"noopener\">💬 Omba idhini kwa WhatsApp / Ask on WhatsApp</a>");
+    else if(c==="too_far")showMsg("warn","📍 Mfumo unaona uko mita <b>"+r.distance+"</b> kutoka mgahawani (ruhusa ni mita "+r.radius+"). Jaribu tena ukiwa ndani ya mgahawa. Ikiendelea, tuma ombi kwa WhatsApp.<br>The system sees you "+r.distance+" m from the restaurant (limit "+r.radius+" m). Try again inside. If it keeps failing, ask on WhatsApp.<a class=\"wa\" href=\""+waLink(r.name,r.distance)+"\" target=\"_blank\" rel=\"noopener\">💬 Omba idhini kwa WhatsApp / Ask on WhatsApp</a>");
     else if(c==="weak_gps")showMsg("warn","📡 Ishara ya GPS ni dhaifu (±"+r.accuracy+" m). Simama karibu na dirisha au mlango na ujaribu tena. / GPS signal is weak. Move near a window or door and try again.");
     else if(c==="not_configured")showMsg("warn","⚙️ Mmiliki hajaweka mahali pa mgahawa bado. / The owner has not set the restaurant location yet.");
     else if(c==="inactive"||c==="no_pin")showMsg("bad","Akaunti hii haifanyi kazi. Wasiliana na mmiliki. / This account is not active. Contact the owner.");
+    else if(c==="ambiguous")showMsg("warn","PIN hii inatumiwa na zaidi ya mtu. Mwambie mmiliki akupe PIN mpya. / This PIN is shared by more than one person. Ask the owner for a new PIN.");
     else showMsg("warn","Hitilafu. Jaribu tena. / Something went wrong. Try again.");
   }).catch(function(e){
     busy=false;refreshBtn();
@@ -149,22 +135,23 @@ function go(){
     else showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.");
   });
 }
-$("who").addEventListener("change",refreshBtn);
+$("pin").addEventListener("input",refreshBtn);
 $("go").addEventListener("click",go);
 function esc(x){return String(x==null?"":x).replace(/[<>&"]/g,"")}
 function tzs(n){return Number(n||0).toLocaleString("en-US")+" TZS"}
 function showPts(){
-  if(busy)return;var p=sel();if(!p)return;
-  var pin=$("pin").value.replace(/\D/g,"");
+  if(busy)return;
+  var pin=pinVal();
   if(pin.length<4){showMsg("bad","Weka PIN yako kwanza. / Enter your PIN first.");return}
   busy=true;$("pt").disabled=true;$("msg").innerHTML="";
-  rpc("staff_points_me",{p_staff_id:p.id,p_pin:pin}).then(function(r){
+  rpc("staff_points_pin",{p_pin:pin}).then(function(r){
     busy=false;$("pt").disabled=false;
     if(!r||!r.ok){
       var c=r&&r.code;
       if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
       else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+". / Too many tries. Wait "+r.minutes+" min.");
       else if(c==="inactive"||c==="no_pin")showMsg("bad","Akaunti hii haifanyi kazi. / This account is not active.");
+      else if(c==="ambiguous")showMsg("warn","PIN hii inatumiwa na zaidi ya mtu. Mwambie mmiliki akupe PIN mpya. / This PIN is shared. Ask the owner for a new PIN.");
       else showMsg("warn","Pointi bado hazijawashwa au kuna hitilafu. / Points are not switched on yet, or an error occurred.");
       return;
     }
@@ -182,7 +169,7 @@ function showPts(){
 $("pt").addEventListener("click",showPts);
 
 $("pin").addEventListener("keydown",function(e){if(e.key==="Enter")go()});
-loadRoster();
+refreshBtn();
 </script>
 </body>
 </html>
