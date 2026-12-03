@@ -37,6 +37,10 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
 .spin{display:inline-block;width:16px;height:16px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:6px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .hide{display:none}
+.idn{text-align:center;padding:6px 0 4px}
+.idn .hi{font-size:46px;line-height:1}
+.idn .nm{font-family:Georgia,serif;font-size:30px;font-weight:800;color:#0B1F45;margin:6px 0 2px;word-break:break-word}
+.idn .q{font-size:13px;color:rgba(11,31,69,.65)}
 .pt{width:100%;margin-top:10px;padding:13px 10px;border:2px solid #B8860B;border-radius:14px;font-size:15px;font-weight:800;color:#7A5A00;background:#FFF8E1;cursor:pointer}
 .pg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .pg div{background:#F0F4F8;border-radius:12px;padding:10px;text-align:center}
@@ -51,13 +55,20 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
 <div class="hdr"><h1>🕘 Mahudhurio / Attendance</h1><p>Unyamwezini Jiko La Bibi JJJ</p></div>
 <div class="wrap">
   <div class="card" id="steps" style="padding:12px 14px">
-    <div style="font-size:13px;line-height:1.7"><b>1</b> Weka PIN yako · <i>Type your PIN</i><br><b>2</b> Bonyeza kitufe · <i>Tap the button</i><br><b>3</b> Jina lako litaonekana likiwa tayari · <i>Your name appears when done</i></div>
+    <div style="font-size:13px;line-height:1.7"><b>1</b> Weka PIN yako, bonyeza Endelea · <i>Type your PIN, tap Continue</i><br><b>2</b> Jina lako litaonekana — hakikisha ni wewe · <i>Your name appears — check it is you</i><br><b>3</b> Bonyeza INGIA au TOKA · <i>Tap CLOCK IN or OUT</i></div>
   </div>
   <div class="card" id="formCard">
+    <div id="pinBox">
     <label for="pin">PIN yako / Your PIN</label>
     <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••">
     <button id="go" class="go" disabled>Weka PIN yako / Enter your PIN</button>
     <button id="pt" class="pt" disabled>⭐ Pointi zangu / My points</button>
+    </div>
+    <div id="ident" class="hide">
+      <div class="idn"><div class="hi">👋</div><div class="nm" id="idName"></div><div class="q">Je, ni wewe? / Is this you?</div></div>
+      <button id="act" class="go">🟢 INGIA KAZINI / CLOCK IN</button>
+      <div style="text-align:center"><button id="nm" class="bk" type="button">← Si mimi / Not me</button></div>
+    </div>
     <div id="msg"></div>
     <p class="sm">📍 Simu yako itatuma mahali ulipo wakati unabonyeza tu. Hakikisha <b>Location / Mahali</b> imewashwa.<br>Your phone shares its location only at the moment you tap. Make sure Location is turned on.</p>
   </div>
@@ -79,7 +90,30 @@ function pinVal(){return $("pin").value.replace(/\D/g,"")}
 function refreshBtn(){
   var b=$("go"),ok=pinVal().length>=4;
   $("pt").disabled=!ok;b.disabled=!ok;b.className="go";
-  b.textContent=ok?"✅ Gonga: INGIA au TOKA / CLOCK IN or OUT":"Weka PIN yako / Enter your PIN";
+  b.textContent=ok?"🔎 Endelea / Continue":"Weka PIN yako / Enter your PIN";
+  var a=$("act");a.disabled=false;a.className="go"+(curIn?" out":"");
+  a.textContent=curIn?"🔴 TOKA KAZINI / CLOCK OUT":"🟢 INGIA KAZINI / CLOCK IN";
+}
+function showIdent(on){
+  $("pinBox").classList.toggle("hide",!!on);$("ident").classList.toggle("hide",!on);
+  if(!on){curPin="";curIn=false;$("msg").innerHTML="";}
+  refreshBtn();
+}
+function verify(){
+  if(busy)return;
+  var pin=pinVal();
+  if(pin.length<4){showMsg("bad","Weka PIN yako (tarakimu 4–6). / Enter your PIN (4–6 digits).");return}
+  busy=true;var b=$("go");b.disabled=true;b.innerHTML='<span class="spin"></span>Inahakiki… / Checking…';$("msg").innerHTML="";
+  rpc("attendance_peek_pin",{p_pin:pin}).then(function(r){
+    busy=false;
+    if(r&&r.ok){curPin=pin;curIn=!!r.in;$("idName").textContent=r.name;$("pin").value="";showIdent(true);return}
+    refreshBtn();var c=r&&r.code;
+    if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
+    else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+" kisha ujaribu tena. / Too many tries. Wait "+r.minutes+" min.");
+    else if(c==="ambiguous")showMsg("warn","PIN hii inatumiwa na zaidi ya mtu. Mwambie mmiliki akupe PIN mpya. / This PIN is shared by more than one person. Ask the owner for a new PIN.");
+    else if(c==="inactive"||c==="no_pin")showMsg("bad","Akaunti hii haifanyi kazi. Wasiliana na mmiliki. / This account is not active. Contact the owner.");
+    else showMsg("warn","Hitilafu. Jaribu tena. / Something went wrong. Try again.");
+  }).catch(function(){busy=false;refreshBtn();showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.")});
 }
 function getFix(){
   return new Promise(function(res,rej){
@@ -98,19 +132,20 @@ function waLink(nm,dist){
   var t="Habari, naomba idhini ya mahudhurio. Jina: "+(nm||"")+". Niko mgahawani lakini mfumo unasema nipo mita "+dist+" kutoka mahali. / Please approve my attendance. I am at the restaurant but the system says I am "+dist+" m away.";
   return "https://wa.me/"+OWNER_WA+"?text="+encodeURIComponent(t);
 }
+var curPin="",curIn=false;
 var busy=false;
 function go(){
   if(busy)return;
-  var pin=pinVal();
-  if(pin.length<4){showMsg("bad","Weka PIN yako (tarakimu 4–6). / Enter your PIN (4–6 digits).");return}
-  busy=true;var b=$("go");b.disabled=true;b.innerHTML='<span class="spin"></span>Inatafuta mahali… / Finding location…';$("msg").innerHTML="";
+  var pin=curPin;
+  if(!pin){return}
+  busy=true;var b=$("act");b.disabled=true;b.innerHTML='<span class="spin"></span>Inatafuta mahali… / Finding location…';$("msg").innerHTML="";
   getFix().then(function(f){
     b.innerHTML='<span class="spin"></span>Inatuma… / Sending…';
     return rpc("attendance_clock_pin",{p_pin:pin,p_lat:f.lat,p_lng:f.lng,p_acc:f.acc});
   }).then(function(r){
     busy=false;
     if(r&&r.ok){
-      $("pin").value="";
+      curPin="";$("pin").value="";
       var out=r.action==="out";
       $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
       d.innerHTML='<div class="ok'+(out?" out":"")+'"><div class="big">'+(out?"👋":"✅")+'</div><h2>'+(out?"Umetoka kazini / Clocked out":"Umeingia kazini / Clocked in")+'</h2><p><b>'+r.name+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+(r.duplicate?"<br>(tayari imerekodiwa / already recorded)":"")+'</p></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
@@ -136,7 +171,7 @@ function go(){
   });
 }
 $("pin").addEventListener("input",refreshBtn);
-$("go").addEventListener("click",go);
+$("go").addEventListener("click",verify);$("act").addEventListener("click",go);$("nm").addEventListener("click",function(){showIdent(false)});
 function esc(x){return String(x==null?"":x).replace(/[<>&"]/g,"")}
 function tzs(n){return Number(n||0).toLocaleString("en-US")+" TZS"}
 function showPts(){
@@ -168,7 +203,7 @@ function showPts(){
 }
 $("pt").addEventListener("click",showPts);
 
-$("pin").addEventListener("keydown",function(e){if(e.key==="Enter")go()});
+$("pin").addEventListener("keydown",function(e){if(e.key==="Enter")verify()});
 refreshBtn();
 </script>
 </body>
