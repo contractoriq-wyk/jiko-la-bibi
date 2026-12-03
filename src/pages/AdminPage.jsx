@@ -46,7 +46,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-42 · 3 Dec 2026, Jina baada ya PIN";
+const APP_VERSION = "V4.0-43 · 3 Dec 2026, QR ya mlangoni";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1304,6 +1304,7 @@ function AttendanceTab(){
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
           <button onClick={()=>{ try{ navigator.clipboard.writeText(ATT_LINK); flash(true,"✓ Kimenakiliwa / Copied"); }catch(e){ flash(false,"Nakili kwa mkono / Copy manually"); } }} style={pill(false,t.gold)}>📋 Nakili / Copy</button>
           <a href={"https://wa.me/?text="+encodeURIComponent("Mahudhurio ya Jiko La Bibi — ingia/toka hapa: "+ATT_LINK)} target="_blank" rel="noopener" style={{...pill(false,"#128C7E"),textDecoration:"none"}}>💬 WhatsApp</a>
+          <a href="/kazi-qr.png" download="kazi-qr.png" style={{...pill(true,t.gold),textDecoration:"none"}}>🚪 QR ya mlangoni / Door QR</a>
         </div>
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>Ushauri: kila mfanyakazi aweke kiungo hiki kwenye skrini ya nyumbani (Chrome → ⋮ → Ongeza kwenye skrini ya nyumbani). / Tip: staff add this link to their home screen (Chrome → ⋮ → Add to Home screen).</p>
       </Card>
