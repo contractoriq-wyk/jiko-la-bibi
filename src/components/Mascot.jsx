@@ -3,22 +3,36 @@ import { festivalFor, festivalById } from "../lib/festivals";
 
 // The parent owns home-page and modal visibility.
 // Mshauri runs, zooms, moonwalks, hops or dances, in either direction.
-// On national days and festivals he wears a themed item, leaves a themed trail and says hello.
+// Tanzanian days and world festivals: a banner above him, mane colours of the event, themed trail.
+// The look starts 7 days before the event (banner counts the days) and ends after its last day.
 const FIRST_RUN = 5000;
 const RUN_EVERY = 30000;
 const TRAIL_MS = 1050;
 const ASSET = `${import.meta.env.BASE_URL || "/"}mshauri-gallop.webp`;
 const COLORS = ["#FFD66B", "#71D9FF", "#FFFFFF"];
 const MOVES = {
-  gallop:   { ms: 7500 },
-  zoom:     { ms: 4200 },
-  moonwalk: { ms: 9500 },
-  hop:      { ms: 8000 },
-  dance:    { ms: 10500 },
+  gallop:   { ms: 12500 },
+  zoom:     { ms: 8000 },
+  moonwalk: { ms: 15000 },
+  hop:      { ms: 13000 },
+  dance:    { ms: 15000 },
 };
 const MOVE_KEYS = Object.keys(MOVES);
 const smooth = k => k * k * (3 - 2 * k);
 let lastMove = "";
+
+// Blue mane in the artwork sits at about hue 205. Turn the event colours into hue-rotate targets.
+function hueOf(hex) {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (d < .12) return null; // white / grey: no hue
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = Math.round(h * 60); return h < 0 ? h + 360 : h;
+}
+function maneHues(colors) {
+  const hs = colors.map(hueOf).filter(h => h !== null).map(h => ((h - 205 + 540) % 360) - 180);
+  return hs.length ? hs : null;
+}
 
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
@@ -39,9 +53,9 @@ export default function Mascot({ goMenu }) {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let disposed = false, timer = 0, raf = 0, running = false;
     let asset = null, ready = false, failed = false, generation = 0;
-    let stars = [], actor = null, sprite = null, hat = null, bubble = null;
-    let direction = 1, move = "gallop", dur = 7500, uc = .5, fest = null, glyphs = null, colors = COLORS;
-    let start = 0, lastEmit = 0, lastFace = 0, lastU = 0;
+    let stars = [], actor = null, sprite = null, bubble = null;
+    let hues = null, direction = 1, move = "gallop", dur = 7500, uc = .5, fest = null, glyphs = null, colors = COLORS;
+    let start = 0, lastEmit = 0, lastU = 0;
 
     function stop() {
       running = false;
@@ -49,7 +63,7 @@ export default function Mascot({ goMenu }) {
       host.style.display = "none";
       host.replaceChildren();
       stars = [];
-      actor = sprite = hat = bubble = null;
+      actor = sprite = bubble = null;
     }
 
     function clearSchedule() {
@@ -97,15 +111,15 @@ export default function Mascot({ goMenu }) {
     function pose(p, elapsed) {
       let u = p, lift = 0, rot = 0, face = 1;
       if (move === "zoom") { u = smooth(p) * .35 + p * .65; }
-      else if (move === "moonwalk") { face = -1; lift = Math.sin(elapsed / 170) * 2; }
+      else if (move === "moonwalk") { face = -1; lift = Math.sin(elapsed / 230) * 2; }
       else if (move === "hop") { lift = Math.abs(Math.sin(Math.PI * p * 6)) * 34; rot = -Math.cos(Math.PI * p * 6) * 5; }
       else if (move === "dance") {
         if (p < .22) u = smooth(p / .22) * uc;
         else if (p < .78) {
           u = uc;
           const t = elapsed - dur * .22;
-          lift = Math.abs(Math.sin(t / 175)) * 22;
-          rot = Math.sin(t / 350) * 10;
+          lift = Math.abs(Math.sin(t / 240)) * 22;
+          rot = Math.sin(t / 480) * 10;
           face = Math.sin(t / 1100 * Math.PI) >= 0 ? 1 : -1;
         } else u = uc + (1 - uc) * smooth((p - .78) / .22);
       }
@@ -127,11 +141,12 @@ export default function Mascot({ goMenu }) {
       const y = h - sh - 3 - o.lift;
       actor.style.transform = `translate3d(${x}px,${y}px,0) rotate(${o.rot * direction}deg)`;
       sprite.style.transform = `scaleX(${face})`;
-      if (hat && face !== lastFace) {
-        lastFace = face;
-        const fs = parseFloat(hat.style.fontSize) || 20;
-        hat.style.left = `${(face === 1 ? .66 : .34) * sw - fs / 2}px`;
-        hat.style.transform = `rotate(${face * 12}deg)`;
+      if (hues) {
+        // the mane drifts through the event colours
+        const seg = elapsed / 1600, i = Math.floor(seg) % hues.length, j = (i + 1) % hues.length;
+        const k = smooth(seg - Math.floor(seg));
+        let dlt = hues[j] - hues[i]; if (dlt > 180) dlt -= 360; if (dlt < -180) dlt += 360;
+        sprite.style.filter = `hue-rotate(${Math.round(hues[i] + dlt * k)}deg) saturate(1.15)`;
       }
       const moving = Math.abs(o.u - lastU) > 0.0004;
       lastU = o.u;
@@ -168,7 +183,8 @@ export default function Mascot({ goMenu }) {
       try {
         if (!await load() || disposed || ticket !== generation || motion.matches || document.hidden || running) return;
         const pv = { ...previewParams(), ...(forced || {}) };
-        fest = pv.festival === "none" ? null : (pv.festival ? festivalById(pv.festival) : festivalFor());
+        fest = pv.festival === "none" ? null : (pv.festival ? festivalById(pv.festival, Number(pv.days) || 0) : festivalFor());
+        hues = fest ? maneHues(fest.colors) : null;
         glyphs = fest ? ["✦", "✧", ...fest.trail, ...fest.trail] : ["✦", "✧", "✦"];
         colors = fest ? fest.colors : COLORS;
         move = MOVES[pv.move] ? pv.move : pick(MOVE_KEYS.filter(k => k !== lastMove));
@@ -189,30 +205,25 @@ export default function Mascot({ goMenu }) {
         sprite.setAttribute("aria-hidden", "true");
         Object.assign(sprite.style, {
           position: "static", top: "", left: "", width: "100%", height: "auto", display: "block",
-          pointerEvents: "none", userSelect: "none", transform: `scaleX(${direction})`,
+          pointerEvents: "none", userSelect: "none", transform: `scaleX(${direction})`, filter: "none",
         });
         actor.appendChild(sprite);
-        hat = bubble = null; lastFace = 0; lastU = 0;
+        bubble = null; lastU = 0;
         host.appendChild(actor);
         host.style.display = "block";
-        const sw0 = actor.offsetWidth || 120;
-        if (fest) {
-          const fs = Math.round(sw0 * .24);
-          hat = document.createElement("span");
-          hat.textContent = fest.hat;
-          Object.assign(hat.style, {
-            position: "absolute", top: `${Math.round(-fs * .35)}px`, left: "0", lineHeight: "1",
-            fontSize: `${fs}px`, pointerEvents: "none", filter: "drop-shadow(0 1px 2px rgba(0,0,0,.45))",
-            transformOrigin: "50% 100%",
-          });
-          actor.appendChild(hat);
+                if (fest) {
           bubble = document.createElement("div");
-          bubble.textContent = Math.random() < .6 ? fest.sw : fest.en;
+          const en = Math.random() < .35;
+          bubble.textContent = fest.onDay
+            ? `${fest.hat} ${en ? fest.greetEn : fest.greetSw}`
+            : (en ? `${fest.en} in ${fest.daysLeft} day${fest.daysLeft > 1 ? "s" : ""}` : `${fest.sw}: siku ${fest.daysLeft}`);
+          const c = fest.colors, band = c.length > 1 ? `linear-gradient(90deg,${c.join(",")})` : c[0];
           Object.assign(bubble.style, {
-            position: "absolute", left: "50%", top: "-22px", transform: "translateX(-50%)",
-            whiteSpace: "nowrap", font: "700 11px/1 system-ui, sans-serif", color: "#122F4E",
-            background: "rgba(255,255,255,.95)", border: "1.5px solid #FFD66B", borderRadius: "10px",
-            padding: "4px 8px", boxShadow: "0 2px 6px rgba(0,0,0,.25)", pointerEvents: "none",
+            position: "absolute", left: "50%", top: "-24px", transform: "translateX(-50%)",
+            whiteSpace: "nowrap", font: "800 11px/1 system-ui, sans-serif", color: "#122F4E",
+            background: `linear-gradient(#fff,#fff) padding-box, ${band} border-box`,
+            border: "2.5px solid transparent", borderRadius: "6px",
+            padding: "3px 9px", boxShadow: "0 2px 6px rgba(0,0,0,.3)", pointerEvents: "none",
           });
           actor.appendChild(bubble);
         }
