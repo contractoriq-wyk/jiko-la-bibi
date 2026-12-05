@@ -216,7 +216,7 @@ html,body{background:#F9F3E8 !important;margin:0 !important;padding:0 !important
       <div class="svc"><div class="si">🤝</div><div class="st">Karibu! Tunahudumia kwa upole</div><div class="sd">Una uhitaji maalum? Tuambie</div></div>
     </div>
   </div>
-  <div class="addr">Karibu Goba Njia Nne ama Kidigital @ <a href="https://jikolabibijjj.com">Jikolabibijjj.com</a> · Build V4.0-47</div>
+  <div class="addr">Karibu Goba Njia Nne ama Kidigital @ <a href="https://jikolabibijjj.com">Jikolabibijjj.com</a> · Build V4.0-48</div>
   <div class="bband">
     <div class="bband-deco">— ✦ ✦ ✦ —</div>
     <div class="bband-txt">Karibu Unyamwezini Jiko La Bibi J J J</div>
@@ -371,7 +371,7 @@ async function applyAdminOverrides(rawData) {
       const key = it.section_name || "Bidhaa Mpya / Specials";
       if (!grouped[key]) grouped[key] = [];
       grouped[key].push({
-        id: it.id, sw: it.sw, en: it.en, pr: it.pr, ph: it.ph, em: it.em
+        id: it.id, sw: it.sw, en: it.en, pr: it.pr, ph: it.ph, em: it.em, tot: it.tot_pr
       });
     });
     // Custom items assigned to a built-in section join that section instead of making a new one
@@ -449,7 +449,9 @@ async function renderMenu() {
     const phtml=item.pr.includes("/")?'<div class="ipr-sm">TZS '+item.pr+'</div>':'<div class="ipr">TZS '+item.pr+'</div>';
     const oosBadge = item.outOfStock ? '<span style="display:inline-block;background:#C62828;color:#fff;font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;margin-left:6px;letter-spacing:0.5px;vertical-align:middle">IMEISHA</span>' : '';
     const oosBtn = item.outOfStock ? '<button class="ab" style="background:#999 !important;cursor:not-allowed !important;opacity:0.5" disabled>×</button>' : '<button class="ab" data-si="'+si+'" data-ii="'+ii+'">+</button>';
-    ii2.innerHTML='<div><div class="isw">'+item.sw+oosBadge+'</div><div class="ien">'+(item.en||"")+'</div>'+(item.ch?'<div class="ich" style="color:'+s.c+'bb">'+item.ch+'</div>':"")+(item.sz?'<div class="isz">'+item.sz+'</div>':"")+'</div><div class="ifoot">'+phtml+oosBtn+'</div>';
+    const totN = (/pombe|spirit|alcohol|\bgin\b|konyagi|whisk|vodka|brandy|wine/i.test(s.k||"")) ? (String(item.tot==null?"":item.tot).trim()==="" ? 1000 : (parseInt(String(item.tot).replace(/[^0-9]/g,""),10)||0)) : 0;
+    const totHtml = totN>0 ? '<div class="itot" style="margin-top:3px;font-size:11px;font-weight:800;color:#8B6209;font-family:sans-serif">🥃 Toti: TZS '+totN.toLocaleString()+'</div>' : '';
+    ii2.innerHTML='<div><div class="isw">'+item.sw+oosBadge+'</div><div class="ien">'+(item.en||"")+'</div>'+totHtml+(item.ch?'<div class="ich" style="color:'+s.c+'bb">'+item.ch+'</div>':"")+(item.sz?'<div class="isz">'+item.sz+'</div>':"")+'</div><div class="ifoot">'+phtml+oosBtn+'</div>';
     if(item.outOfStock) ic.style.opacity = "0.5";
     if(item.sz||item.ch) ic.classList.add("wide");
     ic.appendChild(ip);ic.appendChild(ii2);tb.appendChild(ic);
