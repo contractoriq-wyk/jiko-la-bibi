@@ -119,7 +119,7 @@ export function AdminProvider({ children }) {
         if(ic?.length){const c={};ic.forEach(r=>{c[r.item_id]=r.cost_per_unit;});setItemCosts(c);}
         if(ords) setOrders(ords);
         if(cust) {
-          const formatted = cust.map(c => ({id:c.id, sw:c.sw, en:c.en, pr:c.pr, ph:c.ph, em:c.em, sectionName:c.section_name}));
+          const formatted = cust.map(c => ({id:c.id, sw:c.sw, en:c.en, pr:c.pr, ph:c.ph, em:c.em, sectionName:c.section_name, tot:c.tot_pr==null?"":String(c.tot_pr)}));
           setCustomItems(formatted);
           save("jiko-custom-items", formatted);
         }
@@ -277,9 +277,9 @@ export function AdminProvider({ children }) {
     }
   }
 
-  async function recordSale(item,qty,service,date){
+  async function recordSale(item,qty,service,date,unitOverride){
     const saleDate=date||todayStr();
-    const up=prices[item.id]??item.price??(item.sizes?item.sizes[0].price:0);
+    const up=unitOverride!=null?unitOverride:(prices[item.id]??item.price??(item.sizes?item.sizes[0].price:0));
     const tp=up*qty;
     const rec={item_id:item.id,item_name:item.name.sw,section_id:item.section,quantity:qty,unit_price:up,total_price:tp,service_type:service,sale_date:saleDate};
     const newRec={...rec,id:Date.now(),created_at:new Date().toISOString()};
@@ -423,11 +423,13 @@ export function AdminProvider({ children }) {
   async function addCustomItem(item){
     const id = "custom_" + Date.now();
     const rec = {id, sw:item.sw, en:item.en||"", pr:item.pr, ph:item.ph||null, em:item.em||"🍽️", section_name:item.sectionName||"Bidhaa Mpya / Specials", active:true};
+    const totTxt=String(item.tot==null?"":item.tot).trim();   // "" = default tot price; "0" = no tot
+    if(totTxt!=="") rec.tot_pr=totTxt;
     const next=[...customItems,{...item,id,sectionName:rec.section_name}];
     setCustomItems(next);
     save("jiko-custom-items",next);
     if(supabase){
-      try { const {error}=await supabase.from("custom_menu_items").insert(rec); if(error) throw error; note(true,"✓ Imehifadhiwa kwenye tovuti / Saved to the website"); } catch(e){ console.warn("Custom item cloud save failed:", e); note(false,"✗ Haikuhifadhiwa kwenye tovuti — ingia tena kisha jaribu / NOT saved to the website — sign in again and retry"); }
+      try { let {error}=await supabase.from("custom_menu_items").insert(rec); if(error&&/tot_pr/.test(String(error.message||""))){ const {tot_pr,...rest}=rec; const r2=await supabase.from("custom_menu_items").insert(rest); error=r2.error; if(!error) note(false,"⚠ Toti haikuhifadhiwa — endesha migration_toti.sql kwenye Supabase / Tot price not saved — run migration_toti.sql in Supabase"); } if(error) throw error; note(true,"✓ Imehifadhiwa kwenye tovuti / Saved to the website"); } catch(e){ console.warn("Custom item cloud save failed:", e); note(false,"✗ Haikuhifadhiwa kwenye tovuti — ingia tena kisha jaribu / NOT saved to the website — sign in again and retry"); }
     }
   }
   async function deleteCustomItem(id){
@@ -450,13 +452,16 @@ export function AdminProvider({ children }) {
       if(updates.ph!==undefined)sbUpdate.ph=updates.ph;
       if(updates.em)sbUpdate.em=updates.em;
       if(updates.sectionName)sbUpdate.section_name=updates.sectionName;
+      if(updates.tot!==undefined)sbUpdate.tot_pr=String(updates.tot).trim()===""?null:String(updates.tot).trim();
       sbUpdate.updated_at = new Date().toISOString();
       try {
         let {data,error}=await supabase.from("custom_menu_items").update(sbUpdate).eq("id",id).select("id");
+        if(error&&/tot_pr/.test(String(error.message||""))){ const {tot_pr,...rest}=sbUpdate; const r2=await supabase.from("custom_menu_items").update(rest).eq("id",id).select("id"); data=r2.data; error=r2.error; if(!error) note(false,"⚠ Toti haikuhifadhiwa — endesha migration_toti.sql kwenye Supabase / Tot price not saved — run migration_toti.sql in Supabase"); }
         if(error) throw error;
         if(!data||!data.length){   // row missing in the cloud (or blocked) — write the whole item so the website gets it
           const it=next.find(c=>c.id===id)||{};
           const full={id,sw:it.sw,en:it.en||"",pr:it.pr,ph:it.ph||null,em:it.em||"🍽️",section_name:it.sectionName||"Bidhaa Mpya / Specials",active:true,updated_at:new Date().toISOString()};
+          if(String(it.tot==null?"":it.tot).trim()!=="" && !("tot_pr" in sbUpdate && false)) full.tot_pr=String(it.tot).trim();
           const r=await supabase.from("custom_menu_items").upsert(full,{onConflict:"id"}).select("id");
           if(r.error) throw r.error; if(!r.data||!r.data.length) throw new Error("not-saved");
         }
