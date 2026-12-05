@@ -47,12 +47,11 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-47 · 5 Dec 2026, Zawadi ya sikukuu";
+const APP_VERSION = "V4.0-48 · 5 Dec 2026, Toti kwa kila pombe kali";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
 const SEC_POMBE = "Pombe Kali / Alcohol & Spirits";
-const SEC_GIN = "Shots za Gin / Gin Shots";
 const SEC_SPECIALS = "Bidhaa Mpya / Specials";
 // Photo picker: choose a picture from the phone, shrink it, upload to Supabase Storage (bucket "menu-photos"), return its public URL
 function PhotoPicker({value,onChange,t}){
@@ -528,6 +527,15 @@ function classifyItem(itemId,sectionId,itemName,customMap){
   }
   return "food";
 }
+// Toti (tot / shot): every spirit can be sold as a toti. Default price TSh 1,000; type 0 on the item to switch it off.
+const TOT_DEFAULT=1000;
+function totPrice(item,secName){
+  if(!SPIRIT_RE.test(secName||"")) return 0;
+  const raw=String((item&&item.tot)==null?"":item.tot).trim();
+  if(raw==="") return TOT_DEFAULT;
+  const n=parseInt(raw.replace(/[^0-9]/g,""),10);
+  return n>0?n:0;
+}
 const CLS_META={food:{l:"🍛 Chakula / Food"},soft:{l:"🥤 Visivyo na Pombe / Non-alcoholic"},beer:{l:"🍺 Bia / Beer"},spirits:{l:"🥃 Pombe Kali / Gin & Spirits"}};
 const COST_CAT_LABEL={
   gas:"Gas/Gesi",staff:"Staff/Wafanyakazi",ingredients:"Ingredients/Malighafi",bulk_ingredients:"Bulk Ingredients",
@@ -848,6 +856,8 @@ function IngizaTab() {
   const [svc,setSvc]=useState("pickup");
   const [saleBusy,setSaleBusy]=useState(false);
   const [saleOk,setSaleOk]=useState(false);
+  const [serve,setServe]=useState("bottle");   // bottle | tot (spirits only)
+  useEffect(()=>{ setServe("bottle"); },[item&&item.id]);
   const [costType,setCostType]=useState("daily");
   const [cat,setCat]=useState("gas");
   const [desc,setDesc]=useState("");
@@ -876,7 +886,8 @@ function IngizaTab() {
       name: { sw: ci.sw, en: ci.en || ci.sw },
       emoji: ci.em || "🍽️",
       price: parseInt(String(ci.pr).replace(/,/g, "")) || 0,
-      photo: ci.ph || null
+      photo: ci.ph || null,
+      tot: totPrice(ci, ci.sectionName)
     };
   }
   let secItems;
@@ -898,7 +909,7 @@ function IngizaTab() {
   const DCATS=[{k:"gas",l:"Gas/Gesi"},{k:"staff",l:"Staff/Wafanyakazi"},{k:"ingredients",l:"Ingredients/Malighafi"},{k:"rent",l:"Rent/Pango"},{k:"matengenezo",l:"Matengenezo/Maintenance"},{k:"vifaa",l:"Vifaa/Materials"},{k:"contractor",l:"Mkandarasi/Contractor"},{k:"other",l:"Other/Nyingine"}];
   const BCATS=[{k:"bulk_ingredients",l:"🍚 Bulk Ingredients"},...BEV_CATS,{k:"equipment",l:"🔧 Equipment/Vifaa"},{k:"marketing",l:"📣 Marketing"},{k:"bulk_other",l:"📦 Other Bulk"}];
   const inp = {width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
-  async function doSale(){if(!item||saleBusy)return;setSaleBusy(true);await recordSale(item,qty,svc,date);setItem(null);setQty(1);setSaleBusy(false);setSaleOk(true);setTimeout(()=>setSaleOk(false),2000);}
+  async function doSale(){if(!item||saleBusy)return;setSaleBusy(true);await recordSale(item,qty,svc,date,(serve==="tot"&&item.tot>0)?item.tot:undefined);setItem(null);setQty(1);setSaleBusy(false);setSaleOk(true);setTimeout(()=>setSaleOk(false),2000);}
   async function doCost(){if(!amount||costBusy)return;setCostBusy(true);await recordCost(cat,desc,amount,date,costType);setAmount("");setDesc("");setCostBusy(false);setCostOk(true);setTimeout(()=>setCostOk(false),2000);}
   return (
     <div style={{padding:"1rem"}}>
@@ -915,7 +926,7 @@ function IngizaTab() {
         <Card style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>Select Item / Chagua Bidhaa</p>
           <div style={{display:"flex",gap:5,overflowX:"auto",marginBottom:10,scrollbarWidth:"none",paddingBottom:2}}>
-            {allSections.map(s=><button key={s.id} onClick={()=>{setSec(s.id);setItem(null);}} style={{background:sec===s.id?t.gr+"18":"transparent",color:sec===s.id?t.gr:t.dim2,border:"1px solid "+(sec===s.id?(s.id.startsWith("custom_")?t.gold:t.gr):t.border),borderRadius:99,padding:"4px 10px",whiteSpace:"nowrap",fontFamily:"sans-serif",fontSize:"10px",fontWeight:sec===s.id?700:400,cursor:"pointer",flexShrink:0}}>{s.sectionName===SEC_GIN?"🥃 Gin Shots":(s.id.startsWith("custom_")?"✨ ":"")+s.name.sw.split(" ")[0]}</button>)}
+            {allSections.map(s=><button key={s.id} onClick={()=>{setSec(s.id);setItem(null);}} style={{background:sec===s.id?t.gr+"18":"transparent",color:sec===s.id?t.gr:t.dim2,border:"1px solid "+(sec===s.id?(s.id.startsWith("custom_")?t.gold:t.gr):t.border),borderRadius:99,padding:"4px 10px",whiteSpace:"nowrap",fontFamily:"sans-serif",fontSize:"10px",fontWeight:sec===s.id?700:400,cursor:"pointer",flexShrink:0}}>{s.id.startsWith("custom_")?"✨ ":""}{s.name.sw.split(" ")[0]}</button>)}
           </div>
           <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:6,marginBottom:10}}>
             {secItems.map(it=>{
@@ -928,18 +939,21 @@ function IngizaTab() {
             })}
           </div>
           {item&&<div>
+            {item.tot>0&&<div style={{display:"flex",gap:8,marginBottom:10}}>
+              {[["bottle","🍾 Chupa / Bottle",prices[item.id]??item.price],["tot","🥃 Toti / Shot",item.tot]].map(([k,l,pv])=><button key={k} onClick={()=>setServe(k)} style={{flex:1,padding:"10px 6px",borderRadius:10,border:"2px solid "+(serve===k?t.gold:t.border),background:serve===k?t.gold+"22":"transparent",color:serve===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:12,fontWeight:800,cursor:"pointer",lineHeight:1.3}}>{l}<div style={{fontSize:13,marginTop:2}}>{fmt(pv)}</div></button>)}
+            </div>}
             <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}>
               <span style={{fontFamily:"sans-serif",fontSize:"11px",color:t.dim2,fontWeight:700}}>Qty:</span>
               <button onClick={()=>setQty(q=>Math.max(1,q-1))} style={{width:34,height:34,borderRadius:"50%",border:"1px solid "+t.border,background:t.bg4,color:t.text,fontWeight:900,fontSize:16,cursor:"pointer"}}>-</button>
               <span style={{fontFamily:"Georgia,serif",fontSize:"22px",fontWeight:900,color:t.text,minWidth:"28px",textAlign:"center"}}>{qty}</span>
               <button onClick={()=>setQty(q=>q+1)} style={{width:34,height:34,borderRadius:"50%",border:"1px solid "+t.border,background:t.bg4,color:t.text,fontWeight:900,fontSize:16,cursor:"pointer"}}>+</button>
-              <span style={{marginLeft:"auto",fontFamily:"sans-serif",fontSize:"13px",fontWeight:700,color:t.gold}}>{fmt((prices[item.id]??item.price??(item.sizes?item.sizes[0].price:0))*qty)}</span>
+              <span style={{marginLeft:"auto",fontFamily:"sans-serif",fontSize:"13px",fontWeight:700,color:t.gold}}>{fmt(((serve==="tot"&&item.tot>0)?item.tot:(prices[item.id]??item.price??(item.sizes?item.sizes[0].price:0)))*qty)}</span>
             </div>
             <div style={{display:"flex",gap:5,marginBottom:10}}>
               {[["pickup","Kuchukua"],["delivery","Delivery"],["dinein","Kula Hapa"]].map(([k,l])=><button key={k} onClick={()=>setSvc(k)} style={{flex:1,padding:"6px 4px",borderRadius:8,border:"1px solid "+(svc===k?t.gold:t.border),background:svc===k?t.gold+"18":"transparent",color:svc===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"10px",fontWeight:svc===k?700:400,cursor:"pointer"}}>{l}</button>)}
             </div>
             <button onClick={doSale} disabled={saleBusy} style={{width:"100%",background:saleOk?"linear-gradient(135deg,"+t.gr+",#009940)":saleBusy?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:saleBusy?t.dim2:"#fff",border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:saleBusy?"default":"pointer",transition:"all 0.3s"}}>
-              {saleOk?"✓ Saved! / Imehifadhiwa!":saleBusy?"Saving...":"SAVE — "+item.name.sw+" x"+qty}
+              {saleOk?"✓ Saved! / Imehifadhiwa!":saleBusy?"Saving...":"SAVE — "+item.name.sw+(serve==="tot"&&item.tot>0?" (Toti)":"")+" x"+qty}
             </button>
           </div>}
         </Card>
@@ -3585,17 +3599,17 @@ function MenuTab() {
   const {prices,stock,itemCosts,overridePrice,toggleStock,setCost,customItems,addCustomItem,updateCustomItem,deleteCustomItem,stockQty,setStockQty,menuEdits={},editMenuItem,resetMenuItem,menuSections={},menuOrder={},setSectionOrder,setSectionPhoto,setItemOrder} = useAdmin();
   const [ed,setEd]=useState(null);const [val,setVal]=useState("");const [ced,setCed]=useState(null);const [cv,setCv]=useState("");const [qed,setQed]=useState(null);const [qv,setQv]=useState("");
   const [showAdd,setShowAdd]=useState(false);
-  const BLANK={sw:"",en:"",pr:"",ph:"",em:"🍽️",sectionName:"Bidhaa Mpya / Specials"};
+  const BLANK={sw:"",en:"",pr:"",ph:"",em:"🍽️",sectionName:"Bidhaa Mpya / Specials",tot:""};
   const [newItem,setNewItem]=useState(BLANK);
   const [editId,setEditId]=useState(null);
   const [newSecMode,setNewSecMode]=useState(false);
   // Section choices: ready-made beverage sections + any section already used by saved items
-  const PRESET_SECS=[...sections.map(secLabel),SEC_BIA,SEC_POMBE,SEC_GIN,SEC_SPECIALS];
+  const PRESET_SECS=[...sections.map(secLabel),SEC_BIA,SEC_POMBE,SEC_SPECIALS];
   const secChoices=[...new Set([...PRESET_SECS,...customItems.map(c=>c.sectionName||"Bidhaa Mpya / Specials")])];
   const setNI=k=>e=>setNewItem(p=>({...p,[k]:e.target.value}));
   function resetForm(){setNewItem(BLANK);setEditId(null);setNewSecMode(false);setShowAdd(false);}
   function startEdit(it){
-    setNewItem({sw:it.sw||"",en:it.en||"",pr:String(it.pr||""),ph:it.ph||"",em:it.em||"🍽️",sectionName:it.sectionName||"Bidhaa Mpya / Specials"});
+    setNewItem({sw:it.sw||"",en:it.en||"",pr:String(it.pr||""),ph:it.ph||"",em:it.em||"🍽️",sectionName:it.sectionName||"Bidhaa Mpya / Specials",tot:it.tot||""});
     setEditId(it.id);setNewSecMode(false);setShowAdd(true);
     setTimeout(()=>formRef.current?.scrollIntoView({behavior:"smooth",block:"center"}),80);
   }
@@ -3648,7 +3662,7 @@ function MenuTab() {
   function customRow(it,i,ids){
     return <div key={it.id} style={{display:"flex",alignItems:"center",gap:8,padding:"10px 14px",background:i%2===0?t.bg4:"transparent",borderTop:i>0?"1px solid "+t.border+"55":"none",flexWrap:"wrap"}}>
       <ItemThumb it={it}/>
-      <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{it.sw}</div><div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>✨ Mpya · TZS {it.pr}</div></div>
+      <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{it.sw}</div><div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>✨ Mpya · TZS {it.pr}{totPrice(it,it.sectionName)>0?" · 🥃 Toti "+totPrice(it,it.sectionName):""}</div></div>
       {miniArrow(()=>moveItem(ids,it.id,-1),"▲")}{miniArrow(()=>moveItem(ids,it.id,1),"▼")}
       <button onClick={()=>startEdit(it)} style={{background:t.gold+"18",border:"1px solid "+t.gold+"44",color:t.gold,borderRadius:6,padding:"4px 9px",fontSize:11,fontWeight:700,cursor:"pointer"}}>✏️ Hariri</button>
       <button onClick={()=>{if(confirm("Delete this item?"))deleteCustomItem(it.id);}} style={{background:t.rd+"18",border:"1px solid "+t.rd+"44",color:t.rd,borderRadius:6,padding:"4px 9px",fontSize:11,fontWeight:700,cursor:"pointer"}}>Futa</button>
@@ -3670,7 +3684,6 @@ function MenuTab() {
     </div>;
   }
   const [eid,setEid]=useState(null);const [ef,setEf]=useState({sw:"",en:"",em:"",ph:""});
-  function addGin(){setNewItem({...BLANK,em:"🥃",sectionName:SEC_GIN});setEditId(null);setNewSecMode(false);setShowAdd(true);setTimeout(()=>formRef.current?.scrollIntoView({behavior:"smooth",block:"center"}),80);}
   function addHere(label){setNewItem({...BLANK,sectionName:label});setEditId(null);setNewSecMode(false);setShowAdd(true);setTimeout(()=>formRef.current?.scrollIntoView({behavior:"smooth",block:"center"}),80);}
   function startEditBuiltin(item){const e=menuEdits[item.id]||{};setEf({sw:e.sw||item.name.sw,en:e.en||item.name.en||"",em:e.em||item.emoji||"",ph:e.ph||""});setEid(item.id);}
   function saveBuiltin(item){
@@ -3746,15 +3759,6 @@ function MenuTab() {
         </div>
       </div>;})}
 
-      {/* ═══ GIN SHOTS quick add ═══ */}
-      {(()=>{ const gins=customItems.filter(c=>(c.sectionName||"")===SEC_GIN); return (
-      <div style={{marginTop:18,border:"1px solid "+t.border,borderRadius:12,background:t.bg2,padding:"12px 14px"}}>
-        <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold}}>🥃 GIN NA SHOTS / GIN & SHOTS</div>
-        <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 10px",lineHeight:1.5}}>Bonyeza kitufe, andika jina (mf. <b>Konyagi Shot</b>) na bei, kisha Hifadhi. Tab ya <b>Shots za Gin</b> itaonekana kwenye menyu ya wateja na kwenye <b>Ingiza</b> kurekodi mauzo. Rudia kwa kila gin au chupa. / Tap the button, type a name (e.g. <b>Konyagi Shot</b>) and price, then Save. A <b>Gin Shots</b> tab appears on the customer menu and in <b>Ingiza</b> to record sales. Repeat for each gin or bottle.</p>
-        {gins.length>0&&<div style={{marginBottom:10}}>{gins.map(g=><div key={g.id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"5px 0",borderTop:"1px solid "+t.border,fontFamily:"sans-serif",fontSize:12,color:t.text}}><span style={{overflowWrap:"anywhere"}}>{g.em||"🥃"} {g.sw}</span><b style={{color:t.gold,whiteSpace:"nowrap"}}>TSh {String(g.pr)}</b></div>)}</div>}
-        <button onClick={addGin} style={{background:t.gold,color:"#fff",border:"none",borderRadius:10,padding:"11px 16px",fontFamily:"sans-serif",fontWeight:800,fontSize:13,cursor:"pointer"}}>🥃 + Ongeza Gin / Shot</button>
-      </div>); })()}
-
       {/* ═══ CUSTOM ITEMS / BIDHAA MPYA ═══ */}
       <div style={{marginTop:18}}>
         <div style={{background:t.gold,borderRadius:"12px 12px 0 0",padding:"10px 14px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}>
@@ -3773,6 +3777,11 @@ function MenuTab() {
             </div>
             <input value={newItem.en} onChange={setNI("en")} placeholder="English name (optional)" style={{width:"100%",padding:"9px 12px",borderRadius:9,border:"1px solid "+t.border,background:t.inputBg,fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:8}}/>
             <input value={newItem.pr} onChange={setNI("pr")} placeholder="Bei (e.g. 2,500) *" style={{width:"100%",padding:"9px 12px",borderRadius:9,border:"1px solid "+t.border,background:t.inputBg,fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:8}}/>
+            {SPIRIT_RE.test(newItem.sectionName||"")&&<div style={{background:t.bg4,borderRadius:9,padding:"8px 10px",marginBottom:8}}>
+              <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:700,color:t.gold,marginBottom:4}}>🥃 Bei ya Toti / Tot (shot) price</div>
+              <input value={newItem.tot} onChange={e=>setNewItem(p=>({...p,tot:e.target.value.replace(/[^0-9]/g,"")}))} inputMode="numeric" placeholder={"Acha wazi = "+TOT_DEFAULT+" · Weka 0 = haiuzwi kwa toti"} style={{width:"100%",padding:"9px 12px",borderRadius:9,border:"1px solid "+t.border,background:t.inputBg,fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"}}/>
+              <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim,marginTop:4,lineHeight:1.4}}>Bei hapo juu ni ya chupa. Toti inaonekana kwenye menyu na kwenye Ingiza. / Price above is the bottle. Toti shows on the menu and in Ingiza.</div>
+            </div>}
             <PhotoPicker t={t} value={newItem.ph} onChange={u=>setNewItem(p=>({...p,ph:u}))}/>
             <p style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,color:t.dim2,margin:"0 0 4px"}}>Sehemu / Section (mfano: Bia, Soda)</p>
             <select value={newSecMode?"__new__":newItem.sectionName} onChange={e=>{if(e.target.value==="__new__"){setNewSecMode(true);setNewItem(p=>({...p,sectionName:""}));}else{setNewSecMode(false);setNewItem(p=>({...p,sectionName:e.target.value}));}}} style={{width:"100%",padding:"9px 12px",borderRadius:9,border:"1px solid "+t.border,background:t.inputBg,fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:8}}>
