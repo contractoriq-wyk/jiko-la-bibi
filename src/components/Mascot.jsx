@@ -44,8 +44,10 @@ function previewParams() {
   } catch { return {}; }
 }
 
-export default function Mascot({ goMenu }) {
+export default function Mascot({ onTap }) {
   const hostRef = useRef(null);
+  const tapRef = useRef(onTap);
+  tapRef.current = onTap;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -196,9 +198,11 @@ export default function Mascot({ goMenu }) {
         actor = document.createElement("div");
         Object.assign(actor.style, {
           position: "absolute", top: "0", left: "0", width: "clamp(112px, 33vw, 175px)",
-          pointerEvents: "none", userSelect: "none", transformOrigin: "50% 90%",
-          transform: "translate3d(-1000px,0,0)", willChange: "transform",
+          pointerEvents: "auto", cursor: "pointer", userSelect: "none", transformOrigin: "50% 90%",
+          transform: "translate3d(-1000px,0,0)", willChange: "transform", touchAction: "manipulation",
         });
+        // Tap Mshauri -> offers / rewards page
+        actor.addEventListener("click", () => { if (tapRef.current) tapRef.current(); });
         sprite = asset.image;
         sprite.alt = "";
         sprite.draggable = false;

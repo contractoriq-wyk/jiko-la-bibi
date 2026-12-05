@@ -1,6 +1,7 @@
 // "Zawadi" tab — stamp card + current offers (offers edited in Msimamizi → Tovuti).
 import { useEffect, useState } from "react";
 import { useLang } from "../lang/LanguageContext";
+import { offerFor, fmtDay } from "../lib/festivals";
 
 const GOLD = "#D4AF37", NAVY = "#0B1F45", NAVY2 = "#06132E";
 
@@ -129,6 +130,83 @@ function StampCard() {
   );
 }
 
+
+// ── Festival offer: shows only when the owner switched it ON, picked free items, AND we are within 72 hours of a festival ──
+// The guest taps ONE free item and shows the screen to staff. No math anywhere.
+function FestivalOffer() {
+  const { lang } = useLang();
+  const sw = lang === "sw";
+  const [flags, setFlags] = useState(null);
+  const [now, setNow] = useState(() => new Date());
+  const [pick, setPick] = useState("");
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const { supabase } = await import("../lib/supabase"); if (!supabase) return;
+        const { data } = await supabase.from("site_flags").select("*").eq("id", "main").limit(1);
+        if (alive && data && data[0]) setFlags(data[0]);
+      } catch (e) { /* no offer */ }
+    })();
+    return () => { alive = false; };
+  }, []);
+  const items = flags && Array.isArray(flags.festival_free_items) ? flags.festival_free_items.filter(i => i && (i.sw || i.en)).slice(0, 8) : [];
+  const f = flags && flags.festival_offer_on && items.length ? offerFor(now) : null;
+  const key = f ? "jiko-fest-pick-" + f.id + "-" + f.endsAt : "";
+  useEffect(() => {
+    if (!f) return;
+    try { setPick(localStorage.getItem(key) || ""); } catch (e) { /* ignore */ }
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, [key]);
+  if (!f) return null;
+  function choose(id) { setPick(id); try { localStorage.setItem(key, id); } catch (e) { /* ignore */ } }
+  function clear() { setPick(""); try { localStorage.removeItem(key); } catch (e) { /* ignore */ } }
+  const chosen = items.find(i => String(i.id) === pick);
+  const nm = i => (sw ? (i.sw || i.en) : (i.en || i.sw));
+  const custom = (flags.festival_offer_text || "").trim();
+  const c = f.colors;
+  const band = c.length > 1 ? "linear-gradient(90deg," + c.join(",") + ")" : c[0];
+  const clock = now.toLocaleTimeString(sw ? "sw-TZ" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const valid = (sw ? "Halali hadi " : "Valid until ") + fmtDay(f.endsAt, lang) + " · " + clock;
+  return (
+    <div style={{ borderRadius:16, marginBottom:16, overflow:"hidden", boxShadow:"0 4px 18px rgba(11,31,69,0.18)", background:"#fff", border:"2px solid transparent", backgroundImage:"linear-gradient(#fff,#fff)," + band, backgroundOrigin:"border-box", backgroundClip:"padding-box, border-box" }}>
+      <style>{"@keyframes jlbFestMove{from{background-position:0 0}to{background-position:200% 0}}"}</style>
+      <div style={{ height:6, backgroundImage:band, backgroundSize:"200% 100%", animation:"jlbFestMove 2.5s linear infinite" }} />
+      <div style={{ padding:"14px 14px 12px", textAlign:"center", fontFamily:"sans-serif" }}>
+        <div style={{ fontSize:12, fontWeight:800, letterSpacing:"1px", color:"#8B6209" }}>{f.hat} {(sw ? f.sw : f.en).toUpperCase()}</div>
+        {!chosen && (
+          <>
+            <div style={{ fontFamily:"Georgia,serif", fontSize:26, fontWeight:900, color:NAVY, lineHeight:1.15, margin:"6px 0 2px" }}>🎁 {sw ? "ZAWADI BURE!" : "A FREE GIFT!"}</div>
+            <div style={{ fontSize:13.5, color:NAVY, fontWeight:700, lineHeight:1.5 }}>{custom || (sw ? "Chagua kimoja unachopenda, bure na oda yako." : "Pick the one you like, free with your order.")}</div>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8, marginTop:12 }}>
+              {items.map(i => (
+                <button key={i.id} onClick={() => choose(String(i.id))} style={{ background:"#FFF8E1", border:"1.5px solid #D4AF37", borderRadius:12, padding:"12px 8px", cursor:"pointer", fontFamily:"sans-serif", color:NAVY, fontWeight:800, fontSize:13, lineHeight:1.3 }}>
+                  <div style={{ fontSize:26, marginBottom:4 }}>{i.em || "🎁"}</div>{nm(i)}
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize:11.5, color:"rgba(11,31,69,0.6)", marginTop:10 }}>{sw ? "Gusa kimoja kukichagua." : "Tap one to choose it."}</div>
+          </>
+        )}
+        {chosen && (
+          <>
+            <div style={{ fontSize:12.5, color:NAVY, fontWeight:700, marginTop:8 }}>{sw ? "Zawadi yako bure:" : "Your free gift:"}</div>
+            <div style={{ fontSize:50, margin:"2px 0" }}>{chosen.em || "🎁"}</div>
+            <div style={{ fontFamily:"Georgia,serif", fontSize:26, fontWeight:900, color:NAVY, lineHeight:1.15 }}>{nm(chosen)}</div>
+            <div style={{ fontSize:19, fontWeight:900, color:"#067647", margin:"4px 0 8px" }}>{sw ? "BURE" : "FREE"}</div>
+            <div style={{ background:"rgba(11,31,69,0.06)", borderRadius:10, padding:"8px 10px", fontSize:12.5, color:NAVY, lineHeight:1.5 }}>
+              {sw ? "Mwonyeshe mhudumu skrini hii wakati wa kuagiza." : "Show this screen to our staff when you order."}
+              <div style={{ fontWeight:800, marginTop:2 }}>{valid}</div>
+            </div>
+            <button onClick={clear} style={{ marginTop:8, background:"none", border:"none", color:"#8B6209", fontWeight:700, fontSize:12, cursor:"pointer", textDecoration:"underline" }}>{sw ? "Badilisha chaguo" : "Change my choice"}</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function RewardsPage({ goMenu }) {
   const { lang } = useLang();
   const [offers, setOffers] = useState(null);
@@ -155,6 +233,7 @@ export default function RewardsPage({ goMenu }) {
       </div>
 
       <div style={{ maxWidth:720, margin:"0 auto", padding:"1.2rem 14px 1rem" }}>
+        <FestivalOffer />
         <StampCard />
 
         <h3 style={{ margin:"18px 0 10px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Ofa za Sasa" : "Current Offers"}</h3>
