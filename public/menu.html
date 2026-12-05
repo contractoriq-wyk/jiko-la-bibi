@@ -216,7 +216,7 @@ html,body{background:#F9F3E8 !important;margin:0 !important;padding:0 !important
       <div class="svc"><div class="si">🤝</div><div class="st">Karibu! Tunahudumia kwa upole</div><div class="sd">Una uhitaji maalum? Tuambie</div></div>
     </div>
   </div>
-  <div class="addr">Karibu Goba Njia Nne ama Kidigital @ <a href="https://jikolabibijjj.com">Jikolabibijjj.com</a> · Build V4.0-45</div>
+  <div class="addr">Karibu Goba Njia Nne ama Kidigital @ <a href="https://jikolabibijjj.com">Jikolabibijjj.com</a> · Build V4.0-47</div>
   <div class="bband">
     <div class="bband-deco">— ✦ ✦ ✦ —</div>
     <div class="bband-txt">Karibu Unyamwezini Jiko La Bibi J J J</div>
@@ -388,7 +388,7 @@ async function applyAdminOverrides(rawData) {
       const target = BUILTIN[secName] && data.find(s => s.en === BUILTIN[secName]);
       if (target) { grouped[secName].forEach(it => target.items.push(it)); return; }
       data.push({
-        k: secName, c: "#D4AF37", e: "✨", sw: secName.split("/")[0].trim(), en: secName.includes("/") ? secName.slice(secName.indexOf("/")+1).trim() : "Custom Items",
+        k: secName, c: "#D4AF37", e: (/gin|shot|pombe|konyagi|vodka|whisk/i.test(secName) ? "🥃" : (/bia|beer|lager/i.test(secName) ? "🍺" : "✨")), sw: secName.split("/")[0].trim(), en: secName.includes("/") ? secName.slice(secName.indexOf("/")+1).trim() : "Custom Items",
         p: [], items: grouped[secName]
       });
     });
