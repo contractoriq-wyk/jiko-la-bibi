@@ -388,7 +388,7 @@ export default function App() {
       {page!=="admin" && <Footer/>}
 
       {page!=="admin" && <InstallPrompt/>}
-      {page==="home" && !(cartOpen||checkoutOpen||configItem||drawerOpen) && <Mascot goMenu={() => navigate("menu")} />}
+      {page==="home" && !(cartOpen||checkoutOpen||configItem||drawerOpen) && <Mascot onTap={() => navigate("rewards")} />}
       {page!=="admin" && <BottomNav page={page} setPage={navigate} onCartClick={() => setCartOpen(true)} cartCount={count} />}
 
       <MenuDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} go={p => { setDrawerOpen(false); navigate(p); }} />
