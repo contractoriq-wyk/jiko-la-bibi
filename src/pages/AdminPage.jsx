@@ -3,6 +3,7 @@ import { menu, sections } from "../data/menu";
 import { business } from "../data/businessConfig";
 import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code-split, a dynamic import of the shared client breaks in production builds
 import { useAdmin } from "../admin/AdminContext";
+import { nextOffer, fmtDay } from "../lib/festivals";
 
 /* ═══ THEME SYSTEM ═══ */
 const LIGHT = {
@@ -46,11 +47,12 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-45 · 4 Dec 2026, Unicorn wa sikukuu";
+const APP_VERSION = "V4.0-47 · 5 Dec 2026, Zawadi ya sikukuu";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
 const SEC_POMBE = "Pombe Kali / Alcohol & Spirits";
+const SEC_GIN = "Shots za Gin / Gin Shots";
 const SEC_SPECIALS = "Bidhaa Mpya / Specials";
 // Photo picker: choose a picture from the phone, shrink it, upload to Supabase Storage (bucket "menu-photos"), return its public URL
 function PhotoPicker({value,onChange,t}){
@@ -913,7 +915,7 @@ function IngizaTab() {
         <Card style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>Select Item / Chagua Bidhaa</p>
           <div style={{display:"flex",gap:5,overflowX:"auto",marginBottom:10,scrollbarWidth:"none",paddingBottom:2}}>
-            {allSections.map(s=><button key={s.id} onClick={()=>{setSec(s.id);setItem(null);}} style={{background:sec===s.id?t.gr+"18":"transparent",color:sec===s.id?t.gr:t.dim2,border:"1px solid "+(sec===s.id?(s.id.startsWith("custom_")?t.gold:t.gr):t.border),borderRadius:99,padding:"4px 10px",whiteSpace:"nowrap",fontFamily:"sans-serif",fontSize:"10px",fontWeight:sec===s.id?700:400,cursor:"pointer",flexShrink:0}}>{s.id.startsWith("custom_")?"✨ ":""}{s.name.sw.split(" ")[0]}</button>)}
+            {allSections.map(s=><button key={s.id} onClick={()=>{setSec(s.id);setItem(null);}} style={{background:sec===s.id?t.gr+"18":"transparent",color:sec===s.id?t.gr:t.dim2,border:"1px solid "+(sec===s.id?(s.id.startsWith("custom_")?t.gold:t.gr):t.border),borderRadius:99,padding:"4px 10px",whiteSpace:"nowrap",fontFamily:"sans-serif",fontSize:"10px",fontWeight:sec===s.id?700:400,cursor:"pointer",flexShrink:0}}>{s.sectionName===SEC_GIN?"🥃 Gin Shots":(s.id.startsWith("custom_")?"✨ ":"")+s.name.sw.split(" ")[0]}</button>)}
           </div>
           <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:6,marginBottom:10}}>
             {secItems.map(it=>{
@@ -1697,6 +1699,87 @@ function StampsTab(){
   );
 }
 
+function FestivalOfferCard(){
+  const {t}=useT();
+  const {customItems}=useAdmin();
+  const [on,setOn]=useState(false);
+  const [items,setItems]=useState([]);       // [{id,sw,en,em}]
+  const [txt,setTxt]=useState("");
+  const [addId,setAddId]=useState("");
+  const [ready,setReady]=useState(false);
+  const [setup,setSetup]=useState(true);     // false = SQL not run yet
+  const [busy,setBusy]=useState(false);
+  const [note,setNote]=useState(null);
+  const nx=useMemo(()=>nextOffer(new Date()),[]);
+  // Free gifts must be food or soft drinks (no beer or spirits)
+  const choices=useMemo(()=>{
+    const cm={}; (customItems||[]).forEach(c=>{cm[c.id]=c.sectionName||"";});
+    const list=[];
+    menu.forEach(m=>{ if(classifyItem(m.id,m.section,m.name.sw,cm)==="food"||classifyItem(m.id,m.section,m.name.sw,cm)==="soft") list.push({id:m.id,sw:m.name.sw,en:m.name.en||m.name.sw,em:m.emoji||"🎁"}); });
+    (customItems||[]).forEach(c=>{ const k=classifyItem(c.id,c.section||"",c.sw,cm); if(k==="food"||k==="soft") list.push({id:c.id,sw:c.sw,en:c.en||c.sw,em:c.em||"🎁"}); });
+    return list;
+  },[customItems]);
+  async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
+  useEffect(()=>{ (async()=>{
+    try{
+      const supabase=await sb();
+      const q=await supabase.from("site_flags").select("*").eq("id","main").maybeSingle();
+      const f=q.data;
+      if(q.error||(f&&!("festival_free_items" in f))){ setSetup(false); }
+      else if(f){ setOn(!!f.festival_offer_on); setItems(Array.isArray(f.festival_free_items)?f.festival_free_items:[]); setTxt(f.festival_offer_text||""); }
+    }catch(e){ setSetup(false); }
+    setReady(true);
+  })(); },[]);
+  async function save(nextOn,nextItems){
+    if(nextOn&&!nextItems.length){ setNote({ok:false,msg:"✗ Chagua angalau kitu 1 cha bure kwanza / Pick at least 1 free item first"}); return false; }
+    setBusy(true); let ok=false;
+    try{
+      const supabase=await sb();
+      const {error}=await supabase.from("site_flags").upsert({id:"main",festival_offer_on:nextOn,festival_free_items:nextItems,festival_offer_text:txt.trim()||null,updated_at:new Date().toISOString()});
+      if(error) throw error;
+      setOn(nextOn); setItems(nextItems); ok=true; setNote({ok:true,msg:nextOn?"✓ Ofa imewashwa / Offer is ON":"✓ Imehifadhiwa / Saved"});
+    }catch(e){ setNote({ok:false,msg:"✗ Endesha migration_festival_offer.sql kwanza / Run migration_festival_offer.sql first"}); }
+    setBusy(false); setTimeout(()=>setNote(null),5000); return ok;
+  }
+  function addItem(){ const c=choices.find(x=>x.id===addId); if(!c||items.some(i=>i.id===c.id)||items.length>=8) return; const next=[...items,c]; setItems(next); setAddId(""); if(on) save(true,next); }
+  function removeItem(id){ const next=items.filter(i=>i.id!==id); setItems(next); if(on) save(next.length>0,next); }
+  const lab={fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold};
+  const inp={width:"100%",boxSizing:"border-box",padding:"9px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.bg2||"transparent",color:t.text,fontFamily:"sans-serif",fontSize:13,marginBottom:8};
+  const pill=(act,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(act?c:t.border),background:act?c+"22":"transparent",color:act?c:t.dim2});
+  return (
+    <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <div style={lab}>🎉 ZAWADI YA SIKUKUU / FESTIVAL FREE GIFT</div>
+      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 8px",lineHeight:1.5}}>Mteja akigusa nyati wa Mshauri anaenda tab ya Zawadi, anachagua <b>kitu 1 cha bure</b> kati ya ulivyochagua hapa, kisha anamwonyesha mhudumu skrini. Inaonekana <b>siku 3 kabla</b> ya sikukuu hadi siku yake ya mwisho, na <b>tu ukiiwasha</b>. Hakuna hesabu, hakuna bei zinazobadilika — mhudumu anampa kitu hicho bure na oda yake. / Tapping Mshauri opens Rewards. The guest picks <b>1 free item</b> from your list and shows the screen to staff. It shows <b>3 days before</b> a festival through its last day, and <b>only when you switch it ON</b>. No math, no price changes — staff just give that item free with the order.</p>
+      {!setup&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,margin:"0 0 8px",lineHeight:1.5}}>⚙️ Endesha <b>migration_festival_offer.sql</b> kwenye Supabase mara moja. / Run <b>migration_festival_offer.sql</b> once in Supabase.</p>}
+      <div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,margin:"0 0 10px",lineHeight:1.5}}>
+        {nx?<>📅 Sikukuu inayofuata / Next: <b>{nx.f.hat} {nx.f.sw}</b> — {nx.now?"inaonekana sasa hadi / showing now until "+fmtDay(nx.to):"inaanza / starts "+fmtDay(nx.from)+" → "+fmtDay(nx.to)}</>:"Hakuna sikukuu karibu. / No festival soon."}
+      </div>
+      <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,color:t.gold,marginBottom:4}}>🎁 VITU VYA BURE (hadi 8) / FREE ITEMS (up to 8)</div>
+      {items.length===0&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"0 0 8px"}}>Bado hujachagua. / None picked yet.</p>}
+      {items.map(i=>(
+        <div key={i.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border}}>
+          <span style={{fontSize:18}}>{i.em||"🎁"}</span>
+          <span style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{i.sw}</span>
+          <button onClick={()=>removeItem(i.id)} style={pill(false,t.rd)} aria-label="Ondoa / Remove">✕</button>
+        </div>))}
+      <div style={{display:"flex",gap:6,margin:"8px 0"}}>
+        <select value={addId} onChange={e=>setAddId(e.target.value)} style={{...inp,marginBottom:0,flex:1}}>
+          <option value="">➕ Ongeza kitu cha bure / Add a free item…</option>
+          {choices.filter(c=>!items.some(i=>i.id===c.id)).map(c=><option key={c.id} value={c.id}>{c.em} {c.sw}</option>)}
+        </select>
+        <button onClick={addItem} disabled={!addId||items.length>=8} style={{...pill(!!addId,t.gr),opacity:addId?1:0.5}}>OK</button>
+      </div>
+      <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim,margin:"0 0 8px"}}>Chakula na vinywaji visivyo na pombe tu. / Food and non-alcoholic drinks only.</p>
+      <input style={inp} maxLength={120} placeholder="Ujumbe wa hiari / Optional message (e.g. Heri ya Uhuru! Chagua kimoja, bure)" value={txt} onChange={e=>setTxt(e.target.value)}/>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+        <button disabled={!ready||busy} onClick={()=>save(!on,items)} style={{...pill(on,on?t.gr:t.rd),opacity:ready?1:0.5}}>{on?"🟢 IMEWASHWA / ON — bonyeza kuzima":"⚪ IMEZIMWA / OFF — bonyeza kuwasha"}</button>
+        {(on||items.length>0)&&<button disabled={busy} onClick={()=>save(on,items)} style={pill(false,t.bl)}>💾 Hifadhi / Save</button>}
+      </div>
+      {note&&<div role="status" style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:700,marginTop:8,color:note.ok?t.gr:t.rd}}>{note.msg}</div>}
+    </Card>
+  );
+}
+
 function StorefrontTab(){
   const {t}=useT();
   const {allSales,customItems}=useAdmin();
@@ -1771,6 +1854,7 @@ function StorefrontTab(){
   return (
     <div style={{padding:"1rem"}}>
       <ShieldBanner sw="Tovuti Yetu" en="Website storefront"/>
+      <FestivalOfferCard/>
       {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>{err==="kind"?<>⚙️ Endesha <b>migration_storefront_drinks.sql</b> kwenye Supabase mara moja ili vinywaji vionekane. / Run <b>migration_storefront_drinks.sql</b> once in Supabase to publish drinks.</>:<>⚙️ Endesha <b>migration_storefront.sql</b> kwenye Supabase mara moja. / Run <b>migration_storefront.sql</b> once in Supabase.<br/><span style={{fontSize:10,color:t.rd}}>{err}</span></>}</p></Card>}
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
@@ -3506,7 +3590,7 @@ function MenuTab() {
   const [editId,setEditId]=useState(null);
   const [newSecMode,setNewSecMode]=useState(false);
   // Section choices: ready-made beverage sections + any section already used by saved items
-  const PRESET_SECS=[...sections.map(secLabel),SEC_BIA,SEC_POMBE,SEC_SPECIALS];
+  const PRESET_SECS=[...sections.map(secLabel),SEC_BIA,SEC_POMBE,SEC_GIN,SEC_SPECIALS];
   const secChoices=[...new Set([...PRESET_SECS,...customItems.map(c=>c.sectionName||"Bidhaa Mpya / Specials")])];
   const setNI=k=>e=>setNewItem(p=>({...p,[k]:e.target.value}));
   function resetForm(){setNewItem(BLANK);setEditId(null);setNewSecMode(false);setShowAdd(false);}
@@ -3586,6 +3670,7 @@ function MenuTab() {
     </div>;
   }
   const [eid,setEid]=useState(null);const [ef,setEf]=useState({sw:"",en:"",em:"",ph:""});
+  function addGin(){setNewItem({...BLANK,em:"🥃",sectionName:SEC_GIN});setEditId(null);setNewSecMode(false);setShowAdd(true);setTimeout(()=>formRef.current?.scrollIntoView({behavior:"smooth",block:"center"}),80);}
   function addHere(label){setNewItem({...BLANK,sectionName:label});setEditId(null);setNewSecMode(false);setShowAdd(true);setTimeout(()=>formRef.current?.scrollIntoView({behavior:"smooth",block:"center"}),80);}
   function startEditBuiltin(item){const e=menuEdits[item.id]||{};setEf({sw:e.sw||item.name.sw,en:e.en||item.name.en||"",em:e.em||item.emoji||"",ph:e.ph||""});setEid(item.id);}
   function saveBuiltin(item){
@@ -3660,6 +3745,15 @@ function MenuTab() {
           });})()}
         </div>
       </div>;})}
+
+      {/* ═══ GIN SHOTS quick add ═══ */}
+      {(()=>{ const gins=customItems.filter(c=>(c.sectionName||"")===SEC_GIN); return (
+      <div style={{marginTop:18,border:"1px solid "+t.border,borderRadius:12,background:t.bg2,padding:"12px 14px"}}>
+        <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold}}>🥃 GIN NA SHOTS / GIN & SHOTS</div>
+        <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 10px",lineHeight:1.5}}>Bonyeza kitufe, andika jina (mf. <b>Konyagi Shot</b>) na bei, kisha Hifadhi. Tab ya <b>Shots za Gin</b> itaonekana kwenye menyu ya wateja na kwenye <b>Ingiza</b> kurekodi mauzo. Rudia kwa kila gin au chupa. / Tap the button, type a name (e.g. <b>Konyagi Shot</b>) and price, then Save. A <b>Gin Shots</b> tab appears on the customer menu and in <b>Ingiza</b> to record sales. Repeat for each gin or bottle.</p>
+        {gins.length>0&&<div style={{marginBottom:10}}>{gins.map(g=><div key={g.id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"5px 0",borderTop:"1px solid "+t.border,fontFamily:"sans-serif",fontSize:12,color:t.text}}><span style={{overflowWrap:"anywhere"}}>{g.em||"🥃"} {g.sw}</span><b style={{color:t.gold,whiteSpace:"nowrap"}}>TSh {String(g.pr)}</b></div>)}</div>}
+        <button onClick={addGin} style={{background:t.gold,color:"#fff",border:"none",borderRadius:10,padding:"11px 16px",fontFamily:"sans-serif",fontWeight:800,fontSize:13,cursor:"pointer"}}>🥃 + Ongeza Gin / Shot</button>
+      </div>); })()}
 
       {/* ═══ CUSTOM ITEMS / BIDHAA MPYA ═══ */}
       <div style={{marginTop:18}}>
