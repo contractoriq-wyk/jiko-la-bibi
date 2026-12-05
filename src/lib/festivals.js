@@ -60,25 +60,45 @@ export const FESTIVALS = [
   E("christmas", 2, 2, fixed(12, 25), "🎄", "Krismasi", "Christmas", "Heri ya Krismasi!", "Merry Christmas!", ["#FF5C5C", "#3BB54A", "#FFFFFF"], ["❄️", "🎄", "✦"]),
 ];
 
-// Which event is on stage today? Returns {...event, daysLeft, onDay} or null (normal unicorn).
-// Window = LEAD_DAYS before the first day through the last day. Higher priority wins, then the soonest.
-export function festivalFor(date = new Date()) {
+// Which event is on stage on a given day? Returns {...event, daysLeft, onDay, endsAt} or null (normal unicorn).
+// Window = `lead` days before the first day through the last day. Higher priority wins, then the soonest.
+// opts.maxDays skips long events (used for discounts, so a month-long Ramadan never runs a month-long offer).
+export function festivalFor(date = new Date(), opts = {}) {
+  const lead = opts.lead == null ? LEAD_DAYS : opts.lead;
   const y = date.getFullYear();
   const today = D(y, date.getMonth() + 1, date.getDate());
   let best = null;
   for (const f of FESTIVALS) {
+    if (opts.maxDays && f.days > opts.maxDays) continue;
     for (const yy of [y, y + 1]) {
       let s; try { s = f.start(yy); } catch { s = null; }
       if (!s) continue;
       const e = s + (f.days - 1) * DAY;
-      if (today < s - LEAD_DAYS * DAY || today > e) continue;
+      if (today < s - lead * DAY || today > e) continue;
       const onDay = today >= s;
-      const cand = { ...f, onDay, daysLeft: onDay ? 0 : Math.round((s - today) / DAY), _s: s };
+      const cand = { ...f, onDay, daysLeft: onDay ? 0 : Math.round((s - today) / DAY), endsAt: e, _s: s };
       if (!best || cand.priority > best.priority || (cand.priority === best.priority && cand._s < best._s)) best = cand;
     }
   }
   return best;
 }
+
+// Festival discount window: 72 hours (3 days) before the event through its last day, short events only.
+export const OFFER_LEAD_DAYS = 3;
+export const OFFER_MAX_DAYS = 4;
+export const offerFor = (date = new Date()) => festivalFor(date, { lead: OFFER_LEAD_DAYS, maxDays: OFFER_MAX_DAYS });
+
+// The next (or current) discount window, for the owner's screen: {f, from, to} as UTC day numbers.
+export function nextOffer(date = new Date()) {
+  const base = D(date.getFullYear(), date.getMonth() + 1, date.getDate());
+  for (let i = 0; i < 400; i++) {
+    const t = base + i * DAY, d = new Date(t);
+    const f = offerFor(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    if (f) return { f, from: t, to: f.endsAt, now: i === 0 };
+  }
+  return null;
+}
+export const fmtDay = (t, lang = "sw") => new Date(t).toLocaleDateString(lang === "sw" ? "sw-TZ" : "en-US", { day: "numeric", month: "short", timeZone: "UTC" });
 // Owner preview: ?festival=uhuru shows it as "on the day"; ?festival=uhuru&days=5 shows the countdown.
 export function festivalById(id, daysLeft = 0) {
   const f = FESTIVALS.find(x => x.id === id);
