@@ -353,8 +353,12 @@ export default function App() {
       timer = setTimeout(() => { taps = 0; }, 2000);
       if (taps >= 5) { taps = 0; navigate("admin"); }
     }
+    // Rapid taps must not trigger the phone's double-tap zoom (seen on Android foldables)
+    const st = document.createElement("style");
+    st.textContent = 'header, header img, img[src*="logo"]{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}';
+    document.head.appendChild(st);
     document.addEventListener("click", onTap);
-    return () => document.removeEventListener("click", onTap);
+    return () => { document.removeEventListener("click", onTap); st.remove(); };
   }, []);
 
   // ═══ LISTEN FOR ITEMS FROM MENU IFRAME ═══
