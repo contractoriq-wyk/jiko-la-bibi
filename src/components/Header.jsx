@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { business } from "../data/businessConfig";
 import { useLang } from "../lang/LanguageContext";
 import { useCart } from "../cart/CartContext";
@@ -6,6 +7,13 @@ import { CartIcon } from "./Icons";
 export default function Header({ onCartClick, onMenuClick }) {
   const { lang, toggle } = useLang();
   const { count } = useCart();
+  // Logo tap: no jumping while tapping fast (secret taps); a single tap still scrolls to top after a short pause.
+  const topTimer = useRef(null);
+  const logoTap = e => {
+    e.preventDefault();
+    clearTimeout(topTimer.current);
+    topTimer.current = setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 800);
+  };
 
   return (
     <header className="sticky top-0 z-40">
@@ -20,7 +28,7 @@ export default function Header({ onCartClick, onMenuClick }) {
               ☰
             </button>
           )}
-          <a href="#top" className="flex items-center gap-3 min-w-0">
+          <a href="#top" onClick={logoTap} className="flex items-center gap-3 min-w-0" draggable="false" style={{WebkitUserDrag:"none"}}>
             <img
               src="/logo.png"
               alt="Jiko La Bibi JJJ"
