@@ -3,7 +3,7 @@ import { menu, sections } from "../data/menu";
 import { business } from "../data/businessConfig";
 import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code-split, a dynamic import of the shared client breaks in production builds
 import { useAdmin } from "../admin/AdminContext";
-import { nextOffer, fmtDay } from "../lib/festivals";
+import { nextOffer, fmtDay, festivalFor } from "../lib/festivals";
 
 /* ═══ THEME SYSTEM ═══ */
 const LIGHT = {
@@ -47,7 +47,7 @@ function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { time
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-49 · 5 Dec 2026, Ripoti ya Malipo";
+const APP_VERSION = "V4.0-50 · 5 Dec 2026, Muhtasari wa Haraka";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -702,6 +702,60 @@ function ReportPreviewModal({text, onClose}) {
 
 
 /* ═══ TAB 1: LEO ═══ */
+// ═══ MUHTASARI WA HARAKA / QUICK LOOK — big tap tiles at the top of Leo: who is working, orders waiting, sold out, new feedback, festival ═══
+function QuickLook({onGoTo}){
+  const {t}=useT();
+  const {orders=[],stock={}}=useAdmin();
+  const [live,setLive]=useState(null);        // names on shift now (null = unknown)
+  const [open,setOpen]=useState(0);           // shifts missing a clock-out
+  const [rate,setRate]=useState(null);        // new customer ratings
+  const [offerOn,setOfferOn]=useState(null);  // festival gift switch
+  useEffect(()=>{
+    let alive=true;
+    async function load(){
+      try{
+        const {supabase}=await Promise.resolve(SUPA); if(!supabase) return;
+        const since=new Date(Date.now()-20*36e5).toISOString();
+        const [a,r,f]=await Promise.all([
+          supabase.from("attendance_log").select("*").gte("at",since).order("at",{ascending:true}).limit(300),
+          supabase.from("service_ratings").select("id",{count:"exact",head:true}).eq("status","new"),
+          supabase.from("site_flags").select("*").eq("id","main").limit(1),
+        ]);
+        if(!alive) return;
+        if(!a.error){ const sh=attShifts((a.data||[]).filter(x=>x.status!=="rejected"),Date.now()); setLive(sh.filter(x=>x.flag==="live").map(x=>x.name)); setOpen(sh.filter(x=>x.flag==="hakutoka").length); }
+        if(!r.error) setRate(r.count||0);
+        if(!f.error&&f.data&&f.data[0]&&"festival_offer_on" in f.data[0]) setOfferOn(!!f.data[0].festival_offer_on);
+      }catch(e){ /* tiles just stay quiet */ }
+    }
+    load(); const id=setInterval(load,60000);
+    return ()=>{ alive=false; clearInterval(id); };
+  },[]);
+  const pending=(orders||[]).filter(o=>o.status==="pending").length;
+  const soldOut=Object.values(stock||{}).filter(Boolean).length;
+  const fest=useMemo(()=>festivalFor(new Date()),[]);
+  const tile=(c,big,label,sub,go)=>(
+    <button onClick={()=>onGoTo(go)} style={{textAlign:"left",cursor:"pointer",background:c+"14",border:"1.5px solid "+c+"66",borderRadius:14,padding:"12px 12px 10px",minHeight:86,fontFamily:"sans-serif",color:t.text}}>
+      <div style={{fontSize:10,fontWeight:800,letterSpacing:".6px",color:c}}>{label}</div>
+      <div style={{fontFamily:"Georgia,serif",fontSize:28,fontWeight:900,lineHeight:1.15,color:t.text}}>{big}</div>
+      <div style={{fontSize:10.5,color:t.dim2,lineHeight:1.35,overflowWrap:"anywhere"}}>{sub}</div>
+    </button>);
+  return (
+    <div style={{marginBottom:10}}>
+      <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,margin:"2px 2px 6px"}}>⚡ MUHTASARI WA HARAKA / QUICK LOOK</div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+        {tile(t.gr,live===null?"–":live.length,"👥 KAZINI SASA / ON SHIFT",live===null?"Hakuna taarifa / no data":(live.length?live.slice(0,3).join(", ")+(live.length>3?" +"+(live.length-3):""):"Hakuna aliyeingia / nobody clocked in")+(open>0?" · ⚠ "+open+" hakutoka":""),"mahudhurio")}
+        {tile(pending>0?t.rd:t.gr,pending,"⏳ ODA ZINAZOSUBIRI / ORDERS WAITING",pending>0?"Bonyeza kuona / tap to see":"Hakuna — safi / none — all clear","maagizo")}
+        {tile(soldOut>0?t.gold:t.gr,soldOut,"⚠️ ZIMEISHA / SOLD OUT",soldOut>0?"Bidhaa zilizowekwa IMEISHA / items marked sold out":"Hakuna kilichoisha / nothing sold out","menu")}
+        {tile(rate>0?t.gold:t.gr,rate===null?"–":rate,"⭐ MAONI MAPYA / NEW FEEDBACK",rate>0?"Wateja wametoa maoni — hesabu pointi / customers left ratings":"Hakuna mapya / nothing new","pointi")}
+      </div>
+      {fest&&<button onClick={()=>onGoTo("tovuti")} style={{display:"block",width:"100%",textAlign:"left",cursor:"pointer",marginTop:8,background:fest.colors[0]+"18",border:"1.5px solid "+fest.colors[0]+"88",borderRadius:14,padding:"10px 12px",fontFamily:"sans-serif",color:t.text}}>
+        <div style={{fontSize:10,fontWeight:800,letterSpacing:".6px",color:t.gold}}>🎉 SIKUKUU / FESTIVAL</div>
+        <div style={{fontSize:13.5,fontWeight:800,marginTop:2}}>{fest.hat} {fest.sw} — {fest.onDay?"leo! / today!":"siku "+fest.daysLeft+" / "+fest.daysLeft+" day"+(fest.daysLeft>1?"s":"")}</div>
+        <div style={{fontSize:11,color:t.dim2,marginTop:2}}>Zawadi ya sikukuu / Free gift: <b style={{color:offerOn?t.gr:t.dim2}}>{offerOn===null?"?":(offerOn?"IMEWASHWA / ON":"IMEZIMWA / OFF")}</b> · gusa kubadilisha / tap to change</div>
+      </button>}
+    </div>);
+}
+
 function LeoTab({onGoTo,flags=[]}) {
   const {t, presenterMode} = useT();
   const {todaySales,todayGross,todayNet,todayOverhead,todayCosts,goals,updateSale,deleteSale,updateCost,deleteCost,allSales,allCosts,fetchRange,customItems} = useAdmin();
@@ -773,6 +827,7 @@ function LeoTab({onGoTo,flags=[]}) {
           ))}
         </div>
       </div>
+      <QuickLook onGoTo={onGoTo}/>
       {goals.daily>0&&(
         <Card style={{padding:"1rem",display:"flex",justifyContent:"space-around",alignItems:"center"}}>
           <Ring label="Leo/Today" current={todayGross} goal={goals.daily} color={goalColor(todayGross,goals.daily,t)} size={80}/>
