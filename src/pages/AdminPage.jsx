@@ -50,7 +50,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-58 · 7 Dec 2026, Mapumziko na maelezo ya mfanyakazi";
+const APP_VERSION = "V4.0-59 · 7 Dec 2026, Tabu nyingi kwenye mstari";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -5722,7 +5722,7 @@ function ChuoTab() {
       <ChuoSection icon="🔑" color={t.gold} titleSw="Mambo ya Jumla / General Navigation" titleEn="PIN, theme, and the More menu" isOpen={open==="jumla"} onToggle={()=>toggle("jumla")}>
         <ChuoBullet title="PIN ya Kuingia / Login PIN" body="Msimamizi anahitaji PIN kuingia — usimpe mtu yeyote asiyeaminika. / Msimamizi requires a PIN to enter — never share it with anyone untrusted." />
         <ChuoBullet title="☀️/🌙 Theme Toggle" body="Ipo juu kulia — inabadilisha kati ya mandhari nyeupe (mchana) na nyeusi (usiku). Chaguo lako linahifadhiwa. / Top-right — switches between light (day) and dark (night) themes. Your choice is remembered." />
-        <ChuoBullet title="✏️ Panga tabu / Arrange tabs" body="Bonyeza Zaidi, kisha 'Panga'. Bonyeza ⬇ kwenye tabu ya mstari mkuu kuiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ kuirudisha kwenye mstari mkuu (hadi tabu 8; Leo hubaki kila mara). Mpangilio unahifadhiwa kwenye akaunti yako, kwa hiyo simu zote zinafanana. / Tap Zaidi, then 'Arrange'. Tap ⬇ on a main-bar tab to archive it in Zaidi. Tap a tile with ⬆ to bring it back to the main bar (up to 8 tabs; Leo always stays). The layout is saved to your account, so every phone matches." />
+        <ChuoBullet title="✏️ Panga tabu / Arrange tabs" body="Bonyeza Zaidi, kisha 'Panga'. Bonyeza ⬇ kwenye tabu ya mstari mkuu kuiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ kuirudisha kwenye mstari mkuu (hadi tabu 12 — skrini pana inaonyesha nyingi zaidi; ◀ ▶ hubadilisha mpangilio; Leo hubaki kila mara). Mpangilio unahifadhiwa kwenye akaunti yako, kwa hiyo simu zote zinafanana. / Tap Zaidi, then 'Arrange'. Tap ⬇ on a main-bar tab to archive it in Zaidi. Tap a tile with ⬆ to bring it back to the main bar (up to 12 tabs — a wide screen shows more; ◀ ▶ changes the order; Leo always stays). The layout is saved to your account, so every phone matches." />
         <ChuoBullet title="Zaidi / More (nukta tatu)" body="Tabu za Malengo, Waajiriwa, Waombaji, Ajira, Mihuri, Tovuti, Hifadhi na Chuo ziko hapa ili menyu isijae. Bonyeza kufungua orodha kamili. / The Malengo, Waajiriwa (Staff), Waombaji, Ajira, Mihuri (Stamps), Tovuti (Website), Hifadhi and Chuo tabs live here to keep the main menu uncluttered. Tap to open the full list." />
         <ChuoBullet title="Back / Rudi" body="Juu kushoto — kinarudisha kwenye tovuti kuu ya wateja bila kutoka Msimamizi kabisa. / Top-left — returns to the main customer-facing website without fully exiting Msimamizi." />
         <ChuoBullet title="Exit / Toka" body="Kinafunga kikao cha Msimamizi kabisa — utahitaji PIN tena kuingia. / Fully closes the Msimamizi session — you'll need the PIN again to re-enter." />
@@ -5782,7 +5782,7 @@ export default function AdminPage({onExit}) {
     {key:"chuo", icon:"ti-school", label:"Chuo", sub:"Training"},
   ];
   // Which tabs sit on the main bar is the owner's choice (Leo is always there). Saved on this phone AND in the Msimamizi account, so every device matches.
-  const MAX_MAIN=8;
+  const MAX_MAIN=12;
   const BASE_TABS=[...DEF_PRIMARY,...DEF_MORE];
   const [mainKeys,setMainKeys]=useState(()=>{ try{ const v=JSON.parse(localStorage.getItem("jiko-tab-main")||"null"); return Array.isArray(v)?v:null; }catch{ return null; } });
   useEffect(()=>{ const m=session&&session.user&&session.user.user_metadata&&session.user.user_metadata.tab_main; if(Array.isArray(m)){ setMainKeys(m); try{ localStorage.setItem("jiko-tab-main",JSON.stringify(m)); }catch{} } },[session&&session.user&&session.user.id]);
@@ -5794,6 +5794,7 @@ export default function AdminPage({onExit}) {
     setMainKeys(keys); try{ localStorage.setItem("jiko-tab-main",JSON.stringify(keys)); }catch{}
     try{ const {supabase}=await Promise.resolve(SUPA); if(supabase&&authEnabled) await supabase.auth.updateUser({data:{tab_main:keys}}); }catch{}
   }
+  const shiftTab=(key,dir)=>{ const i=mainList.indexOf(key), j=i+dir; if(key==='leo'||i<0||j<1||j>=mainList.length) return; const a=[...mainList]; [a[i],a[j]]=[a[j],a[i]]; saveMain(a); };
   const moveTab=(key,toMain)=>{ if(key==="leo") return; if(toMain){ if(mainList.length>=MAX_MAIN) return; saveMain([...mainList,key]); } else saveMain(mainList.filter(k=>k!==key)); };
   const ALL_TABS=[...PRIMARY_TABS,...MORE_TABS];
   const [showMore,setShowMore]=useState(false);
@@ -5864,9 +5865,9 @@ export default function AdminPage({onExit}) {
                 <button onClick={()=>setArrange(v=>!v)} style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,padding:"7px 12px",borderRadius:99,cursor:"pointer",border:"1.5px solid "+t.gold,background:arrange?t.gold:"transparent",color:arrange?"#1a1200":t.gold}}>{arrange?"✓ Maliza / Done":"✏️ Panga / Arrange"}</button>
               </div>
               {arrange&&(<div style={{marginBottom:12}}>
-                <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,lineHeight:1.5,margin:"0 4px 8px"}}>Mstari mkuu / Main bar ({mainList.length}/{MAX_MAIN}) — bonyeza ⬇ kuweka tabu Zaidi (kuihifadhi). Bonyeza ⬆ chini kuirudisha kwenye mstari mkuu. / Tap ⬇ to archive a tab in Zaidi. Tap ⬆ below to bring one back to the main bar.</p>
+                <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,lineHeight:1.5,margin:"0 4px 8px"}}>Mstari mkuu / Main bar ({mainList.length}/{MAX_MAIN}) — ◀ ▶ hubadilisha mpangilio, ⬇ huiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ chini kuiongeza kwenye mstari mkuu. / ◀ ▶ changes the order, ⬇ archives it in Zaidi. Tap a ⬆ tile below to add it to the main bar. Wide screen = more room: add as many as you like (up to {MAX_MAIN}).</p>
                 <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
-                  {PRIMARY_TABS.map(tb=>(<span key={tb.key} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 8px 7px 12px",borderRadius:99,border:"1.5px solid "+t.border,fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text}}>{tb.label}{tb.key==="leo"?<span style={{fontSize:10,color:t.dim2}}>🔒</span>:<button onClick={()=>moveTab(tb.key,false)} aria-label={"Hamisha "+tb.label+" Zaidi"} style={{border:"none",background:t.gold+"33",color:t.gold,borderRadius:99,padding:"5px 9px",fontSize:13,fontWeight:800,cursor:"pointer",minHeight:28}}>⬇</button>}</span>))}
+                  {PRIMARY_TABS.map(tb=>(<span key={tb.key} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 8px 7px 12px",borderRadius:99,border:"1.5px solid "+t.border,fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text}}>{tb.label}{tb.key==="leo"?<span style={{fontSize:10,color:t.dim2}}>🔒</span>:<><button onClick={()=>shiftTab(tb.key,-1)} aria-label={"Sogeza "+tb.label+" kushoto"} style={{border:"none",background:"transparent",color:t.dim,borderRadius:99,padding:"5px 6px",fontSize:13,fontWeight:800,cursor:"pointer",minHeight:28}}>◀</button><button onClick={()=>shiftTab(tb.key,1)} aria-label={"Sogeza "+tb.label+" kulia"} style={{border:"none",background:"transparent",color:t.dim,borderRadius:99,padding:"5px 6px",fontSize:13,fontWeight:800,cursor:"pointer",minHeight:28}}>▶</button><button onClick={()=>moveTab(tb.key,false)} aria-label={"Hamisha "+tb.label+" Zaidi"} style={{border:"none",background:t.gold+"33",color:t.gold,borderRadius:99,padding:"5px 9px",fontSize:13,fontWeight:800,cursor:"pointer",minHeight:28}}>⬇</button></>}</span>))}
                 </div>
                 {mainList.length>=MAX_MAIN&&<p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.rd,margin:"6px 4px 0"}}>Mstari mkuu umejaa ({MAX_MAIN}). Weka moja Zaidi kwanza. / Main bar is full — archive one first.</p>}
               </div>)}
