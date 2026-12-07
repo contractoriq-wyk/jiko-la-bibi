@@ -50,7 +50,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-57 · 7 Dec 2026, Panga tabu, saa mbili, Chuo";
+const APP_VERSION = "V4.0-58 · 7 Dec 2026, Mapumziko na maelezo ya mfanyakazi";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1265,6 +1265,27 @@ function attShifts(rows,nowMs){
   return out.sort((a,b)=>new Date(b.inAt||b.outAt)-new Date(a.inAt||a.outAt));
 }
 
+// ── Breaks: company rule = a 30-minute break for every 6 hours on duty ──
+function brkMinutes(breaks,sid,fromMs,toMs,nowMs){
+  let ms=0;
+  (breaks||[]).forEach(b=>{
+    if(String(b.staff_id)!==String(sid)) return;
+    const bs=new Date(b.started_at).getTime(); if(bs<fromMs-60000||bs>toMs) return;
+    let be=b.ended_at?new Date(b.ended_at).getTime():Math.min(nowMs,toMs);
+    if(!b.ended_at&&nowMs-bs>4*36e5) be=bs;               // forgotten, never ended -> counts as 0
+    ms+=Math.max(0,Math.min(be,toMs)-bs);
+  });
+  return Math.round(ms/60000);
+}
+function shiftBreak(s,breaks,nowMs){
+  const from=new Date(s.inAt).getTime(); const to=s.outAt?new Date(s.outAt).getTime():nowMs;
+  const h=Math.max(0,(to-from)/36e5); const req=Math.floor(h/6); const reqMin=req*30;
+  const taken=brkMinutes(breaks,s.staff_id,from,to,nowMs);
+  const list=(breaks||[]).filter(b=>String(b.staff_id)===String(s.staff_id)&&new Date(b.started_at).getTime()>=from-60000&&new Date(b.started_at).getTime()<=to).sort((a,b)=>new Date(a.started_at)-new Date(b.started_at));
+  const open=list.find(b=>!b.ended_at&&nowMs-new Date(b.started_at).getTime()<=4*36e5);
+  return {h,req,reqMin,taken,short:Math.max(0,reqMin-taken),ok:req===0||taken>=reqMin,list,open};
+}
+
 function AttendanceTab(){
   const {t}=useT();
   const {staff}=useAdmin();
@@ -1284,6 +1305,13 @@ function AttendanceTab(){
   const [mDate,setMDate]=useState(dateStrET());
   const [mIn,setMIn]=useState("09:00");
   const [mOut,setMOut]=useState("");
+  const [breaks,setBreaks]=useState([]);        // attendance_breaks rows
+  const [brOk,setBrOk]=useState(true);          // false until migration_breaks.sql has been run
+  const [detail,setDetail]=useState(null);      // staff id whose full clock in/out + breaks sheet is open
+  const [setOpen,setSetOpen]=useState(false);   // settings group (location, PINs, link) — rarely needed
+  const [bDay,setBDay]=useState("");
+  const [bStart,setBStart]=useState("12:00");
+  const [bLen,setBLen]=useState(30);
   const flash=(ok,msg)=>{ setNote({ok,msg}); clearTimeout(noteT.current); noteT.current=setTimeout(()=>setNote(null),ok?4000:9000); };
   const inp={width:"100%",boxSizing:"border-box",padding:"10px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14,marginBottom:8};
   const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?c:t.dim});
@@ -1303,6 +1331,7 @@ function AttendanceTab(){
       const bad=c.error||p.error||l.error; if(bad){ setErr(bad.message||"error"); setRows([]); return; }
       const s=(c.data&&c.data[0])||null; setCfg(s); if(s&&s.radius_m) setRadius(s.radius_m);
       setPins(new Set((p.data||[]).map(x=>String(x.staff_id)))); setRows(l.data||[]);
+      try{ const br=await supabase.from("attendance_breaks").select("*").gte("started_at",since).order("started_at",{ascending:false}).limit(1500); if(br.error){ setBrOk(false); setBreaks([]); } else { setBrOk(true); setBreaks(br.data||[]); } }catch{ setBrOk(false); setBreaks([]); }
     }catch(e){ setErr(String(e.message||e)); setRows([]); }
   }
   useEffect(()=>{ load(); },[]);
@@ -1374,9 +1403,71 @@ function AttendanceTab(){
     setBusy(false);
   }
   const hrs=h=>(Math.round(h*10)/10).toFixed(1)+"h";
+  const nowMs=Date.now();
+  const nameBtn=(id,label)=><button onClick={()=>setDetail(String(id))} style={{background:"none",border:"none",padding:"2px 0",cursor:"pointer",textAlign:"left",font:"inherit",fontWeight:"inherit",color:"inherit",textDecoration:"underline dotted",textUnderlineOffset:3}}>{label} <span style={{color:t.gold,fontSize:11}}>▸</span></button>;
+  const dShifts=detail?shifts.filter(x=>String(x.staff_id)===String(detail)&&x.inAt).slice(0,40):[];
+  const dName=detail?((active.find(x=>String(x.id)===String(detail))||{}).name||(dShifts[0]&&dShifts[0].name)||"?"):"";
+  const dTot=dShifts.reduce((a,x)=>{ const b=shiftBreak(x,breaks,nowMs); a.h+=b.h; a.br+=b.taken; if(b.req>0){ b.ok?a.ok++:a.bad++; } return a; },{h:0,br:0,ok:0,bad:0});
+  const dDays=[...new Set(dShifts.map(x=>attDay(x.inAt)))];
+  async function addBreak(){
+    const s=active.find(x=>String(x.id)===String(detail)); const day=bDay||dDays[0];
+    if(!s||!day||!bStart){ flash(false,"✗ Chagua siku na saa / Pick a day and time"); return; }
+    const st=etToIso(day,bStart); const en=new Date(new Date(st).getTime()+bLen*60000).toISOString();
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("attendance_breaks").insert({staff_id:String(s.id),staff_name:s.name,started_at:st,ended_at:en,manual:true}); if(error) throw error; flash(true,"✓ Mapumziko yameongezwa / Break added"); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function delBreak(id){
+    if(!window.confirm("Futa mapumziko haya? / Delete this break?")) return;
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("attendance_breaks").delete().eq("id",id); if(error) throw error; flash(true,"✓ Imefutwa / Deleted"); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  const detailSheet=detail&&(
+    <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{ if(e.target===e.currentTarget) setDetail(null); }}>
+      <div style={{background:t.bg2||t.bg,borderRadius:"20px 20px 0 0",padding:"16px 14px 22px",width:"100%",maxWidth:520,maxHeight:"88vh",overflowY:"auto",boxShadow:"0 -10px 40px rgba(0,0,0,0.4)"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:8}}>
+          <div style={{fontFamily:"Georgia,serif",fontSize:18,fontWeight:700,color:t.gold,minWidth:0,overflowWrap:"anywhere"}}>👤 {dName}</div>
+          <button onClick={()=>setDetail(null)} style={{...pill(true,t.gold)}}>✕ Funga</button>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:10}}>
+          <div style={{background:t.gold+"14",borderRadius:10,padding:"8px 6px",textAlign:"center"}}><b style={{fontFamily:"Georgia,serif",fontSize:16,color:t.text}}>{hrs(dTot.h)}</b><div style={{fontFamily:"sans-serif",fontSize:9.5,color:t.dim2}}>saa zote (siku 35) / total hours</div></div>
+          <div style={{background:t.gold+"14",borderRadius:10,padding:"8px 6px",textAlign:"center"}}><b style={{fontFamily:"Georgia,serif",fontSize:16,color:t.text}}>{dTot.br}</b><div style={{fontFamily:"sans-serif",fontSize:9.5,color:t.dim2}}>dak za mapumziko / break min</div></div>
+          <div style={{background:(dTot.bad?t.rd:t.gr)+"18",borderRadius:10,padding:"8px 6px",textAlign:"center"}}><b style={{fontFamily:"Georgia,serif",fontSize:16,color:dTot.bad?t.rd:t.gr}}>{dTot.ok}✓ {dTot.bad}⚠️</b><div style={{fontFamily:"sans-serif",fontSize:9.5,color:t.dim2}}>sheria ya mapumziko / break rule</div></div>
+        </div>
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Sheria: dakika 30 za mapumziko kwa kila saa 6 kazini. / Rule: a 30-minute break for every 6 hours on duty.</p>
+        {!brOk&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,margin:"0 0 8px",lineHeight:1.5}}>⚙️ Mapumziko bado hayajawashwa. Endesha <b>migration_breaks.sql</b> kwenye Supabase mara moja. / Breaks are not switched on yet — run migration_breaks.sql once in Supabase.</p>}
+        {dShifts.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2}}>Hakuna rekodi. / No records.</p>}
+        {dShifts.map((x,i)=>{ const b=shiftBreak(x,breaks,nowMs); return (<div key={(x.inId||"")+i} style={{borderTop:"1px solid "+t.border,padding:"8px 0"}}>
+          <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"baseline"}}>
+            <span style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:t.gold}}>{attDayLabel(attDay(x.inAt))}{x.manual?" ✋":""}</span>
+            <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.gold}}>{hrs(b.h)}</span>
+          </div>
+          <div style={{fontFamily:"sans-serif",fontSize:11.5,color:x.flag==="hakutoka"?t.rd:t.text,marginTop:2}}><DualT a={x.inAt} b={x.outAt} bText={x.outAt?null:(x.flag==="live"?"yupo kazini / still in":"hakutoka / no clock-out")}/></div>
+          {brOk&&b.list.map(k=>{ const open=!k.ended_at; const mins=open?Math.round((nowMs-new Date(k.started_at).getTime())/60000):Math.round((new Date(k.ended_at)-new Date(k.started_at))/60000); return (<div key={k.id} style={{display:"flex",alignItems:"center",gap:8,marginTop:4,paddingLeft:10,borderLeft:"2px solid "+t.bl}}>
+            <span style={{flex:1,fontFamily:"sans-serif",fontSize:11,color:t.dim}}>☕ <DualT a={k.started_at} b={k.ended_at} bText={open?"bado / not ended":null}/> · <b>{mins} dak</b>{k.manual?" ✋":""}</span>
+            <button disabled={busy} onClick={()=>delBreak(k.id)} aria-label="Futa mapumziko" style={{background:"none",border:"none",cursor:"pointer",fontSize:14,color:t.dim2}}>🗑️</button>
+          </div>); })}
+          {brOk&&b.req>0&&<div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,marginTop:4,color:b.ok?t.gr:t.rd}}>{b.ok?"✓ Mapumziko yametosha / break rule met":"⚠️ Pungufu dakika "+b.short+" (yanatakiwa "+b.reqMin+", yamechukuliwa "+b.taken+") / short"}</div>}
+          {brOk&&b.req===0&&b.list.length===0&&<div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,marginTop:3}}>chini ya saa 6 — hakuna mapumziko yanayotakiwa / under 6 h, no break required</div>}
+        </div>); })}
+        {brOk&&dDays.length>0&&<div style={{marginTop:10,padding:"10px 10px 4px",borderRadius:12,border:"1px dashed "+t.border}}>
+          <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.2px",color:t.gold,marginBottom:6}}>➕ ONGEZA MAPUMZIKO KWA MKONO / ADD A BREAK BY HAND</div>
+          <select value={bDay||dDays[0]} onChange={e=>setBDay(e.target.value)} style={inp}>{dDays.map(d=><option key={d} value={d}>{attDayLabel(d)}</option>)}</select>
+          <div style={{display:"flex",gap:8,alignItems:"flex-end"}}>
+            <div style={{flex:1}}><label style={lbl}>Alianza (saa za Tanzania) / Start (TZ)</label><input type="time" value={bStart} onChange={e=>setBStart(e.target.value)} style={{...inp,marginTop:4}}/></div>
+          </div>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>{[15,30,45,60].map(m=><button key={m} onClick={()=>setBLen(m)} style={pill(bLen===m,t.bl)}>{m} dak</button>)}</div>
+          <button disabled={busy} onClick={addBreak} style={{...pill(true,t.gold),marginBottom:8}}>➕ Ongeza / Add</button>
+        </div>}
+      </div>
+    </div>);
 
   return (
     <div style={{padding:"0 0 24px"}}>
+      {detailSheet}
       {note&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:note.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,boxShadow:"0 6px 20px rgba(0,0,0,.3)"}}>{note.msg}</div>}
       <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Wafanyakazi wanaingia na kutoka kwa kiungo <b>{ATT_LINK.replace("https://","")}</b> kwa PIN yao. Simu inatuma mahali ilipo, na mfumo unakubali tu ikiwa wako mgahawani. Saa zote ni za Tanzania (juu) na Eastern (chini). / Staff clock in and out with their PIN; the phone's GPS must be at the restaurant. Times show Tanzania on top, US Eastern below.</p>
       {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_attendance.sql</b> kwenye Supabase mara moja (Supabase → SQL editor). / Run <b>migration_attendance.sql</b> once in Supabase → SQL editor.<br/><span style={{opacity:.7}}>{err}</span></p></Card>}
@@ -1387,9 +1478,76 @@ function AttendanceTab(){
         {head("🟢 MGAHAWANI SASA / IN NOW")}
         {rows===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
         {rows&&live.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna aliyeingia sasa. / Nobody is clocked in right now.</p>}
-        {live.map(s=>(<div key={s.inId} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}><span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1}}>🟢 {s.name}</span><span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim}}><DualT a={s.inAt} pre="tangu " align="right"/></span></div>))}
+        {live.map(s=>{ const b=shiftBreak(s,breaks,nowMs); return (<div key={s.inId} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",borderTop:"1px solid "+t.border}}>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>🟢 {nameBtn(s.staff_id,s.name||nm(s.staff_id))}</div>
+            {brOk&&b.open&&<div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:700,color:t.bl,marginTop:2}}>☕ yuko mapumzikoni dakika {Math.max(0,Math.round((nowMs-new Date(b.open.started_at).getTime())/60000))} / on break</div>}
+            {brOk&&!b.open&&b.req>0&&b.short>0&&<div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:700,color:t.rd,marginTop:2}}>⚠️ saa {hrs(b.h)} bila mapumziko kamili / needs break (pungufu dak {b.short})</div>}
+            {brOk&&!b.open&&b.req===0&&b.h>=5&&b.taken===0&&<div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:700,color:t.gold,marginTop:2}}>⏰ mapumziko yanakaribia (saa {hrs(b.h)}) / break due soon</div>}
+          </div>
+          <span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim}}><DualT a={s.inAt} pre="tangu " align="right"/></span>
+        </div>); })}
       </Card>
 
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("⏱️ SAA WIKI HII / HOURS THIS WEEK (Jumamosi → Ijumaa)")}
+        {Object.keys(week).length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi wiki hii. / No records this week yet.</p>}
+        {Object.entries(week).sort((a,b)=>b[1].h-a[1].h).map(([id,w])=>(<div key={id} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",borderTop:"1px solid "+t.border}}>
+          <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1,minWidth:0,overflowWrap:"anywhere"}}>{nameBtn(id,w.name||nm(id))}</span>
+          <span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim}}>siku {w.days.size}{w.open?" · ⚠️ "+w.open+" hakutoka":""}</span>
+          <span style={{fontFamily:"sans-serif",fontSize:14,fontWeight:800,color:t.gold,minWidth:52,textAlign:"right"}}>{hrs(w.h)}</span>
+        </div>))}
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0"}}>Gusa jina kuona kuingia, kutoka na mapumziko yote. / Tap a name for every clock-in, clock-out and break.</p>
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("📒 REKODI / LOG (siku 10 / last 10 days · Tanzania + ET)")}
+        {rows&&dayKeys.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi. / No records yet.</p>}
+        {dayKeys.map(k=>(<div key={k} style={{marginBottom:8}}>
+          <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:t.gold,padding:"4px 0"}}>{attDayLabel(k)}</div>
+          {byDay[k].map((s,i)=>{ const b=s.inAt&&brOk?shiftBreak(s,breaks,nowMs):null; return (<div key={(s.inId||s.outId)+i} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{nameBtn(s.staff_id,s.name||nm(s.staff_id))}{s.manual?" ✋":""}</div>
+              <div style={{fontFamily:"sans-serif",fontSize:11,color:s.flag&&s.flag!=="live"?t.rd:t.dim}}>
+                {s.inAt?<DualT a={s.inAt} b={s.outAt} bText={s.outAt?null:(s.flag==="live"?"yupo kazini / still in":"hakutoka / no clock-out")}/>:"?"}
+                {s.flag==="hakuingia"?" · ⚠️ hakuingia / no clock-in":""}
+              </div>
+              {b&&(b.list.length>0||b.req>0)&&<div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,marginTop:2,color:b.ok?t.gr:t.rd}}>☕ mapumziko dak {b.taken}{b.req>0?(b.ok?" ✓":" ⚠️ yanatakiwa "+b.reqMin):""}</div>}
+            </div>
+            <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.gold}}>{s.hours!=null?hrs(s.hours):"—"}</span>
+            <button disabled={busy} onClick={()=>delShift(s)} aria-label="Futa / Delete" style={{background:"none",border:"none",cursor:"pointer",fontSize:15,color:t.dim2}}>🗑️</button>
+          </div>); })}
+        </div>))}
+      </Card>
+
+      {rejected.length>0&&<Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("🚫 MAJARIBIO YA NJE YA ENEO / OUT-OF-AREA ATTEMPTS")}
+        {rejected.map(r=>(<div key={r.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
+          <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text}}>{r.staff_name} · {r.action==="in"?"Ingia":"Toka"}</div>
+            <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim}}>{attDayLabel(attDay(r.at))} <DualT a={r.at}/> · mita {Math.round(r.distance_m||0)} · <a href={"https://www.google.com/maps?q="+r.lat+","+r.lng} target="_blank" rel="noopener" style={{color:t.bl}}>ramani / map</a></div></div>
+          <button disabled={busy} onClick={()=>approve(r)} style={pill(true,t.gr)}>✅ Idhinisha</button>
+        </div>))}
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0",lineHeight:1.5}}>Idhinisha tu ukiwa na uhakika mtu alikuwa mgahawani (mfano ameomba kwa WhatsApp). / Approve only if you are sure they were there (e.g. they asked on WhatsApp).</p>
+      </Card>}
+
+      <Card style={{padding:"12px 14px"}}>
+        {head("✋ ONGEZA KWA MKONO / ADD BY HAND")}
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Kwa mtu aliyesahau kubonyeza au simu iliyoharibika. Saa ni za Tanzania. / For a forgotten tap or a broken phone. Times are Tanzania time.</p>
+        <select value={mStaff} onChange={e=>setMStaff(e.target.value)} style={inp}><option value="">— Mfanyakazi / Staff —</option>{active.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select>
+        <input type="date" value={mDate} onChange={e=>setMDate(e.target.value)} style={inp}/>
+        <div style={{display:"flex",gap:8}}>
+          <div style={{flex:1}}><label style={lbl}>Aliingia / In</label><input type="time" value={mIn} onChange={e=>setMIn(e.target.value)} style={{...inp,marginTop:4}}/></div>
+          <div style={{flex:1}}><label style={lbl}>Alitoka / Out</label><input type="time" value={mOut} onChange={e=>setMOut(e.target.value)} style={{...inp,marginTop:4}}/></div>
+        </div>
+        <button disabled={busy} onClick={addManual} style={{...pill(true,t.gold),opacity:busy?.6:1}}>➕ Ongeza / Add</button>
+      </Card>
+
+
+      <button onClick={()=>setSetOpen(v=>!v)} style={{width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",padding:"13px 14px",marginBottom:12,borderRadius:14,border:"1.5px solid "+t.border,background:"transparent",cursor:"pointer",fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.text}}>
+        <span>⚙️ Mipangilio / Settings <span style={{fontWeight:600,fontSize:11,color:t.dim2}}>— mahali, PIN, kiungo / location, PINs, link</span></span>
+        <span style={{color:t.gold}}>{(setOpen||!configured)?"▲":"▼"}</span>
+      </button>
+      {(setOpen||!configured)&&<>
       <Card style={{padding:"12px 14px",marginBottom:12}}>
         {head("📍 MAHALI PA MGAHAWA / RESTAURANT LOCATION")}
         {configured
@@ -1445,57 +1603,7 @@ function AttendanceTab(){
         </div>
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>Ushauri: kila mfanyakazi aweke kiungo hiki kwenye skrini ya nyumbani (Chrome → ⋮ → Ongeza kwenye skrini ya nyumbani). / Tip: staff add this link to their home screen (Chrome → ⋮ → Add to Home screen).</p>
       </Card>
-
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
-        {head("⏱️ SAA WIKI HII / HOURS THIS WEEK (Jumamosi → Ijumaa)")}
-        {Object.keys(week).length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi wiki hii. / No records this week yet.</p>}
-        {Object.entries(week).sort((a,b)=>b[1].h-a[1].h).map(([id,w])=>(<div key={id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
-          <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1}}>{w.name||nm(id)}</span>
-          <span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim}}>siku {w.days.size}{w.open?" · ⚠️ "+w.open+" hakutoka":""}</span>
-          <span style={{fontFamily:"sans-serif",fontSize:14,fontWeight:800,color:t.gold,minWidth:52,textAlign:"right"}}>{hrs(w.h)}</span>
-        </div>))}
-      </Card>
-
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
-        {head("📒 REKODI / LOG (siku 10 / last 10 days · Tanzania + ET)")}
-        {rows&&dayKeys.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi. / No records yet.</p>}
-        {dayKeys.map(k=>(<div key={k} style={{marginBottom:8}}>
-          <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:t.gold,padding:"4px 0"}}>{attDayLabel(k)}</div>
-          {byDay[k].map((s,i)=>(<div key={(s.inId||s.outId)+i} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
-            <div style={{flex:1,minWidth:0}}>
-              <div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{s.name||nm(s.staff_id)}{s.manual?" ✋":""}</div>
-              <div style={{fontFamily:"sans-serif",fontSize:11,color:s.flag&&s.flag!=="live"?t.rd:t.dim}}>
-                {s.inAt?<DualT a={s.inAt} b={s.outAt} bText={s.outAt?null:(s.flag==="live"?"yupo kazini / still in":"hakutoka / no clock-out")}/>:"?"}
-                {s.flag==="hakuingia"?" · ⚠️ hakuingia / no clock-in":""}
-              </div>
-            </div>
-            <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.gold}}>{s.hours!=null?hrs(s.hours):"—"}</span>
-            <button disabled={busy} onClick={()=>delShift(s)} aria-label="Futa / Delete" style={{background:"none",border:"none",cursor:"pointer",fontSize:15,color:t.dim2}}>🗑️</button>
-          </div>))}
-        </div>))}
-      </Card>
-
-      {rejected.length>0&&<Card style={{padding:"12px 14px",marginBottom:12}}>
-        {head("🚫 MAJARIBIO YA NJE YA ENEO / OUT-OF-AREA ATTEMPTS")}
-        {rejected.map(r=>(<div key={r.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
-          <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text}}>{r.staff_name} · {r.action==="in"?"Ingia":"Toka"}</div>
-            <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim}}>{attDayLabel(attDay(r.at))} <DualT a={r.at}/> · mita {Math.round(r.distance_m||0)} · <a href={"https://www.google.com/maps?q="+r.lat+","+r.lng} target="_blank" rel="noopener" style={{color:t.bl}}>ramani / map</a></div></div>
-          <button disabled={busy} onClick={()=>approve(r)} style={pill(true,t.gr)}>✅ Idhinisha</button>
-        </div>))}
-        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0",lineHeight:1.5}}>Idhinisha tu ukiwa na uhakika mtu alikuwa mgahawani (mfano ameomba kwa WhatsApp). / Approve only if you are sure they were there (e.g. they asked on WhatsApp).</p>
-      </Card>}
-
-      <Card style={{padding:"12px 14px"}}>
-        {head("✋ ONGEZA KWA MKONO / ADD BY HAND")}
-        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Kwa mtu aliyesahau kubonyeza au simu iliyoharibika. Saa ni za Tanzania. / For a forgotten tap or a broken phone. Times are Tanzania time.</p>
-        <select value={mStaff} onChange={e=>setMStaff(e.target.value)} style={inp}><option value="">— Mfanyakazi / Staff —</option>{active.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select>
-        <input type="date" value={mDate} onChange={e=>setMDate(e.target.value)} style={inp}/>
-        <div style={{display:"flex",gap:8}}>
-          <div style={{flex:1}}><label style={lbl}>Aliingia / In</label><input type="time" value={mIn} onChange={e=>setMIn(e.target.value)} style={{...inp,marginTop:4}}/></div>
-          <div style={{flex:1}}><label style={lbl}>Alitoka / Out</label><input type="time" value={mOut} onChange={e=>setMOut(e.target.value)} style={{...inp,marginTop:4}}/></div>
-        </div>
-        <button disabled={busy} onClick={addManual} style={{...pill(true,t.gold),opacity:busy?.6:1}}>➕ Ongeza / Add</button>
-      </Card>
+      </>}
     </div>
   );
 }
@@ -5576,6 +5684,9 @@ function ChuoTab() {
       <ChuoSection icon="🕒" color={t.gr} titleSw="Mahudhurio / Attendance" titleEn="Staff clock-in with PIN" isOpen={open==="kazi"} onToggle={()=>toggle("kazi")}>
         <ChuoBullet title="Hatua 1-2-3 kwa mfanyakazi / 1-2-3 for staff" body="1) Fungua ukurasa wa Kazi (jikolabibijjj.com/kazi). 2) Chagua jina lako na weka PIN yako. 3) Bonyeza 'Ingia' ukifika, 'Toka' ukiondoka. Wanapaswa kuwa ndani ya eneo la mgahawa. / 1) Open the Kazi page (jikolabibijjj.com/kazi). 2) Pick your name and enter your PIN. 3) Tap 'Clock in' on arrival, 'Clock out' on leaving. Staff must be within the restaurant's area." />
         <ChuoBullet title="Tabu ya Mahudhurio / Attendance tab" body="Inaonyesha nani yuko kazini sasa, masaa ya kila mtu, na unaweza kurekebisha au kuweka PIN mpya. Kila saa inaonekana mara mbili: juu ni saa ya Tanzania (TZ), chini ni saa ya Marekani (ET). Siku ya biashara inafuata Tanzania. / Shows who is on shift now, each person's hours, and lets you fix a record or set a new PIN. Every time shows twice: Tanzania (TZ) on top, US Eastern (ET) underneath. The business day follows Tanzania." />
+        <ChuoBullet title="👤 Gusa jina / Tap a name" body="Kwenye Mahudhurio, gusa jina lolote (lenye ▸) uone kuingia na kutoka kwote, saa, mapumziko, na kama sheria ya mapumziko imetimizwa. Unaweza kuongeza au kufuta mapumziko kwa mkono. / In Mahudhurio tap any name (with ▸) to see every clock-in and clock-out, hours, breaks, and whether the break rule was met. You can add or delete a break by hand." />
+        <ChuoBullet title="☕ Mapumziko / Breaks (dakika 30 kwa saa 6)" body="Mfanyakazi akishaingia, kwenye /kazi anaweka PIN na kubonyeza ANZA MAPUMZIKO, kisha akirudi anaweka PIN tena na kubonyeza MALIZA MAPUMZIKO. Mfumo unahesabu: kila saa 6 kazini = dakika 30 zinazotakiwa. Ukiona ⚠️ mfanyakazi hajapumzika vya kutosha. Lazima uendeshe migration_breaks.sql mara moja kwenye Supabase. / After clocking in, staff go to /kazi, enter their PIN and tap START BREAK, then END BREAK when back. Rule: every 6 hours on duty = 30 minutes required. A ⚠️ means not enough break. Run migration_breaks.sql once in Supabase." />
+        <ChuoBullet title="Mpangilio wa ukurasa / Page order" body="Vinavyotumika zaidi viko juu (Mgahawani Sasa, Saa Wiki Hii, Rekodi). Mipangilio ya mara chache (mahali, PIN, kiungo) iko chini ndani ya kitufe cha Mipangilio. / Most-used things are on top (In Now, Hours This Week, Log). Rarely-needed settings (location, PINs, link) are at the bottom inside the Settings button." />
       </ChuoSection>
 
       <ChuoSection icon="💎" color={t.gold} titleSw="Pointi na Malipo / Points & Pay" titleEn="Bonus points and the pay report" isOpen={open==="pointi"} onToggle={()=>toggle("pointi")}>
