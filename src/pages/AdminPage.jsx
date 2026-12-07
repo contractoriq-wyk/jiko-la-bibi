@@ -51,7 +51,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-60 · 7 Dec 2026, Saa ya kufungua na maagizo";
+const APP_VERSION = "V4.0-61 · 7 Dec 2026, Fuatilia wateja kwa WhatsApp";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4163,6 +4163,60 @@ function MenuTab() {
   );
 }
 
+/* ── WhatsApp follow-up sheet for an order ── */
+function FollowSheet({o,onClose,onSent}){
+  const {t}=useT();
+  const num=waPhone(o.phone||o.customer_phone);
+  const nm=(o.customer||o.customer_name||"").trim(); const f=nm.split(" ")[0]||"";
+  const items=o.items||""; const tot=o.total>0?" ("+fmt(o.total)+")":"";
+  const isOld=new Date(o.created_at||o.time).toDateString()!==new Date().toDateString();
+  const dt=new Date(o.created_at||o.time).toLocaleDateString("en-US",{timeZone:BIZ_TZ,month:"short",day:"numeric"});
+  const M={
+    got:{sw:"Habari "+f+"! Tumepokea oda yako ya Jiko La Bibi JJJ: "+items+tot+". Tunaiandaa sasa. Asante! 🙏",en:"Hello "+f+"! We received your Jiko La Bibi JJJ order: "+items+tot+". We are preparing it now. Thank you! 🙏"},
+    ready:{sw:"Habari "+f+", oda yako ("+items+") iko tayari! Karibu uchukue Goba Njia Nne. 🍽️",en:"Hello "+f+", your order ("+items+") is ready! Welcome to pick it up at Goba Njia Nne. 🍽️"},
+    way:{sw:"Habari "+f+", oda yako ("+items+") iko njiani kwako. Tafadhali pokea simu. 🛵",en:"Hello "+f+", your order ("+items+") is on its way. Please keep your phone close. 🛵"},
+    still:{sw:"Habari "+f+", tuliona oda yako ya "+items+" ("+dt+"). Bado unaihitaji? Tujulishe tuikamilishe. Asante! – Jiko La Bibi JJJ",en:"Hello "+f+", we saw your order for "+items+" ("+dt+"). Do you still want it? Let us know and we will make it. Thank you! – Jiko La Bibi JJJ"},
+    sorry:{sw:"Pole "+f+" kwa kuchelewa kwa oda yako ("+items+"). Tunaishughulikia sasa. Asante kwa uvumilivu wako. 🙏",en:"Sorry "+f+" for the delay with your order ("+items+"). We are working on it now. Thank you for your patience. 🙏"},
+    thanks:{sw:"Asante "+f+" kwa kuagiza Jiko La Bibi JJJ! Tungependa maoni yako (sekunde 20): https://jikolabibijjj.com/maoni.html",en:"Thank you "+f+" for ordering from Jiko La Bibi JJJ! We would love your feedback (20 seconds): https://jikolabibijjj.com/maoni.html"},
+  };
+  const LBL=[["got","✅ Tumepokea / Received"],["ready","🍽️ Tayari / Ready"],["way","🛵 Njiani / On the way"],["still","❓ Bado unataka? / Still want?"],["sorry","🙏 Pole kuchelewa / Sorry"],["thanks","⭐ Asante + maoni / Thanks"]];
+  const [lang,setLang]=useState("sw");
+  const [k,setK]=useState(isOld&&o.status==="pending"?"still":"got");
+  const [text,setText]=useState(M[isOld&&o.status==="pending"?"still":"got"].sw);
+  const pickK=x=>{ setK(x); setText(M[x][lang]); };
+  const pickL=l=>{ setLang(l); setText(M[k][l]); };
+  const chip=(on)=>({border:"1.5px solid "+(on?t.gold:t.border),background:on?t.gold+"22":"transparent",color:on?t.gold:t.dim,borderRadius:99,padding:"6px 10px",fontSize:11,fontWeight:700,fontFamily:"sans-serif",cursor:"pointer"});
+  const wa=num?"https://wa.me/"+num+"?text="+encodeURIComponent(text):"";
+  const sendWA=()=>{ if(!wa) return; window.open(wa,"_blank"); onSent(o.id); };
+  return (
+    <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
+      <div style={{background:t.bg2||t.bg,borderRadius:"20px 20px 0 0",padding:"16px 14px 22px",width:"100%",maxWidth:520,maxHeight:"90vh",overflowY:"auto",boxShadow:"0 -10px 40px rgba(0,0,0,0.4)",fontFamily:"sans-serif",color:t.text}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:6}}>
+          <div style={{fontFamily:"Georgia,serif",fontSize:18,fontWeight:700,color:t.gold,minWidth:0,overflowWrap:"anywhere"}}>💬 {nm||"Mteja"}</div>
+          <button onClick={onClose} style={{...chip(true),flexShrink:0}}>✕ Funga</button>
+        </div>
+        <div style={{fontSize:11.5,color:t.dim2,marginBottom:8,overflowWrap:"anywhere"}}>{o.phone||o.customer_phone||"—"} · {items}{tot}</div>
+        {!num&&<div style={{background:t.rd+"18",border:"1px solid "+t.rd+"66",borderRadius:10,padding:"8px 10px",fontSize:12,color:t.rd,marginBottom:8,lineHeight:1.4}}>⚠ Namba hii haionekani sahihi kwa WhatsApp. / This number does not look valid for WhatsApp. Tumia 07xx… au 255… / Use 07xx… or 255…</div>}
+        <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:8}}>
+          {LBL.map(([x,l])=><button key={x} onClick={()=>pickK(x)} style={chip(k===x)}>{l}</button>)}
+        </div>
+        <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:6}}>
+          <span style={{fontSize:10.5,color:t.dim2,fontWeight:700}}>LUGHA / LANGUAGE</span>
+          <button onClick={()=>pickL("sw")} style={chip(lang==="sw")}>Kiswahili</button>
+          <button onClick={()=>pickL("en")} style={chip(lang==="en")}>English</button>
+        </div>
+        <textarea value={text} onChange={e=>setText(e.target.value)} rows={5} style={{width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,fontFamily:"sans-serif",fontSize:13,lineHeight:1.45,resize:"vertical",outline:"none"}}/>
+        <button onClick={sendWA} disabled={!num} style={{display:"block",width:"100%",marginTop:10,background:num?"#25D366":t.bg4,color:num?"#fff":t.dim2,border:"none",borderRadius:12,padding:13,fontSize:14.5,fontWeight:800,cursor:num?"pointer":"default",fontFamily:"sans-serif"}}>💬 Tuma kwa WhatsApp / Send on WhatsApp</button>
+        <div style={{display:"flex",gap:8,marginTop:8}}>
+          <a href={num?"tel:+"+num:undefined} style={{flex:1,textAlign:"center",textDecoration:"none",border:"1.5px solid "+t.border,color:num?t.text:t.dim2,borderRadius:12,padding:"10px 6px",fontSize:12.5,fontWeight:700,opacity:num?1:.5}}>📞 Piga / Call</a>
+          <a href={num?"sms:+"+num+"?&body="+encodeURIComponent(text):undefined} style={{flex:1,textAlign:"center",textDecoration:"none",border:"1.5px solid "+t.border,color:num?t.text:t.dim2,borderRadius:12,padding:"10px 6px",fontSize:12.5,fontWeight:700,opacity:num?1:.5}}>✉️ SMS</a>
+        </div>
+        <div style={{fontSize:10.5,color:t.dim2,marginTop:8,lineHeight:1.4}}>Inafungua WhatsApp kwenye simu yako ikiwa na ujumbe tayari — wewe bonyeza Tuma. / Opens WhatsApp on your phone with the message ready — you press Send.</div>
+      </div>
+    </div>
+  );
+}
+
 /* ═══ ORDERS TAB ═══ */
 function MaagizoTab() {
   const {t} = useT();
@@ -4185,6 +4239,14 @@ function MaagizoTab() {
     return Object.values(byPhone).filter(c=>c.count>=2).sort((a,b)=>b.count-a.count).slice(0,10);
   },[orders]);
   const [show,setShow]=useState(false);
+  const [fu,setFu]=useState(null);
+  const [fmap,setFmap]=useState(()=>{ try{ return JSON.parse(localStorage.getItem("jiko-followed")||"{}"); }catch(e){ return {}; } });
+  async function markFollowed(id){
+    const at=new Date().toISOString();
+    setFmap(p=>{ const n={...p,[id]:at}; try{ localStorage.setItem("jiko-followed",JSON.stringify(n)); }catch(e){} return n; });
+    try{ const {supabase}=await Promise.resolve(SUPA); if(supabase) await supabase.from("customer_orders").update({followed_at:at}).eq("id",id); }catch(e){ /* column not added yet: the phone still remembers */ }
+  }
+  const ago=iso=>{ const m=Math.max(0,Math.round((Date.now()-new Date(iso))/60000)); return m<1?"sasa hivi / just now":m<60?m+" dk / min":m<1440?Math.round(m/60)+" saa / h":Math.round(m/1440)+" siku / d"; };
   const [f,setF]=useState({customer:"",phone:"",items:"",total:"",service:"pickup",notes:""});
   const set=k=>e=>setF(p=>({...p,[k]:e.target.value}));
   function save(){if(!f.customer.trim()||!f.items.trim())return;addOrder({id:Date.now(),time:new Date().toISOString(),...f,total:parseInt(f.total)||0,status:"pending"});setF({customer:"",phone:"",items:"",total:"",service:"pickup",notes:""});setShow(false);}
@@ -4197,6 +4259,10 @@ function MaagizoTab() {
           <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginTop:1}}>{withDate?new Date(o.created_at||o.time).toLocaleDateString("en-US",{timeZone:BIZ_TZ,month:"short",day:"numeric"})+" · ":""}{new Date(o.created_at||o.time).toLocaleTimeString("sw",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:BIZ_TZ})} · {o.service}{(o.phone||o.customer_phone)?" · "+(o.phone||o.customer_phone):""}</div>
           <div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,marginTop:4}}>{o.items}</div>
           {o.total>0&&<div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.gold,marginTop:4}}>{fmt(o.total)}</div>}
+          {(o.phone||o.customer_phone)&&<div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:6,marginTop:8}}>
+            <button onClick={()=>setFu(o)} style={{background:"#25D366",color:"#fff",border:"none",borderRadius:99,padding:"7px 13px",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"sans-serif"}}>💬 WhatsApp</button>
+            {(o.followed_at||fmap[o.id])&&<span style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2}}>📨 Ilifuatiliwa / Followed up · {ago(fmap[o.id]||o.followed_at)}</span>}
+          </div>}
         </div>
         <button onClick={()=>updateOrderStatus(o.id,o.status==="done"?"pending":"done")} style={{background:o.status==="done"?t.bg4:t.gr,color:o.status==="done"?t.dim2:"#fff",border:"none",borderRadius:8,padding:"7px 11px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",flexShrink:0}}>
           {o.status==="done"?"✓ Done":"Done / Maliza"}
@@ -4247,6 +4313,7 @@ function MaagizoTab() {
         </div>
         {oldPend.map(o=>renderOrder(o,true))}
       </div>}
+      {fu&&<FollowSheet o={fu} onClose={()=>setFu(null)} onSent={markFollowed}/>}
     </div>
   );
 }
@@ -4375,6 +4442,7 @@ function waPhone(p){
   if(d.startsWith("00")) d=d.slice(2);
   if(d.startsWith("0")) d="255"+d.slice(1);
   else if(d.length===9&&/^[67]/.test(d)) d="255"+d;
+  else if(d.length===10&&/^[2-9]/.test(d)) d="1"+d; // US number typed without country code
   return d.length>=11?d:"";
 }
 // Which number to message an applicant on: their stated WhatsApp number, else the phone they gave. "no" = no WhatsApp (use SMS).
@@ -5656,6 +5724,7 @@ function ChuoTab() {
 
       <ChuoSection icon="📋" color={t.gold} titleSw="Maagizo / Orders" titleEn="Customer order queue" isOpen={open==="maagizo"} onToggle={()=>toggle("maagizo")}>
         <ChuoBullet title="Maagizo ya Kiotomatiki / Auto Orders" body="Wateja wanapoagiza kwenye tovuti, agizo linaingia hapa MOJA KWA MOJA — hakuna kazi ya ziada. / When customers order on the website, it lands here AUTOMATICALLY — no extra work needed." />
+        <ChuoBullet title="Fuatilia kwa WhatsApp / WhatsApp follow-up" body="Kila agizo lenye namba ya simu lina kitufe cha kijani cha WhatsApp. Kinafungua ujumbe uliotayarishwa (Tumepokea, Tayari, Njiani, Bado unataka?, Pole, Asante) — unaweza kuhariri, kisha ubonyeze Tuma ndani ya WhatsApp. Pia kuna Piga na SMS. Maagizo ya zamani yanayosubiri yako chini ya ukurasa. / Every order with a phone number has a green WhatsApp button. It opens a ready message (Received, Ready, On the way, Still want?, Sorry, Thanks) you can edit, then you press Send inside WhatsApp. Call and SMS are there too. Older pending orders are listed at the bottom." />
         <ChuoBullet title="+ New Order / Agizo Jipya" body="Kwa maagizo yaliyofika kwa simu au ana kwa ana — jaza jina, simu, chakula, na jumla. / For orders received by phone or in-person — fill in name, phone, items, and total." />
         <ChuoBullet title="Done / Maliza (kitufe)" body="Bonyeza baada ya kukamilisha agizo — linahamia kwenye 'Done' na kutoka kwenye foleni ya 'Pending'. / Tap once an order is fulfilled — moves it to 'Done' and out of the 'Pending' queue." />
         <ChuoBullet title="Wateja wa Kudumu / Repeat Customers" body="Kadi ya dhahabu inayoonyesha wateja walioagiza mara 2+ — fikiria zawadi ndogo kwa wateja hawa waaminifu. / Gold card showing customers who've ordered 2+ times — consider a small thank-you gesture for these loyal customers." />
