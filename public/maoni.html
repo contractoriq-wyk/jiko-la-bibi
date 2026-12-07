@@ -36,59 +36,83 @@ select:focus,textarea:focus{border-color:#B8860B}
 .chips button{border:1px solid rgba(11,31,69,.25);background:#fff;color:#0B1F45;border-radius:99px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer}
 .chips button.on{background:#0B1F45;color:#fff;border-color:#0B1F45}
 .hide{display:none}
+.hdr{position:relative}
+.lg{position:absolute;top:12px;right:12px;background:transparent;border:1px solid rgba(212,175,55,.7);color:#D4AF37;border-radius:99px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;min-height:36px}
+input[type=text]{width:100%;padding:13px 12px;border:1px solid rgba(11,31,69,.2);border-radius:10px;font-size:16px;color:#0B1F45;background:#fff;font-family:Arial;outline:none}
+input[type=text]:focus{border-color:#B8860B}
+.hint{font-size:11px;color:rgba(11,31,69,.55);margin-top:5px;line-height:1.4}
 </style>
 </head>
 <body>
-<div class="hdr"><h1>🍲 Jiko La Bibi JJJ</h1><p>Tupe maoni yako — sekunde 20 tu! / Rate us — takes 20 seconds!</p></div>
+<div class="hdr"><button class="lg" id="lg" type="button" aria-label="Language">EN</button><h1>🍲 Jiko La Bibi JJJ</h1><p data-i="sub"></p></div>
 <div class="wrap">
  <div class="card" id="form">
-  <label for="who">Nani alikuhudumia? / Who served you?</label>
-  <select id="who"><option value="">Inapakia… / Loading…</option></select>
-  <label>Huduma ilikuwaje? / How was the service?</label>
+  <label for="who" data-i="who"></label>
+  <input type="text" id="who" maxlength="40" autocomplete="off" data-p="whoph">
+  <div class="hint" data-i="whohint"></div>
+  <label data-i="how"></label>
   <div class="stars" id="stars"><button type="button" data-n="1" aria-label="1">⭐</button><button type="button" data-n="2" aria-label="2">⭐</button><button type="button" data-n="3" aria-label="3">⭐</button><button type="button" data-n="4" aria-label="4">⭐</button><button type="button" data-n="5" aria-label="5">⭐</button></div>
   <div class="lab" id="lab"></div>
-  <label>Tunaweza kuboresha nini? (si lazima) / What can we improve? (optional)</label>
-  <div class="chips" id="chips"><button type="button" data-v="Chakula">🍲 Chakula / Food</button><button type="button" data-v="Huduma">🙋 Huduma / Service</button><button type="button" data-v="Kasi">⏱️ Kasi / Speed</button><button type="button" data-v="Usafi">🧼 Usafi / Cleanliness</button><button type="button" data-v="Bei">💰 Bei / Price</button><button type="button" data-v="Mazingira">🪑 Mazingira / Place</button></div>
-  <label for="cm">Maoni yako (si lazima) / Your comments (optional)</label>
-  <textarea id="cm" maxlength="250" placeholder="Kilichokupendeza au tunachopaswa kuboresha… / What you liked, or what we should improve…"></textarea>
-  <button class="go" id="go" disabled>Tuma maoni / Send</button>
+  <label data-i="imp"></label>
+  <div class="chips" id="chips"><button type="button" data-v="Chakula" data-i="c1"></button><button type="button" data-v="Huduma" data-i="c2"></button><button type="button" data-v="Kasi" data-i="c3"></button><button type="button" data-v="Usafi" data-i="c4"></button><button type="button" data-v="Bei" data-i="c5"></button><button type="button" data-v="Mazingira" data-i="c6"></button></div>
+  <label for="cm" data-i="cmt"></label>
+  <textarea id="cm" maxlength="250" data-p="cmph"></textarea>
+  <button class="go" id="go" disabled data-i="send"></button>
   <div id="msg"></div>
  </div>
- <div class="card hide" id="done"><div class="thanks"><div class="big">🙏</div><h2>Asante sana! / Thank you!</h2><p>Maoni yako yamepokelewa. Karibu tena Jiko La Bibi!<br>Your feedback was received. Welcome back soon!</p></div></div>
+ <div class="card hide" id="done"><div class="thanks"><div class="big">🙏</div><h2 data-i="thx"></h2><p data-i="thxp"></p></div></div>
 </div>
 <script>
 var SB_URL="https://dodnrnefvtbkzusquubu.supabase.co";
 var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
 var stars=0;
 var $=function(i){return document.getElementById(i)};
-var LABS={1:"😞 Si nzuri / Poor",2:"😕 Hafifu / Fair",3:"🙂 Sawa / Okay",4:"😊 Nzuri / Good",5:"🤩 Bora sana! / Excellent!"};
+var T={
+ sw:{sub:"Tupe maoni yako — sekunde 20 tu!",who:"Jina la aliyekuhudumia (si lazima)",whoph:"Mfano: Neema",whohint:"Andika jina la mhudumu ukilikumbuka. Ukilisahau, acha tupu.",how:"Huduma ilikuwaje?",imp:"Tunaweza kuboresha nini? (si lazima)",c1:"🍲 Chakula",c2:"🙋 Huduma",c3:"⏱️ Kasi",c4:"🧼 Usafi",c5:"💰 Bei",c6:"🌿 Mazingira",cmt:"Maoni yako (si lazima)",cmph:"Kilichokupendeza au tunachopaswa kuboresha…",send:"Tuma maoni",sending:"Inatuma…",thx:"Asante sana!",thxp:"Maoni yako yamepokelewa. Karibu tena Jiko La Bibi!",l1:"😞 Si nzuri",l2:"😕 Hafifu",l3:"🙂 Sawa",l4:"😊 Nzuri",l5:"🤩 Bora sana!",again:"Umeshatuma maoni sasa hivi. Asante!",busy:"Mfumo una shughuli nyingi. Jaribu tena baada ya dakika chache.",fail:"Imeshindwa kutuma. Jaribu tena.",net:"Hakuna mtandao. Jaribu tena.",btn:"EN",title:"Tupe maoni — Jiko La Bibi JJJ"},
+ en:{sub:"Rate us — takes 20 seconds!",who:"Name of who served you (optional)",whoph:"Example: Neema",whohint:"Type the server's name if you remember it. If not, leave it empty.",how:"How was the service?",imp:"What can we improve? (optional)",c1:"🍲 Food",c2:"🙋 Service",c3:"⏱️ Speed",c4:"🧼 Cleanliness",c5:"💰 Price",c6:"🌿 Environment",cmt:"Your comments (optional)",cmph:"What you liked, or what we should improve…",send:"Send feedback",sending:"Sending…",thx:"Thank you!",thxp:"Your feedback was received. Welcome back soon!",l1:"😞 Poor",l2:"😕 Fair",l3:"🙂 Okay",l4:"😊 Good",l5:"🤩 Excellent!",again:"You just sent feedback. Thank you!",busy:"Busy, please try again in a few minutes.",fail:"Could not send. Try again.",net:"No internet. Try again.",btn:"SW",title:"Rate us — Jiko La Bibi JJJ"}
+};
+var lang=ls("maoni-lang")==="en"?"en":"sw";
+function tx(k){return T[lang][k]}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function paint(){
+  document.documentElement.lang=lang;document.title=tx("title");$("lg").textContent=tx("btn");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-i]"),function(e){e.textContent=tx(e.getAttribute("data-i"))});
+  Array.prototype.forEach.call(document.querySelectorAll("[data-p]"),function(e){e.placeholder=tx(e.getAttribute("data-p"))});
+  if(!$("go").getAttribute("data-busy"))$("go").textContent=tx("send");
+  $("lab").textContent=stars?tx("l"+stars):"";
+}
+$("lg").addEventListener("click",function(){lang=lang==="sw"?"en":"sw";ls("maoni-lang",lang);paint()});
 function rpc(fn,body){return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})}
 function upd(){$("go").disabled=!stars}
-rpc("rating_roster",{}).then(function(r){
-  var a=Array.isArray(r)?r:[];
-  $("who").innerHTML='<option value="">— Sikumbuki jina / Not sure —</option>'+a.map(function(x){return '<option value="'+x.id+'">'+String(x.name).replace(/[<>&"]/g,"")+'</option>'}).join("");
-}).catch(function(){$("who").innerHTML='<option value="">— Sikumbuki jina / Not sure —</option>'});
+/* Privacy: the crew list is NEVER shown. We fetch it quietly only to match a typed name. */
+var roster=[];
+rpc("rating_roster",{}).then(function(r){roster=Array.isArray(r)?r:[]}).catch(function(){});
+function findStaff(name){
+  var n=String(name||"").trim().toLowerCase();if(n.length<2)return "";
+  var hits=roster.filter(function(x){var f=String(x.name).toLowerCase();return f===n||f.split(" ")[0]===n});
+  return hits.length===1?hits[0].id:"";
+}
 Array.prototype.forEach.call(document.querySelectorAll("#stars button"),function(b){b.addEventListener("click",function(){
   stars=+b.getAttribute("data-n");
   Array.prototype.forEach.call(document.querySelectorAll("#stars button"),function(x){x.className=(+x.getAttribute("data-n")<=stars)?"on":""});
-  $("lab").textContent=LABS[stars];upd();
+  $("lab").textContent=tx("l"+stars);upd();
 })});
 Array.prototype.forEach.call(document.querySelectorAll("#chips button"),function(b){b.addEventListener("click",function(){b.className=b.className==="on"?"":"on"})});
-function comment(){var c=Array.prototype.map.call(document.querySelectorAll("#chips button.on"),function(b){return b.getAttribute("data-v")});var t=($("cm").value||"").trim();var s=(c.length?"[Boresha: "+c.join(", ")+"] ":"")+t;return s.slice(0,300)}
+function comment(){var nm=($("who").value||"").trim();var sid=findStaff(nm);var c=Array.prototype.map.call(document.querySelectorAll("#chips button.on"),function(b){return b.getAttribute("data-v")});var t=($("cm").value||"").trim();var s=(nm&&!sid?"[Mhudumu: "+nm.replace(/[\[\]]/g,"")+"] ":"")+(c.length?"[Boresha: "+c.join(", ")+"] ":"")+t;return s.slice(0,300)}
 var sending=false;
 $("go").addEventListener("click",function(){
   if(sending||!stars)return;
   var last=+(ls("maoni-last")||0);
-  if(Date.now()-last<60000){$("msg").innerHTML='<div class="msg">Umeshatuma maoni sasa hivi. Asante! / You just sent feedback. Thank you!</div>';return}
-  sending=true;$("go").disabled=true;$("go").textContent="Inatuma… / Sending…";$("msg").innerHTML="";
-  rpc("service_rate",{p_staff_id:$("who").value||"",p_stars:stars,p_comment:comment()}).then(function(r){
+  if(Date.now()-last<60000){$("msg").innerHTML='<div class="msg">'+tx("again")+'</div>';return}
+  sending=true;$("go").disabled=true;$("go").setAttribute("data-busy","1");$("go").textContent=tx("sending");$("msg").innerHTML="";
+  rpc("service_rate",{p_staff_id:findStaff($("who").value),p_stars:stars,p_comment:comment()}).then(function(r){
     sending=false;
     if(r&&r.ok){ls("maoni-last",String(Date.now()));$("form").className="card hide";$("done").className="card";return}
-    $("go").disabled=false;$("go").textContent="Tuma maoni / Send";
-    $("msg").innerHTML='<div class="msg">'+(r&&r.code==="busy"?"Mfumo una shughuli nyingi. Jaribu tena baada ya dakika chache. / Busy, please try again in a few minutes.":"Imeshindwa kutuma. Jaribu tena. / Could not send. Try again.")+'</div>';
-  }).catch(function(){sending=false;$("go").disabled=false;$("go").textContent="Tuma maoni / Send";$("msg").innerHTML='<div class="msg">Hakuna mtandao. Jaribu tena. / No internet. Try again.</div>'});
+    $("go").disabled=false;$("go").removeAttribute("data-busy");$("go").textContent=tx("send");
+    $("msg").innerHTML='<div class="msg">'+(r&&r.code==="busy"?tx("busy"):tx("fail"))+'</div>';
+  }).catch(function(){sending=false;$("go").disabled=false;$("go").removeAttribute("data-busy");$("go").textContent=tx("send");$("msg").innerHTML='<div class="msg">'+tx("net")+'</div>'});
 });
+paint();
 </script>
 </body>
 </html>
