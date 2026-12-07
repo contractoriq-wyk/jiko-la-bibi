@@ -67,6 +67,7 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
     <div id="ident" class="hide">
       <div class="idn"><div class="hi">👋</div><div class="nm" id="idName"></div><div class="q">Je, ni wewe? / Is this you?</div></div>
       <button id="act" class="go">🟢 INGIA KAZINI / CLOCK IN</button>
+      <button id="brk" class="pt hide" type="button"></button>
       <div style="text-align:center"><button id="nm" class="bk" type="button">← Si mimi / Not me</button></div>
     </div>
     <div id="msg"></div>
@@ -94,10 +95,17 @@ function refreshBtn(){
   var a=$("act");a.disabled=false;a.className="go"+(curIn?" out":"");
   a.textContent=curIn?"🔴 TOKA KAZINI / CLOCK OUT":"🟢 INGIA KAZINI / CLOCK IN";
 }
+var curBrk=null; // null = unknown / break feature not installed; {on:boolean}
+function setBrk(){
+  var b=$("brk");if(!b)return;
+  if(!curIn||curBrk===null){b.classList.add("hide");return}
+  b.classList.remove("hide");b.disabled=false;
+  b.textContent=curBrk.on?"▶️ MALIZA MAPUMZIKO / END BREAK":"☕ ANZA MAPUMZIKO / START BREAK";
+}
 function showIdent(on){
   $("pinBox").classList.toggle("hide",!!on);$("ident").classList.toggle("hide",!on);
-  if(!on){curPin="";curIn=false;$("msg").innerHTML="";}
-  refreshBtn();
+  if(!on){curPin="";curIn=false;curBrk=null;$("msg").innerHTML="";}
+  refreshBtn();setBrk();
 }
 function verify(){
   if(busy)return;
@@ -106,7 +114,9 @@ function verify(){
   busy=true;var b=$("go");b.disabled=true;b.innerHTML='<span class="spin"></span>Inahakiki… / Checking…';$("msg").innerHTML="";
   rpc("attendance_peek_pin",{p_pin:pin}).then(function(r){
     busy=false;
-    if(r&&r.ok){curPin=pin;curIn=!!r.in;$("idName").textContent=r.name;$("pin").value="";showIdent(true);return}
+    if(r&&r.ok){curPin=pin;curIn=!!r.in;curBrk=null;$("idName").textContent=r.name;$("pin").value="";showIdent(true);
+      if(curIn){rpc("attendance_break_pin",{p_pin:pin,p_dry:true}).then(function(x){if(x&&x.ok&&curPin===pin){curBrk={on:!!x.on_break};setBrk()}}).catch(function(){})}
+      return}
     refreshBtn();var c=r&&r.code;
     if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
     else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+" kisha ujaribu tena. / Too many tries. Wait "+r.minutes+" min.");
@@ -170,6 +180,26 @@ function go(){
     else showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.");
   });
 }
+function doBreak(){
+  if(busy||!curPin)return;
+  busy=true;var b=$("brk");b.disabled=true;b.innerHTML='<span class="spin" style="border-color:rgba(122,90,0,.3);border-top-color:#7A5A00"></span>Inatuma… / Sending…';$("msg").innerHTML="";
+  rpc("attendance_break_pin",{p_pin:curPin,p_dry:false}).then(function(r){
+    busy=false;
+    if(r&&r.ok){
+      curPin="";$("pin").value="";
+      var st=r.action==="start";
+      $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
+      d.innerHTML='<div class="ok"><div class="big">'+(st?"☕":"💪")+'</div><h2>'+(st?"Mapumziko yameanza / Break started":"Umerudi kazini / Back from break")+'</h2><p><b>'+esc(r.name)+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+'<br>'+(st?"Pumzika dakika 30. Ukirudi, weka PIN tena na ubonyeze MALIZA MAPUMZIKO.<br>Take 30 minutes. When you are back, enter your PIN again and tap END BREAK.":"Umepumzika dakika "+(r.minutes==null?"?":r.minutes)+". Asante! / You rested "+(r.minutes==null?"?":r.minutes)+" min. Thanks!")+'</p></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
+      return;
+    }
+    setBrk();var c=r&&r.code;
+    if(c==="not_in")showMsg("warn","Ingia kazini kwanza kabla ya mapumziko. / Clock in first before a break.");
+    else if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. / Wrong PIN.");
+    else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+". / Too many tries. Wait "+r.minutes+" min.");
+    else showMsg("warn","Hitilafu. Jaribu tena. / Something went wrong. Try again.");
+  }).catch(function(){busy=false;setBrk();showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.")});
+}
+$("brk").addEventListener("click",doBreak);
 $("pin").addEventListener("input",refreshBtn);
 $("go").addEventListener("click",verify);$("act").addEventListener("click",go);$("nm").addEventListener("click",function(){showIdent(false)});
 function esc(x){return String(x==null?"":x).replace(/[<>&"]/g,"")}
