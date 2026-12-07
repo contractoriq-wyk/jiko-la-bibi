@@ -222,10 +222,22 @@ function PolicyPage() {
 }
 
 
+// A new version was uploaded while this page was open: its lazy files no longer exist. One automatic reload fixes it.
+const CHUNK_ERR = /dynamically imported module|Importing a module script|Loading chunk|ChunkLoadError|error loading dynamically|Unable to preload/i;
+function reloadOnce() {
+  try { if (sessionStorage.getItem("jlb-reload") === "1") return false; sessionStorage.setItem("jlb-reload", "1"); } catch (e) {}
+  window.location.reload(); return true;
+}
+try { setTimeout(() => { try { sessionStorage.removeItem("jlb-reload"); } catch (e) {} }, 20000); } catch (e) {}
+try { window.addEventListener("vite:preloadError", (ev) => { if (ev && ev.preventDefault) ev.preventDefault(); reloadOnce(); }); } catch (e) {}
+
 class ErrorBoundary extends React.Component {
-  constructor(props) { super(props); this.state = { hasError: false }; }
-  static getDerivedStateFromError() { return { hasError: true }; }
-  componentDidCatch(error, info) { console.error("App crashed:", error, info); }
+  constructor(props) { super(props); this.state = { hasError: false, msg: "" }; }
+  static getDerivedStateFromError(error) { return { hasError: true, msg: String((error && error.message) || error || "").slice(0, 140) }; }
+  componentDidCatch(error, info) {
+    console.error("App crashed:", error, info);
+    if (CHUNK_ERR.test(String((error && error.message) || error || ""))) reloadOnce();
+  }
   render() {
     if (this.state.hasError) {
       return (
@@ -240,6 +252,7 @@ class ErrorBoundary extends React.Component {
             padding: "10px 24px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
             Onyesha Tena / Refresh
           </button>
+          {this.state.msg ? <p style={{ marginTop: 18, maxWidth: 320, fontSize: 10, color: "rgba(11,31,69,0.35)", wordBreak: "break-word" }}>Msimbo / Code: {this.state.msg}</p> : null}
         </div>
       );
     }
