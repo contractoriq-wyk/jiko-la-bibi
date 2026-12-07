@@ -43,11 +43,14 @@ const goalColor = (current, goal, t) => {
   return t.rd;
 };
 const pct = (a,b) => b ? Math.min(100,Math.round(a/b*100)) : 0;
-function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { timeZone: "America/New_York" }); }
+const BIZ_TZ="Africa/Dar_es_Salaam", US_TZ="America/New_York"; // restaurant day = Tanzania; clock shown in both
+function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { timeZone: BIZ_TZ }); }
+// "3:05 PM TZ · 7:05 AM ET"
+function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeString("en-US",{timeZone:z,hour:"numeric",minute:"2-digit"}); return f(BIZ_TZ)+" TZ · "+f(US_TZ)+" ET"; }catch{ return ""; } }
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-55 · 6 Dec 2026, Maoni faragha";
+const APP_VERSION = "V4.0-56 · 7 Dec 2026, Saa za Tanzania na gharama";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -621,7 +624,7 @@ function PinGate({onAuth,check,onEmail}) {
 
 /* ═══ DAILY WHATSAPP SUMMARY ═══ */
 function buildDailyReportText(daySales, gross, overhead, net, dateLabel, dayCosts, mix) {
-  const dateStr = dateLabel || new Date().toLocaleDateString("sw-TZ", {day:"numeric", month:"long", year:"numeric", timeZone:"America/New_York"});
+  const dateStr = dateLabel || new Date().toLocaleDateString("sw-TZ", {day:"numeric", month:"long", year:"numeric", timeZone:BIZ_TZ});
   const itemMap = {};
   daySales.forEach(s => {
     if (!itemMap[s.item_name]) itemMap[s.item_name] = {qty:0, rev:0};
@@ -703,6 +706,59 @@ function ReportPreviewModal({text, onClose}) {
 
 /* ═══ TAB 1: LEO ═══ */
 // ═══ MUHTASARI WA HARAKA / QUICK LOOK — big tap tiles at the top of Leo: who is working, orders waiting, sold out, new feedback, festival ═══
+// ═══ RunCostCard — what it costs to run Mgahawa, WITH and WITHOUT staff salary (Tanzania calendar month) ═══
+function RunCostCard(){
+  const {t}=useT();
+  const {fetchRange}=useAdmin();
+  const [mo,setMo]=useState(0);               // 0 = this month, -1 = last month
+  const [d,setD]=useState(null);
+  const [busy,setBusy]=useState(false);
+  useEffect(()=>{ let dead=false; (async()=>{
+    setBusy(true);
+    try{
+      const [y0,m0]=today().split("-").map(Number);
+      const base=new Date(Date.UTC(y0,m0-1+mo,1));
+      const y=base.getUTCFullYear(), m=base.getUTCMonth()+1;
+      const ym=y+"-"+String(m).padStart(2,"0");
+      const last=new Date(Date.UTC(y,m,0)).getUTCDate();
+      const isNow=mo===0; const dayNow=Number(today().split("-")[2]);
+      const r=await fetchRange(ym+"-01",ym+"-"+String(last).padStart(2,"0"));
+      const sales=(r.sales||[]).reduce((a,x)=>a+(Number(x.total_price)||0),0);
+      let staff=0, other=0;
+      (r.costs||[]).forEach(c=>{ const n=Number(c.amount)||0; if(c.category==="staff") staff+=n; else other+=n; });
+      if(!dead) setD({sales,staff,other,days:isNow?dayNow:last,ym});
+    }catch(e){ if(!dead) setD(null); }
+    if(!dead) setBusy(false);
+  })(); return ()=>{dead=true}; },[mo]);
+  const money=n=>Math.round(Number(n)||0).toLocaleString("en-US")+" TZS";
+  const pill=on=>({fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,padding:"7px 12px",borderRadius:99,cursor:"pointer",border:"1.5px solid "+(on?t.gold:t.border),background:on?t.gold+"22":"transparent",color:on?t.gold:t.dim});
+  const row=(label,val,color,big)=>(
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
+      <span style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,lineHeight:1.35,minWidth:0}}>{label}</span>
+      <b style={{fontFamily:"Georgia,serif",fontSize:big?17:14,color:color||t.text,whiteSpace:"nowrap"}}>{val}</b>
+    </div>);
+  const total=d?d.other+d.staff:0;
+  const pNo=d?d.sales-d.other:0, pYes=d?d.sales-total:0;
+  return (
+    <div style={{background:t.card||"transparent",border:"1.5px solid "+t.gold+"55",borderRadius:14,padding:"12px 12px 8px",marginBottom:10}}>
+      <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>💰 GHARAMA ZA KUENDESHA MGAHAWA / COST TO RUN</div>
+      <div style={{display:"flex",gap:8,marginBottom:6}}>
+        <button onClick={()=>setMo(0)} style={pill(mo===0)}>Mwezi huu / This month</button>
+        <button onClick={()=>setMo(-1)} style={pill(mo===-1)}>Uliopita / Last</button>
+      </div>
+      {!d?<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:"8px 0"}}>{busy?"Inapakia… / Loading…":"Hakuna data / No data"}</p>:(<>
+        {row("Mauzo / Sales",money(d.sales),t.gr)}
+        {row("🍳 Gharama BILA mshahara / Running cost WITHOUT salary",money(d.other),t.rd)}
+        {row("👥 Mishahara ya wafanyakazi / Staff salaries",money(d.staff),t.rd)}
+        {row("🧮 Gharama ZOTE NA mshahara / Total cost WITH salary",money(total),t.rd,true)}
+        {row("✅ Faida BILA mshahara / Profit WITHOUT salary",money(pNo),pNo>=0?t.gr:t.rd,true)}
+        {row("✅ Faida NA mshahara / Profit WITH salary",money(pYes),pYes>=0?t.gr:t.rd,true)}
+        {row("📆 Wastani kwa siku / Avg cost per day (siku "+d.days+")",money(total/Math.max(1,d.days)),t.text)}
+        <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"6px 0 2px",lineHeight:1.45}}>Mishahara = gharama zilizoandikwa kama 'Wafanyakazi' kwenye Ingiza. Siku ni za Tanzania. / Salaries = costs logged as 'Staff' in Ingiza. Days follow Tanzania time.</p>
+      </>)}
+    </div>);
+}
+
 function QuickLook({onGoTo}){
   const {t}=useT();
   const {orders=[],stock={}}=useAdmin();
@@ -828,6 +884,7 @@ function LeoTab({onGoTo,flags=[]}) {
         </div>
       </div>
       <QuickLook onGoTo={onGoTo}/>
+      <RunCostCard/>
       {goals.daily>0&&(
         <Card style={{padding:"1rem",display:"flex",justifyContent:"space-around",alignItems:"center"}}>
           <Ring label="Leo/Today" current={todayGross} goal={goals.daily} color={goalColor(todayGross,goals.daily,t)} size={80}/>
@@ -1149,10 +1206,10 @@ async function syncFavorites(sales,customItems){
   }catch(e){ return {ok:false,why:String(e.message||e)}; }
 }
 
-// ═══ MAHUDHURIO / ATTENDANCE — staff clock in/out at jikolabibijjj.com/kazi with a PIN; the server checks GPS is at the restaurant. All times shown in Eastern Time. ═══
-const ATT_TZ="America/New_York";
+// ═══ MAHUDHURIO / ATTENDANCE — staff clock in/out at jikolabibijjj.com/kazi with a PIN; the server checks GPS is at the restaurant. Times shown in Tanzania (TZ) and Eastern (ET). ═══
+const ATT_TZ=BIZ_TZ; // shifts, days and month limits follow Tanzania time
 const ATT_LINK="https://jikolabibijjj.com/kazi";
-function attTime(ts){ return new Date(ts).toLocaleTimeString("en-US",{timeZone:ATT_TZ,hour:"numeric",minute:"2-digit"}); }
+function attTime(ts){ return dualTime(ts); }
 function attDay(ts){ return dateStrET(new Date(ts)); }
 function attDayLabel(ds){ return new Date(ds+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}); }
 // wall-clock time in Eastern Time -> ISO instant (handles daylight saving)
@@ -1391,7 +1448,7 @@ function AttendanceTab(){
       </Card>
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
-        {head("📒 REKODI / LOG (siku 10 / last 10 days, ET)")}
+        {head("📒 REKODI / LOG (siku 10 / last 10 days · Tanzania + ET)")}
         {rows&&dayKeys.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi. / No records yet.</p>}
         {dayKeys.map(k=>(<div key={k} style={{marginBottom:8}}>
           <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:t.gold,padding:"4px 0"}}>{attDayLabel(k)}</div>
@@ -1413,7 +1470,7 @@ function AttendanceTab(){
         {head("🚫 MAJARIBIO YA NJE YA ENEO / OUT-OF-AREA ATTEMPTS")}
         {rejected.map(r=>(<div key={r.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
           <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text}}>{r.staff_name} · {r.action==="in"?"Ingia":"Toka"}</div>
-            <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim}}>{attDayLabel(attDay(r.at))} {attTime(r.at)} ET · mita {Math.round(r.distance_m||0)} · <a href={"https://www.google.com/maps?q="+r.lat+","+r.lng} target="_blank" rel="noopener" style={{color:t.bl}}>ramani / map</a></div></div>
+            <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim}}>{attDayLabel(attDay(r.at))} {attTime(r.at)} · mita {Math.round(r.distance_m||0)} · <a href={"https://www.google.com/maps?q="+r.lat+","+r.lng} target="_blank" rel="noopener" style={{color:t.bl}}>ramani / map</a></div></div>
           <button disabled={busy} onClick={()=>approve(r)} style={pill(true,t.gr)}>✅ Idhinisha</button>
         </div>))}
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0",lineHeight:1.5}}>Idhinisha tu ukiwa na uhakika mtu alikuwa mgahawani (mfano ameomba kwa WhatsApp). / Approve only if you are sure they were there (e.g. they asked on WhatsApp).</p>
@@ -1421,7 +1478,7 @@ function AttendanceTab(){
 
       <Card style={{padding:"12px 14px"}}>
         {head("✋ ONGEZA KWA MKONO / ADD BY HAND")}
-        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Kwa mtu aliyesahau kubonyeza au simu iliyoharibika. Saa ni Eastern Time. / For a forgotten tap or a broken phone. Times are Eastern Time.</p>
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Kwa mtu aliyesahau kubonyeza au simu iliyoharibika. Saa ni za Tanzania. / For a forgotten tap or a broken phone. Times are Tanzania time.</p>
         <select value={mStaff} onChange={e=>setMStaff(e.target.value)} style={inp}><option value="">— Mfanyakazi / Staff —</option>{active.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select>
         <input type="date" value={mDate} onChange={e=>setMDate(e.target.value)} style={inp}/>
         <div style={{display:"flex",gap:8}}>
@@ -2000,7 +2057,7 @@ function StorefrontTab(){
     await load();
     const wait=700-(Date.now()-t0); if(wait>0) await new Promise(res=>setTimeout(res,wait));   // so the tap always feels like it did something
     setBusy(false);
-    if(r.ok){ const at=new Date().toLocaleTimeString("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit"}); setDone({n:r.n,at}); setTimeout(()=>setDone(null),8000); }
+    if(r.ok){ const at=new Date().toLocaleTimeString("en-US",{timeZone:BIZ_TZ,hour:"numeric",minute:"2-digit"}); setDone({n:r.n,at}); setTimeout(()=>setDone(null),8000); }
   }
   async function patchFav(id,patch){
     setFavs(l=>(l||[]).map(x=>x.menu_id===id?{...x,...patch}:x));
@@ -2257,7 +2314,7 @@ function RipodiTab() {
         @media print{button{display:none}}
       </style></head><body>
       <h1>UNYAMWEZINI JIKO LA BIBI JJJ</h1>
-      <p class="sub">Z-REPORT &middot; ${start}${start!==end?" hadi "+end:""} &middot; Imetengenezwa: ${new Date().toLocaleString("sw-TZ", {timeZone:"America/New_York", hour12:false})}</p>
+      <p class="sub">Z-REPORT &middot; ${start}${start!==end?" hadi "+end:""} &middot; Imetengenezwa: ${new Date().toLocaleString("sw-TZ", {timeZone:BIZ_TZ, hour12:false})}</p>
       <div class="totals">
         <div><div class="label">Mapato Ghafi</div><div class="val" style="color:#B8860B">${fmt(gross)}</div></div>
         <div><div class="label">Gharama</div><div class="val" style="color:#C62828">${fmt(overhead)}</div></div>
@@ -2407,7 +2464,7 @@ function MalengoTab() {
     const lmStartStr = dateStrET(lastMonthStart);
     const lmEndStr = dateStrET(lastMonthEnd);
     const lastMonthTotal = all.filter(s=>s.sale_date>=lmStartStr&&s.sale_date<=lmEndStr).reduce((s,r)=>s+r.total_price,0);
-    const lastMonthName = lastMonthStart.toLocaleDateString("sw-TZ",{month:"long",year:"numeric",timeZone:"America/New_York"});
+    const lastMonthName = lastMonthStart.toLocaleDateString("sw-TZ",{month:"long",year:"numeric",timeZone:BIZ_TZ});
 
     const sDaily = Math.round(avgPerActiveDay*growth/500)*500; // round to nearest 500 TZS
     const sWeekly = sDaily*6;   // siku 6 za kazi kwa wiki (Jumapili imefungwa)
@@ -2435,7 +2492,7 @@ function MalengoTab() {
     const dGoal = parseInt(dv)||0, wGoal = parseInt(wv)||0, mGoal = parseInt(mv)||0;
     const lines = [
       `🎯 *RIPOTI YA MALENGO / GOALS REPORT*`,
-      `📅 ${new Date().toLocaleDateString("sw-TZ",{day:"numeric",month:"long",year:"numeric",timeZone:"America/New_York"})}`,
+      `📅 ${new Date().toLocaleDateString("sw-TZ",{day:"numeric",month:"long",year:"numeric",timeZone:BIZ_TZ})}`,
       ``,
     ];
     if(dGoal>0) lines.push(`📆 Leo/Today: ${fmt(todayGross)} / ${fmt(dGoal)} (${pct(todayGross,dGoal)}%)`);
@@ -4029,7 +4086,7 @@ function MaagizoTab() {
       {td.map(o=><Card key={o.id} style={{padding:"12px 14px",borderLeft:"3px solid "+(o.status==="done"?t.gr:t.gold),opacity:o.status==="done"?0.65:1,display:"flex",gap:8,alignItems:"flex-start"}}>
         <div style={{flex:1,minWidth:0}}>
           <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{o.customer||o.customer_name}</div>
-          <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginTop:1}}>{new Date(o.created_at||o.time).toLocaleTimeString("sw",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"America/New_York"})} · {o.service}{(o.phone||o.customer_phone)?" · "+(o.phone||o.customer_phone):""}</div>
+          <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginTop:1}}>{new Date(o.created_at||o.time).toLocaleTimeString("sw",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:BIZ_TZ})} · {o.service}{(o.phone||o.customer_phone)?" · "+(o.phone||o.customer_phone):""}</div>
           <div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,marginTop:4}}>{o.items}</div>
           {o.total>0&&<div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.gold,marginTop:4}}>{fmt(o.total)}</div>}
         </div>
@@ -4596,7 +4653,7 @@ function applicantMsg(kind,a,when,place){
   if(kind==="interview") return "Habari *"+first+"*,\n\nAsante kwa kuomba kazi ya *"+role+"* Unyamwezini Jiko La Bibi JJJ. Tungependa kukuona kwa mahojiano:\n📅 "+(when||"…")+"\n📍 "+(place||"Goba Njia Nne")+"\n\nTafadhali jibu *NDIYO* kuthibitisha, au tuambie wakati mwingine unaofaa.\n\n— — —\nHello *"+first+"*,\n\nThank you for applying for the *"+role+"* position at Unyamwezini Jiko La Bibi JJJ. We would like to meet you for an interview:\n📅 "+(when||"…")+"\n📍 "+(place||"Goba Njia Nne")+"\n\nPlease reply *YES* to confirm, or tell us another time that suits you.\n\n— Uongozi / Management";
   return "Habari *"+first+"*,\n\nAsante kwa kuomba kazi ya *"+role+"* Unyamwezini Jiko La Bibi JJJ. Kwa sasa hatuna nafasi inayokufaa, lakini tumehifadhi taarifa zako na tutakutafuta nafasi ikipatikana. Tunakutakia kila la heri.\n\n— — —\nHello *"+first+"*,\n\nThank you for applying for the *"+role+"* position at Unyamwezini Jiko La Bibi JJJ. We have no suitable opening right now, but we have saved your details and will contact you if one comes up. We wish you all the best.\n\n— Uongozi / Management";
 }
-function etStamp(ts){ try{ return new Date(ts).toLocaleString("en-US",{timeZone:"America/New_York",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+" ET"; }catch{ return ts||""; } }
+function etStamp(ts){ try{ return new Date(ts).toLocaleString("en-US",{timeZone:BIZ_TZ,month:"short",day:"numeric"})+" · "+dualTime(ts); }catch{ return ts||""; } }
 const JOB_ROLES=["Mpishi / Cook","Mhudumu / Waitress","Usafi wa Jumla / General Housekeeping","Mtafuta Wateja na Mpelekaji / Customer Finder & Delivery"]; // must match the list in public/ajira.html
 function ApplicantsTab({onCount}) {
   const {t} = useT();
@@ -4895,7 +4952,7 @@ function AjiraTab() {
       const r = data;
       const w = window.open("","_blank");
       const fields = Object.entries(r.form_data||{}).map(([k,v])=>"<tr><td style='font-weight:bold;padding:5px 12px 5px 0;color:#555;font-size:12px;text-transform:uppercase'>"+k+"</td><td style='padding:5px 0'>"+(v||"—")+"</td></tr>").join("");
-      w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>"+r.employee_name+"</title><style>body{font-family:Arial;max-width:700px;margin:0 auto;padding:30px;color:#0B1F45;position:relative}body::before{content:'UNYAMWEZINI JIKO LA BIBI JJJ';position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font-size:46px;font-weight:900;font-family:Georgia,serif;color:rgba(184,134,11,0.10);white-space:nowrap;pointer-events:none;z-index:0;letter-spacing:2px}h1,h2,table,img,p{position:relative;z-index:1}h1{font-family:Georgia;font-size:18px;text-align:center}h2{font-size:14px;color:#B8860B;border-bottom:2px solid #B8860B;padding-bottom:4px;margin-top:24px}table{width:100%;border-collapse:collapse}img.sig{max-width:280px;border:1px solid #ddd;border-radius:8px;display:block;margin-top:6px}.confid{margin-top:24px;padding-top:10px;border-top:1px solid #ddd;font-size:10px;color:#888;font-style:italic;text-align:center}@media print{button{display:none}}</style></head><body><h1>UNYAMWEZINI JIKO LA BIBI JJJ</h1><p style='text-align:center;font-size:11px;color:#777'>Mkataba uliosainiwa / Signed contract</p><h2>Aina: "+(r.doc_type)+"</h2><h2>Taarifa</h2><table>"+fields+"</table><h2>Sahihi ya Mfanyakazi</h2>"+(r.employee_signature?"<img class='sig' src='"+r.employee_signature+"'>":"<p>—</p>")+"<h2>Sahihi ya Mwajiri</h2>"+(r.employer_signature?"<img class='sig' src='"+r.employer_signature+"'>":"<p>—</p>")+"<p style='margin-top:18px;font-size:12px;color:#777'>Ilisainiwa: "+new Date(r.signed_at).toLocaleString("en-US",{timeZone:"America/New_York",hour12:false})+" (ET)</p><p class='confid'>Hati ya Siri ya Unyamwezini Jiko La Bibi JJJ \u2014 Hairuhusiwi kunakili au kutumia bila idhini.</p><button onclick='window.print()' style='margin-top:20px;padding:12px 24px;background:#B8860B;color:#fff;border:none;border-radius:10px;font-weight:bold;cursor:pointer'>🖨️ Print / PDF</button></body></html>");
+      w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>"+r.employee_name+"</title><style>body{font-family:Arial;max-width:700px;margin:0 auto;padding:30px;color:#0B1F45;position:relative}body::before{content:'UNYAMWEZINI JIKO LA BIBI JJJ';position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font-size:46px;font-weight:900;font-family:Georgia,serif;color:rgba(184,134,11,0.10);white-space:nowrap;pointer-events:none;z-index:0;letter-spacing:2px}h1,h2,table,img,p{position:relative;z-index:1}h1{font-family:Georgia;font-size:18px;text-align:center}h2{font-size:14px;color:#B8860B;border-bottom:2px solid #B8860B;padding-bottom:4px;margin-top:24px}table{width:100%;border-collapse:collapse}img.sig{max-width:280px;border:1px solid #ddd;border-radius:8px;display:block;margin-top:6px}.confid{margin-top:24px;padding-top:10px;border-top:1px solid #ddd;font-size:10px;color:#888;font-style:italic;text-align:center}@media print{button{display:none}}</style></head><body><h1>UNYAMWEZINI JIKO LA BIBI JJJ</h1><p style='text-align:center;font-size:11px;color:#777'>Mkataba uliosainiwa / Signed contract</p><h2>Aina: "+(r.doc_type)+"</h2><h2>Taarifa</h2><table>"+fields+"</table><h2>Sahihi ya Mfanyakazi</h2>"+(r.employee_signature?"<img class='sig' src='"+r.employee_signature+"'>":"<p>—</p>")+"<h2>Sahihi ya Mwajiri</h2>"+(r.employer_signature?"<img class='sig' src='"+r.employer_signature+"'>":"<p>—</p>")+"<p style='margin-top:18px;font-size:12px;color:#777'>Ilisainiwa: "+new Date(r.signed_at).toLocaleString("en-US",{timeZone:BIZ_TZ,hour12:false})+" (ET)</p><p class='confid'>Hati ya Siri ya Unyamwezini Jiko La Bibi JJJ \u2014 Hairuhusiwi kunakili au kutumia bila idhini.</p><button onclick='window.print()' style='margin-top:20px;padding:12px 24px;background:#B8860B;color:#fff;border:none;border-radius:10px;font-weight:bold;cursor:pointer'>🖨️ Print / PDF</button></body></html>");
       w.document.close();
     } catch(e){ alert("Error: "+e.message); }
   }
@@ -4957,7 +5014,7 @@ function AjiraTab() {
               <span style={{fontSize:18}}>{(typeLabels[r.doc_type]||"📄").split(" ")[0]}</span>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{r.employee_name}{ex&&<span style={{marginLeft:6,fontSize:9,fontWeight:800,color:t.gr,background:t.gr+"18",padding:"1px 6px",borderRadius:4}}>✓ WAAJIRIWA{ex.active===false?" (Zamani)":""}</span>}{isRep&&!ex&&<span style={{marginLeft:6,fontSize:9,fontWeight:800,color:t.dim,background:t.dim2+"20",padding:"1px 6px",borderRadius:4}}>⏳ SI SASA</span>}</div>
-                <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>{typeLabels[r.doc_type]||r.doc_type} · {new Date(r.signed_at).toLocaleDateString("en-US",{timeZone:"America/New_York"})}{r.employee_phone?" · "+r.employee_phone:""}</div>
+                <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>{typeLabels[r.doc_type]||r.doc_type} · {new Date(r.signed_at).toLocaleDateString("en-US",{timeZone:BIZ_TZ})}{r.employee_phone?" · "+r.employee_phone:""}</div>
               </div>
               <button onClick={()=>viewRecord(r.id)} style={{background:t.bl+"15",border:"1px solid "+t.bl+"40",color:t.bl,borderRadius:7,padding:"5px 11px",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>Angalia</button>
             </div>
@@ -4970,7 +5027,7 @@ function AjiraTab() {
               <button onClick={()=>setArch([r.id],!archived[r.id])} style={{background:"none",border:"1px solid "+t.border,color:t.dim,borderRadius:7,padding:"4px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>{archived[r.id]?"↩️ Rejesha / Restore":"📥 Hifadhi / Archive"}</button>
               <button onClick={()=>delContract(r)} style={{background:"none",border:"1px solid "+t.rd+"44",color:t.rd,borderRadius:7,padding:"4px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>🗑 Futa / Delete</button>
             </div>
-            {open==="hire"&&<HirePanel person={{name:r.employee_name,phone:r.employee_phone,role:roleTxt,salary:fd.mshahara||fd.malipo,type:r.doc_type==="kudumu"?"long_term":"seasonal",notes:"Alisaini mkataba "+new Date(r.signed_at).toLocaleDateString("en-US",{timeZone:"America/New_York"})}} onClose={()=>setPanel(null)} onSave={(m,w)=>{addStaff(m);setPanel(null);if(w) window.open("https://wa.me/"+w.num+"?text="+encodeURIComponent(w.text),"_blank");}}/>}
+            {open==="hire"&&<HirePanel person={{name:r.employee_name,phone:r.employee_phone,role:roleTxt,salary:fd.mshahara||fd.malipo,type:r.doc_type==="kudumu"?"long_term":"seasonal",notes:"Alisaini mkataba "+new Date(r.signed_at).toLocaleDateString("en-US",{timeZone:BIZ_TZ})}} onClose={()=>setPanel(null)} onSave={(m,w)=>{addStaff(m);setPanel(null);if(w) window.open("https://wa.me/"+w.num+"?text="+encodeURIComponent(w.text),"_blank");}}/>}
             {open==="notnow"&&<div style={{marginTop:8,padding:10,background:t.bg,borderRadius:10,border:"1px solid "+t.dim2+"55"}}>
               <p style={{fontFamily:"sans-serif",fontSize:9,fontWeight:700,color:t.dim2,textTransform:"uppercase",margin:"0 0 6px"}}>⏳ Ujumbe wa Si Sasa / Not-now message (WhatsApp)</p>
               <input value={nnPhone} onChange={e=>setNnPhone(e.target.value)} placeholder="Simu / Phone" style={{width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:6}}/>
@@ -5073,7 +5130,7 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems){
     const monthlyOut=Object.fromEntries(Object.keys(monthly).sort().slice(-12).map(k=>[k,Math.round(monthly[k])]));
     const dates=sales.map(r=>r.sale_date).sort();
     return {
-      asOf:td, timezoneNote:"Dates are Eastern Time; the restaurant is in Dar es Salaam (East Africa Time, 7-8 hours ahead).", currency:"TZS", weekStartsOn:"Saturday",
+      asOf:td, timezoneNote:"Business dates are Tanzania time (Dar es Salaam, East Africa Time); staff clock times are shown in Tanzania and US Eastern.", currency:"TZS", weekStartsOn:"Saturday",
       dataCoverage:{firstSale:dates[0]||null,lastSale:dates[dates.length-1]||null,daysWithSalesLast28:Object.keys(byDay).length},
       revenue:{last7Days:Math.round(last7),previous7Days:Math.round(prev7),last28Days:Math.round(last28)},
       salesByWeekdayAvg:byWeekday,
@@ -5632,7 +5689,7 @@ export default function AdminPage({onExit}) {
               {synced?"Imesawazishwa":"Inasawazisha..."}
               {synced && lastSyncedAt && (
                 <span style={{color:t.dim2}}>
-                  · {lastSyncedAt.toLocaleString("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit"})} ET
+                  · {dualTime(lastSyncedAt)}
                 </span>
               )}
             </span>
