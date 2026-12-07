@@ -84,8 +84,8 @@ function rpc(fn,body){
   return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify(body)})
     .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()});
 }
-function etTime(iso){var d=new Date(iso);return d.toLocaleTimeString("en-US",{timeZone:"America/New_York",hour:"numeric",minute:"2-digit"})+" ET";}
-function etDay(iso){return new Date(iso).toLocaleDateString("en-US",{timeZone:"America/New_York",weekday:"short",month:"short",day:"numeric"});}
+function etTime(iso){var d=new Date(iso);function f(z){return d.toLocaleTimeString("en-US",{timeZone:z,hour:"numeric",minute:"2-digit"})}return f("Africa/Dar_es_Salaam")+" TZ · "+f("America/New_York")+" ET";}
+function etDay(iso){return new Date(iso).toLocaleDateString("en-US",{timeZone:"Africa/Dar_es_Salaam",weekday:"short",month:"short",day:"numeric"});}
 function pinVal(){return $("pin").value.replace(/\D/g,"")}
 function refreshBtn(){
   var b=$("go"),ok=pinVal().length>=4;
