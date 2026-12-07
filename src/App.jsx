@@ -355,7 +355,7 @@ export default function App() {
     }
     // Rapid taps must not trigger the phone's double-tap zoom (seen on Android foldables)
     const st = document.createElement("style");
-    st.textContent = 'header, header img, img[src*="logo"]{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}';
+    st.textContent = 'html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}header, header img, img[src*="logo"]{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}';
     document.head.appendChild(st);
     document.addEventListener("click", onTap);
     return () => { document.removeEventListener("click", onTap); st.remove(); };
