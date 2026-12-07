@@ -50,7 +50,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-56 · 7 Dec 2026, Saa za Tanzania na gharama";
+const APP_VERSION = "V4.0-57 · 7 Dec 2026, Panga tabu, saa mbili, Chuo";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1206,10 +1206,19 @@ async function syncFavorites(sales,customItems){
   }catch(e){ return {ok:false,why:String(e.message||e)}; }
 }
 
+// Two-line time: Tanzania (server) on top, US Eastern underneath. a = time, b = optional end time, bText = text when there is no end time.
+function DualT({a,b,pre="",bText,align="left"}){
+  if(!a) return null;
+  const f=(ts,z)=>{ try{ return new Date(ts).toLocaleTimeString("en-US",{timeZone:z,hour:"numeric",minute:"2-digit"}); }catch{ return "?"; } };
+  const line=(z,lab,extra)=>pre+f(a,z)+(b?" → "+f(b,z):(extra?" → "+extra:""))+" "+lab;
+  return (<span style={{display:"inline-block",lineHeight:1.35,textAlign:align,verticalAlign:"middle"}}>
+    <span style={{display:"block"}}>{line(BIZ_TZ,"TZ",bText)}</span>
+    <span style={{display:"block",opacity:.7,fontSize:"0.92em"}}>{line(US_TZ,"ET")}</span>
+  </span>);
+}
 // ═══ MAHUDHURIO / ATTENDANCE — staff clock in/out at jikolabibijjj.com/kazi with a PIN; the server checks GPS is at the restaurant. Times shown in Tanzania (TZ) and Eastern (ET). ═══
 const ATT_TZ=BIZ_TZ; // shifts, days and month limits follow Tanzania time
 const ATT_LINK="https://jikolabibijjj.com/kazi";
-function attTime(ts){ return dualTime(ts); }
 function attDay(ts){ return dateStrET(new Date(ts)); }
 function attDayLabel(ds){ return new Date(ds+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}); }
 // wall-clock time in Eastern Time -> ISO instant (handles daylight saving)
@@ -1369,7 +1378,7 @@ function AttendanceTab(){
   return (
     <div style={{padding:"0 0 24px"}}>
       {note&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:note.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,boxShadow:"0 6px 20px rgba(0,0,0,.3)"}}>{note.msg}</div>}
-      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Wafanyakazi wanaingia na kutoka kwa kiungo <b>{ATT_LINK.replace("https://","")}</b> kwa PIN yao. Simu inatuma mahali ilipo, na mfumo unakubali tu ikiwa wako mgahawani. Saa zote ni za Eastern Time. / Staff clock in and out with their PIN; the phone's GPS must be at the restaurant. All times are Eastern Time.</p>
+      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Wafanyakazi wanaingia na kutoka kwa kiungo <b>{ATT_LINK.replace("https://","")}</b> kwa PIN yao. Simu inatuma mahali ilipo, na mfumo unakubali tu ikiwa wako mgahawani. Saa zote ni za Tanzania (juu) na Eastern (chini). / Staff clock in and out with their PIN; the phone's GPS must be at the restaurant. Times show Tanzania on top, US Eastern below.</p>
       {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_attendance.sql</b> kwenye Supabase mara moja (Supabase → SQL editor). / Run <b>migration_attendance.sql</b> once in Supabase → SQL editor.<br/><span style={{opacity:.7}}>{err}</span></p></Card>}
 
       {!configured&&!err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.gold}}><p style={{fontFamily:"sans-serif",fontSize:12,color:t.text,margin:0,lineHeight:1.6}}>👇 <b>Hatua ya 1:</b> weka mahali pa mgahawa hapa chini kwanza. / <b>Step 1:</b> set the restaurant location below first.</p></Card>}
@@ -1378,7 +1387,7 @@ function AttendanceTab(){
         {head("🟢 MGAHAWANI SASA / IN NOW")}
         {rows===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
         {rows&&live.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna aliyeingia sasa. / Nobody is clocked in right now.</p>}
-        {live.map(s=>(<div key={s.inId} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}><span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1}}>🟢 {s.name}</span><span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim}}>tangu {attTime(s.inAt)} ET</span></div>))}
+        {live.map(s=>(<div key={s.inId} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}><span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1}}>🟢 {s.name}</span><span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim}}><DualT a={s.inAt} pre="tangu " align="right"/></span></div>))}
       </Card>
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
@@ -1456,7 +1465,7 @@ function AttendanceTab(){
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{s.name||nm(s.staff_id)}{s.manual?" ✋":""}</div>
               <div style={{fontFamily:"sans-serif",fontSize:11,color:s.flag&&s.flag!=="live"?t.rd:t.dim}}>
-                {s.inAt?attTime(s.inAt):"?"} → {s.outAt?attTime(s.outAt):(s.flag==="live"?"yupo kazini / still in":"hakutoka / no clock-out")}
+                {s.inAt?<DualT a={s.inAt} b={s.outAt} bText={s.outAt?null:(s.flag==="live"?"yupo kazini / still in":"hakutoka / no clock-out")}/>:"?"}
                 {s.flag==="hakuingia"?" · ⚠️ hakuingia / no clock-in":""}
               </div>
             </div>
@@ -1470,7 +1479,7 @@ function AttendanceTab(){
         {head("🚫 MAJARIBIO YA NJE YA ENEO / OUT-OF-AREA ATTEMPTS")}
         {rejected.map(r=>(<div key={r.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
           <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text}}>{r.staff_name} · {r.action==="in"?"Ingia":"Toka"}</div>
-            <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim}}>{attDayLabel(attDay(r.at))} {attTime(r.at)} · mita {Math.round(r.distance_m||0)} · <a href={"https://www.google.com/maps?q="+r.lat+","+r.lng} target="_blank" rel="noopener" style={{color:t.bl}}>ramani / map</a></div></div>
+            <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim}}>{attDayLabel(attDay(r.at))} <DualT a={r.at}/> · mita {Math.round(r.distance_m||0)} · <a href={"https://www.google.com/maps?q="+r.lat+","+r.lng} target="_blank" rel="noopener" style={{color:t.bl}}>ramani / map</a></div></div>
           <button disabled={busy} onClick={()=>approve(r)} style={pill(true,t.gr)}>✅ Idhinisha</button>
         </div>))}
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0",lineHeight:1.5}}>Idhinisha tu ukiwa na uhakika mtu alikuwa mgahawani (mfano ameomba kwa WhatsApp). / Approve only if you are sure they were there (e.g. they asked on WhatsApp).</p>
@@ -1650,7 +1659,7 @@ function PointsTab(){
           <div key={r.id} style={{padding:"9px 0",borderTop:i?"1px solid "+t.border:"none"}}>
             <div style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:12,color:t.text}}>
               <span><b style={{color:r.stars<=2?t.rd:t.gold,letterSpacing:1}}>{stars(r.stars)}</b> · {r.staff_name||"—"}</span>
-              <span style={{fontSize:10,color:t.dim2}}>{attDay(r.created_at).slice(5)} {attTime(r.created_at)}</span>
+              <span style={{fontSize:10,color:t.dim2}}>{attDay(r.created_at).slice(5)} <DualT a={r.created_at}/></span>
             </div>
             {r.comment&&<div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:"4px 0",lineHeight:1.5}}>“{r.comment}”</div>}
             <div style={{display:"flex",gap:6,marginTop:6}}>
@@ -1707,7 +1716,7 @@ function PointsTab(){
         {ledger.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna. / Nothing yet.</p>}
         {ledger.map((x,i)=>(
           <div key={x.id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"7px 0",borderTop:i?"1px solid "+t.border:"none",fontFamily:"sans-serif",fontSize:12,color:t.text}}>
-            <span style={{minWidth:0}}><b>{x.staff_name||"?"}</b> · {x.reason||""}<br/><span style={{fontSize:10,color:t.dim2}}>{attDay(x.created_at).slice(5)} {attTime(x.created_at)}</span></span>
+            <span style={{minWidth:0}}><b>{x.staff_name||"?"}</b> · {x.reason||""}<br/><span style={{fontSize:10,color:t.dim2}}>{attDay(x.created_at).slice(5)} <DualT a={x.created_at}/></span></span>
             <b style={{whiteSpace:"nowrap",color:x.kind==="bonus_paid"?"#0F766E":(x.points<0?t.rd:t.gold)}}>{x.kind==="bonus_paid"?money(x.amount_tzs):(x.points>0?"+":"")+x.points}</b>
           </div>
         ))}
@@ -5449,6 +5458,7 @@ function ChuoTab() {
         <ChuoBullet title="Record Sale / Mauzo (kitufe cha kijani)" body="Kinapeleka kwenye tabu ya Ingiza kuandika mauzo mapya. / Green button — jumps to Ingiza tab to record a new sale." />
         <ChuoBullet title="Record Expense / Gharama (kitufe chekundu)" body="Kinapeleka kwenye tabu ya Ingiza kuandika gharama. / Red button — jumps to Ingiza tab to record an expense." />
         <ChuoBullet title="Tuma Ripoti / Send Report" body="Chagua Leo/Jana/Wiki Hii/Mwezi Huu/Chagua Tarehe, kisha bonyeza kitufe cha kijani cha WhatsApp. Utaona 'Preview' kabla ya kutuma — bonyeza 'Tuma Sasa' kutuma kwenye WhatsApp. / Pick a period, tap the green WhatsApp button, review the preview, then tap 'Send Now' to open WhatsApp with the report pre-written." />
+        <ChuoBullet title="💰 Gharama za Kuendesha / Cost to Run" body="Chini ya Muhtasari wa Haraka. Chagua Mwezi huu au Uliopita. Inaonyesha mauzo, gharama BILA mshahara, mishahara, gharama ZOTE, na faida bila na na mshahara. Mishahara inatoka kwenye gharama ulizoandika kwa aina ya 'Wafanyakazi' kwenye Ingiza. / Below Quick Look. Pick This month or Last. Shows sales, running cost WITHOUT salary, salaries, total cost, and profit with and without salary. Salaries come from costs logged under the 'Staff' category in Ingiza." />
         <ChuoBullet title="Muhtasari wa Haraka / Quick Look" body="Juu ya Leo kuna vigae 4: Kazini Sasa (nani amegonga kuingia), Oda Zinazosubiri, Zimeisha (bidhaa zilizowekwa IMEISHA), na Maoni Mapya. Bonyeza kigae kuruka kwenye tabu yake. Siku za sikukuu kuna kadi ya nne ya Sikukuu inayoonyesha kama Zawadi ya Sikukuu imewashwa. / Four tiles at the top of Leo: On Shift Now (who clocked in), Orders Waiting, Sold Out (items marked sold out) and New Feedback. Tap a tile to jump to its tab. Near a festival an extra Festival card shows whether the Festival Gift is ON — tap it to change." />
         <ChuoBullet title="Today's Sales List" body="Orodha ya mauzo yote ya leo. Bonyeza ✏️ kwenye mauzo yoyote kuhariri kiasi, bei, au huduma. / List of today's sales. Tap ✏️ on any sale to edit quantity, price, or service type." />
       </ChuoSection>
@@ -5565,7 +5575,7 @@ function ChuoTab() {
 
       <ChuoSection icon="🕒" color={t.gr} titleSw="Mahudhurio / Attendance" titleEn="Staff clock-in with PIN" isOpen={open==="kazi"} onToggle={()=>toggle("kazi")}>
         <ChuoBullet title="Hatua 1-2-3 kwa mfanyakazi / 1-2-3 for staff" body="1) Fungua ukurasa wa Kazi (jikolabibijjj.com/kazi). 2) Chagua jina lako na weka PIN yako. 3) Bonyeza 'Ingia' ukifika, 'Toka' ukiondoka. Wanapaswa kuwa ndani ya eneo la mgahawa. / 1) Open the Kazi page (jikolabibijjj.com/kazi). 2) Pick your name and enter your PIN. 3) Tap 'Clock in' on arrival, 'Clock out' on leaving. Staff must be within the restaurant's area." />
-        <ChuoBullet title="Tabu ya Mahudhurio / Attendance tab" body="Inaonyesha nani yuko kazini sasa, masaa ya kila mtu, na unaweza kurekebisha au kuweka PIN mpya. Muda wote ni saa za Mashariki (Eastern). / Shows who is on shift now, each person's hours, and lets you fix a record or set a new PIN. All times are Eastern Time." />
+        <ChuoBullet title="Tabu ya Mahudhurio / Attendance tab" body="Inaonyesha nani yuko kazini sasa, masaa ya kila mtu, na unaweza kurekebisha au kuweka PIN mpya. Kila saa inaonekana mara mbili: juu ni saa ya Tanzania (TZ), chini ni saa ya Marekani (ET). Siku ya biashara inafuata Tanzania. / Shows who is on shift now, each person's hours, and lets you fix a record or set a new PIN. Every time shows twice: Tanzania (TZ) on top, US Eastern (ET) underneath. The business day follows Tanzania." />
       </ChuoSection>
 
       <ChuoSection icon="💎" color={t.gold} titleSw="Pointi na Malipo / Points & Pay" titleEn="Bonus points and the pay report" isOpen={open==="pointi"} onToggle={()=>toggle("pointi")}>
@@ -5601,6 +5611,7 @@ function ChuoTab() {
       <ChuoSection icon="🔑" color={t.gold} titleSw="Mambo ya Jumla / General Navigation" titleEn="PIN, theme, and the More menu" isOpen={open==="jumla"} onToggle={()=>toggle("jumla")}>
         <ChuoBullet title="PIN ya Kuingia / Login PIN" body="Msimamizi anahitaji PIN kuingia — usimpe mtu yeyote asiyeaminika. / Msimamizi requires a PIN to enter — never share it with anyone untrusted." />
         <ChuoBullet title="☀️/🌙 Theme Toggle" body="Ipo juu kulia — inabadilisha kati ya mandhari nyeupe (mchana) na nyeusi (usiku). Chaguo lako linahifadhiwa. / Top-right — switches between light (day) and dark (night) themes. Your choice is remembered." />
+        <ChuoBullet title="✏️ Panga tabu / Arrange tabs" body="Bonyeza Zaidi, kisha 'Panga'. Bonyeza ⬇ kwenye tabu ya mstari mkuu kuiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ kuirudisha kwenye mstari mkuu (hadi tabu 8; Leo hubaki kila mara). Mpangilio unahifadhiwa kwenye akaunti yako, kwa hiyo simu zote zinafanana. / Tap Zaidi, then 'Arrange'. Tap ⬇ on a main-bar tab to archive it in Zaidi. Tap a tile with ⬆ to bring it back to the main bar (up to 8 tabs; Leo always stays). The layout is saved to your account, so every phone matches." />
         <ChuoBullet title="Zaidi / More (nukta tatu)" body="Tabu za Malengo, Waajiriwa, Waombaji, Ajira, Mihuri, Tovuti, Hifadhi na Chuo ziko hapa ili menyu isijae. Bonyeza kufungua orodha kamili. / The Malengo, Waajiriwa (Staff), Waombaji, Ajira, Mihuri (Stamps), Tovuti (Website), Hifadhi and Chuo tabs live here to keep the main menu uncluttered. Tap to open the full list." />
         <ChuoBullet title="Back / Rudi" body="Juu kushoto — kinarudisha kwenye tovuti kuu ya wateja bila kutoka Msimamizi kabisa. / Top-left — returns to the main customer-facing website without fully exiting Msimamizi." />
         <ChuoBullet title="Exit / Toka" body="Kinafunga kikao cha Msimamizi kabisa — utahitaji PIN tena kuingia. / Fully closes the Msimamizi session — you'll need the PIN again to re-enter." />
@@ -5637,7 +5648,7 @@ export default function AdminPage({onExit}) {
   const [presenterMode,setPresenterMode]=useState(false);
   function togglePresenter(){setPresenterMode(p=>!p);}
   const t = dark ? DARK : LIGHT;
-  const PRIMARY_TABS=[
+  const DEF_PRIMARY=[
     {key:"leo",    icon:"ti-home",            label:"Leo",     sub:"Today"},
     {key:"mshauri",icon:"ti-mood-smile",      label:"Mshauri", sub:"AI Advisor"},
     {key:"ingiza", icon:"ti-plus",            label:"Ingiza",  sub:"Input"},
@@ -5646,7 +5657,7 @@ export default function AdminPage({onExit}) {
     {key:"menu",   icon:"ti-tools-kitchen-2", label:"Menyu",   sub:"Menu"},
     {key:"maagizo",icon:"ti-clipboard-list",  label:"Maagizo", sub:"Orders"},
   ];
-  const MORE_TABS=[
+  const DEF_MORE=[
     {key:"malengo",icon:"ti-target",          label:"Malengo", sub:"Goals"},
     {key:"wafanyakazi", icon:"ti-users", label:"Waajiriwa", sub:"Staff"},
     {key:"waombaji", icon:"ti-user-search", label:"Waombaji", sub:"Applicants"},
@@ -5659,6 +5670,20 @@ export default function AdminPage({onExit}) {
     {key:"backup", icon:"ti-cloud-download",  label:"Hifadhi", sub:"Backup"},
     {key:"chuo", icon:"ti-school", label:"Chuo", sub:"Training"},
   ];
+  // Which tabs sit on the main bar is the owner's choice (Leo is always there). Saved on this phone AND in the Msimamizi account, so every device matches.
+  const MAX_MAIN=8;
+  const BASE_TABS=[...DEF_PRIMARY,...DEF_MORE];
+  const [mainKeys,setMainKeys]=useState(()=>{ try{ const v=JSON.parse(localStorage.getItem("jiko-tab-main")||"null"); return Array.isArray(v)?v:null; }catch{ return null; } });
+  useEffect(()=>{ const m=session&&session.user&&session.user.user_metadata&&session.user.user_metadata.tab_main; if(Array.isArray(m)){ setMainKeys(m); try{ localStorage.setItem("jiko-tab-main",JSON.stringify(m)); }catch{} } },[session&&session.user&&session.user.id]);
+  const mainList=(()=>{ const known=new Set(BASE_TABS.map(x=>x.key)); const base=Array.isArray(mainKeys)?mainKeys.filter(k=>known.has(k)):DEF_PRIMARY.map(x=>x.key); const uniq=[...new Set(base)]; if(!uniq.includes("leo")) uniq.unshift("leo"); return uniq.slice(0,MAX_MAIN); })();
+  const PRIMARY_TABS=mainList.map(k=>BASE_TABS.find(x=>x.key===k));
+  const MORE_TABS=BASE_TABS.filter(x=>!mainList.includes(x.key));
+  const [arrange,setArrange]=useState(false);
+  async function saveMain(keys){
+    setMainKeys(keys); try{ localStorage.setItem("jiko-tab-main",JSON.stringify(keys)); }catch{}
+    try{ const {supabase}=await Promise.resolve(SUPA); if(supabase&&authEnabled) await supabase.auth.updateUser({data:{tab_main:keys}}); }catch{}
+  }
+  const moveTab=(key,toMain)=>{ if(key==="leo") return; if(toMain){ if(mainList.length>=MAX_MAIN) return; saveMain([...mainList,key]); } else saveMain(mainList.filter(k=>k!==key)); };
   const ALL_TABS=[...PRIMARY_TABS,...MORE_TABS];
   const [showMore,setShowMore]=useState(false);
   const activeIsMore = MORE_TABS.some(tb=>tb.key===tab);
@@ -5706,6 +5731,7 @@ export default function AdminPage({onExit}) {
         {saveNote&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:saveNote.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,lineHeight:1.4,boxShadow:"0 6px 22px rgba(0,0,0,0.35)",textAlign:"center"}}>{saveNote.msg}</div>}
         <div style={{background:t.tabBar,borderBottom:"1px solid "+t.border,display:"flex",overflowX:"auto",scrollbarWidth:"none",position:"sticky",top:48,zIndex:39}}>
           {PRIMARY_TABS.map(tb=><button key={tb.key} onClick={()=>setTab(tb.key)} style={{position:"relative",flex:"0 0 auto",padding:"8px 10px",border:"none",background:"none",cursor:"pointer",borderBottom:tab===tb.key?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:52,transition:"all 0.2s"}}>
+            {tb.key==="waombaji"&&newApps>0&&tab!=="waombaji"&&<span className="jiko-pulse" aria-label="new applicants" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:"#ffb300",boxShadow:"0 0 8px 2px #ffb300"}}/>}
             {tb.key==="akili"&&mixFlags.length>0&&tab!=="akili"&&<span className="jiko-pulse" aria-label="alert" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71",boxShadow:"0 0 8px 2px "+(mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71")}}/>}
             {tb.key==="mshauri"?<span style={{width:26,height:26,borderRadius:"50%",background:"#F6E7B4",border:"2px solid "+(tab===tb.key?t.gold:"transparent"),boxShadow:tab===tb.key?"0 0 0 2px "+t.gold+"44":"none",display:"grid",placeItems:"center",boxSizing:"border-box"}}><Unicorn size={17}/></span>:<i className={"ti "+tb.icon} style={{fontSize:17,color:tab===tb.key?t.gold:t.dim2}}/>}
             <span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:tab===tb.key?t.gold:t.text,whiteSpace:"nowrap"}}>{tb.label}</span>
@@ -5719,14 +5745,25 @@ export default function AdminPage({onExit}) {
           </button>
         </div>
         {showMore && (
-          <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:200,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{if(e.target===e.currentTarget)setShowMore(false);}}>
+          <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:200,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{if(e.target===e.currentTarget){setShowMore(false);setArrange(false);}}}>
             <div style={{background:t.bg2,borderRadius:"20px 20px 0 0",padding:"18px 14px 24px",width:"100%",maxWidth:520,boxShadow:"0 -10px 40px rgba(0,0,0,0.4)"}}>
               <div style={{width:36,height:4,background:t.border,borderRadius:99,margin:"0 auto 16px"}}/>
-              <p style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 12px",paddingLeft:6}}>Zaidi / More Options</p>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,margin:"0 0 12px",paddingLeft:6}}>
+                <p style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>{arrange?"Panga tabu / Arrange tabs":"Zaidi / More Options"}</p>
+                <button onClick={()=>setArrange(v=>!v)} style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,padding:"7px 12px",borderRadius:99,cursor:"pointer",border:"1.5px solid "+t.gold,background:arrange?t.gold:"transparent",color:arrange?"#1a1200":t.gold}}>{arrange?"✓ Maliza / Done":"✏️ Panga / Arrange"}</button>
+              </div>
+              {arrange&&(<div style={{marginBottom:12}}>
+                <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,lineHeight:1.5,margin:"0 4px 8px"}}>Mstari mkuu / Main bar ({mainList.length}/{MAX_MAIN}) — bonyeza ⬇ kuweka tabu Zaidi (kuihifadhi). Bonyeza ⬆ chini kuirudisha kwenye mstari mkuu. / Tap ⬇ to archive a tab in Zaidi. Tap ⬆ below to bring one back to the main bar.</p>
+                <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
+                  {PRIMARY_TABS.map(tb=>(<span key={tb.key} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 8px 7px 12px",borderRadius:99,border:"1.5px solid "+t.border,fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text}}>{tb.label}{tb.key==="leo"?<span style={{fontSize:10,color:t.dim2}}>🔒</span>:<button onClick={()=>moveTab(tb.key,false)} aria-label={"Hamisha "+tb.label+" Zaidi"} style={{border:"none",background:t.gold+"33",color:t.gold,borderRadius:99,padding:"5px 9px",fontSize:13,fontWeight:800,cursor:"pointer",minHeight:28}}>⬇</button>}</span>))}
+                </div>
+                {mainList.length>=MAX_MAIN&&<p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.rd,margin:"6px 4px 0"}}>Mstari mkuu umejaa ({MAX_MAIN}). Weka moja Zaidi kwanza. / Main bar is full — archive one first.</p>}
+              </div>)}
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
                 {MORE_TABS.map(tb=>(
-                  <button key={tb.key} onClick={()=>{setTab(tb.key);setShowMore(false);}} style={{position:"relative",display:"flex",flexDirection:"column",alignItems:"center",gap:6,padding:"16px 8px",borderRadius:14,border:"1.5px solid "+(tab===tb.key?t.gold:t.border),background:tab===tb.key?t.gold+"12":t.bg4,cursor:"pointer"}}>
+                  <button key={tb.key} onClick={()=>{ if(arrange){ moveTab(tb.key,true); return; } setTab(tb.key);setShowMore(false);}} style={{position:"relative",display:"flex",flexDirection:"column",alignItems:"center",gap:6,padding:"16px 8px",borderRadius:14,border:"1.5px solid "+(tab===tb.key?t.gold:t.border),background:tab===tb.key?t.gold+"12":t.bg4,cursor:"pointer"}}>
                     {tb.key==="waombaji"&&newApps>0&&<span className="jiko-glow" style={{"--glow":"#ffb300",position:"absolute",top:6,right:8,minWidth:20,height:20,borderRadius:10,background:"#ffb300",color:"#3a2a00",fontFamily:"sans-serif",fontSize:11,fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 5px"}}>{newApps}</span>}
+                    {arrange&&<span style={{position:"absolute",top:6,left:8,fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:mainList.length>=MAX_MAIN?t.dim2:t.gold}}>⬆</span>}
                     <i className={"ti "+tb.icon} style={{fontSize:24,color:tab===tb.key?t.gold:t.dim}}/>
                     <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:tab===tb.key?t.gold:t.text}}>{tb.label}</span>
                     <span style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>{tb.sub}</span>
