@@ -4,6 +4,7 @@ import { business } from "../data/businessConfig";
 import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code-split, a dynamic import of the shared client breaks in production builds
 import { useAdmin } from "../admin/AdminContext";
 import { nextOffer, fmtDay, festivalFor } from "../lib/festivals";
+import { bizStatus, hms, OPEN_H, CLOSE_H } from "../lib/bizHours";
 
 /* ═══ THEME SYSTEM ═══ */
 const LIGHT = {
@@ -50,7 +51,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-59 · 7 Dec 2026, Tabu nyingi kwenye mstari";
+const APP_VERSION = "V4.0-60 · 7 Dec 2026, Saa ya kufungua na maagizo";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -759,6 +760,29 @@ function RunCostCard(){
     </div>);
 }
 
+/* ── Open / closed live clock (Dar es Salaam hours 12:00–23:00) ── */
+function OpenClock(){
+  const {t}=useT();
+  const [st,setSt]=useState(()=>bizStatus());
+  useEffect(()=>{ const id=setInterval(()=>setSt(bizStatus()),1000); return ()=>clearInterval(id); },[]);
+  const soon=st.open&&st.secsLeft<=3600;
+  const c=st.open?(soon?t.gold:t.gr):t.rd;
+  const lab=st.open?"🟢 MGAHAWA UMEFUNGUKA / OPEN — INAFUNGA BAADA YA / CLOSES IN":"🔴 MGAHAWA UMEFUNGWA / CLOSED — INAFUNGUA BAADA YA / OPENS IN";
+  const tm=z=>st.target.toLocaleTimeString("en-US",{timeZone:z,hour:"numeric",minute:"2-digit"});
+  return (
+    <div style={{marginBottom:10,background:c+"14",border:"1.5px solid "+c+"66",borderRadius:14,padding:"12px 14px",fontFamily:"sans-serif",color:t.text}}>
+      <div style={{fontSize:10,fontWeight:800,letterSpacing:".6px",color:c,lineHeight:1.35}}>{lab}</div>
+      <div style={{fontFamily:"Georgia,serif",fontSize:34,fontWeight:900,lineHeight:1.15,marginTop:2,fontVariantNumeric:"tabular-nums",letterSpacing:"1px",color:t.text}}>{hms(st.secsLeft)}</div>
+      <div style={{fontSize:10.5,color:t.dim2,marginTop:1}}>saa : dakika : sekunde / hours : minutes : seconds</div>
+      {st.open&&<div style={{marginTop:8}}>
+        <div style={{height:7,borderRadius:99,background:t.bg4,overflow:"hidden"}}><div style={{width:st.pct+"%",height:"100%",background:c,borderRadius:99,transition:"width 1s linear"}}/></div>
+        <div style={{display:"flex",justifyContent:"space-between",fontSize:10,color:t.dim2,marginTop:3}}><span>{OPEN_H}:00</span><span>{st.pct}% ya siku ya kazi / of the open day</span><span>{CLOSE_H}:00</span></div>
+      </div>}
+      <div style={{fontSize:11,color:t.dim2,marginTop:6,lineHeight:1.4}}>{st.open?"Inafunga / Closes":"Inafunguliwa / Opens"} <b style={{color:t.text}}>{tm("Africa/Dar_es_Salaam")} TZ</b> · <b style={{color:t.text}}>{tm("America/New_York")} ET</b></div>
+    </div>
+  );
+}
+
 function QuickLook({onGoTo}){
   const {t}=useT();
   const {orders=[],stock={}}=useAdmin();
@@ -883,6 +907,7 @@ function LeoTab({onGoTo,flags=[]}) {
           ))}
         </div>
       </div>
+      <OpenClock/>
       <QuickLook onGoTo={onGoTo}/>
       <RunCostCard/>
       {goals.daily>0&&(
@@ -4165,6 +4190,18 @@ function MaagizoTab() {
   function save(){if(!f.customer.trim()||!f.items.trim())return;addOrder({id:Date.now(),time:new Date().toISOString(),...f,total:parseInt(f.total)||0,status:"pending"});setF({customer:"",phone:"",items:"",total:"",service:"pickup",notes:""});setShow(false);}
   // Orders saved by customers carry created_at (not time) — read either one.
   const td=orders.filter(o=>new Date(o.created_at||o.time).toDateString()===new Date().toDateString());
+  const oldPend=orders.filter(o=>o.status==="pending"&&new Date(o.created_at||o.time).toDateString()!==new Date().toDateString()).sort((x,y)=>new Date(y.created_at||y.time)-new Date(x.created_at||x.time));
+  const renderOrder=(o,withDate)=><Card key={o.id} style={{padding:"12px 14px",borderLeft:"3px solid "+(o.status==="done"?t.gr:t.gold),opacity:o.status==="done"?0.65:1,display:"flex",gap:8,alignItems:"flex-start"}}>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{o.customer||o.customer_name}</div>
+          <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginTop:1}}>{withDate?new Date(o.created_at||o.time).toLocaleDateString("en-US",{timeZone:BIZ_TZ,month:"short",day:"numeric"})+" · ":""}{new Date(o.created_at||o.time).toLocaleTimeString("sw",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:BIZ_TZ})} · {o.service}{(o.phone||o.customer_phone)?" · "+(o.phone||o.customer_phone):""}</div>
+          <div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,marginTop:4}}>{o.items}</div>
+          {o.total>0&&<div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.gold,marginTop:4}}>{fmt(o.total)}</div>}
+        </div>
+        <button onClick={()=>updateOrderStatus(o.id,o.status==="done"?"pending":"done")} style={{background:o.status==="done"?t.bg4:t.gr,color:o.status==="done"?t.dim2:"#fff",border:"none",borderRadius:8,padding:"7px 11px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",flexShrink:0}}>
+          {o.status==="done"?"✓ Done":"Done / Maliza"}
+        </button>
+      </Card>;
   const inp={width:"100%",padding:"9px 11px",borderRadius:9,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
   return (
     <div style={{padding:"1rem"}}>
@@ -4200,18 +4237,16 @@ function MaagizoTab() {
         </select>
         <button onClick={save} style={{width:"100%",background:t.gr,color:"#fff",border:"none",borderRadius:10,padding:11,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer"}}>Save / Hifadhi</button>
       </Card>}
-      {td.map(o=><Card key={o.id} style={{padding:"12px 14px",borderLeft:"3px solid "+(o.status==="done"?t.gr:t.gold),opacity:o.status==="done"?0.65:1,display:"flex",gap:8,alignItems:"flex-start"}}>
-        <div style={{flex:1,minWidth:0}}>
-          <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{o.customer||o.customer_name}</div>
-          <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginTop:1}}>{new Date(o.created_at||o.time).toLocaleTimeString("sw",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:BIZ_TZ})} · {o.service}{(o.phone||o.customer_phone)?" · "+(o.phone||o.customer_phone):""}</div>
-          <div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,marginTop:4}}>{o.items}</div>
-          {o.total>0&&<div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.gold,marginTop:4}}>{fmt(o.total)}</div>}
+      {td.map(o=>renderOrder(o,false))}
+      {td.length===0&&oldPend.length===0&&<p style={{textAlign:"center",padding:"2rem",color:t.dim2,fontFamily:"sans-serif",fontSize:13}}>No orders yet / Hakuna maagizo leo.</p>}
+      {td.length===0&&oldPend.length>0&&<p style={{textAlign:"center",padding:"1rem",color:t.dim2,fontFamily:"sans-serif",fontSize:13}}>Hakuna maagizo mapya leo. / No new orders today.</p>}
+      {oldPend.length>0&&<div style={{marginTop:6}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,margin:"6px 2px 8px"}}>
+          <p style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,letterSpacing:"1px",color:t.rd,margin:0,textTransform:"uppercase"}}>⏳ Maagizo ya zamani yanayosubiri / Older orders still pending ({oldPend.length})</p>
+          <button onClick={()=>{ if(window.confirm("Maliza maagizo yote ya zamani ("+oldPend.length+")? / Mark all "+oldPend.length+" older orders as done?")) oldPend.forEach(o=>updateOrderStatus(o.id,"done")); }} style={{background:"transparent",border:"1.5px solid "+t.gr,color:t.gr,borderRadius:99,padding:"6px 10px",fontFamily:"sans-serif",fontSize:11,fontWeight:800,cursor:"pointer",flexShrink:0}}>✓ Maliza yote / All done</button>
         </div>
-        <button onClick={()=>updateOrderStatus(o.id,o.status==="done"?"pending":"done")} style={{background:o.status==="done"?t.bg4:t.gr,color:o.status==="done"?t.dim2:"#fff",border:"none",borderRadius:8,padding:"7px 11px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",flexShrink:0}}>
-          {o.status==="done"?"✓ Done":"Done / Maliza"}
-        </button>
-      </Card>)}
-      {td.length===0&&<p style={{textAlign:"center",padding:"2rem",color:t.dim2,fontFamily:"sans-serif",fontSize:13}}>No orders yet / Hakuna maagizo leo.</p>}
+        {oldPend.map(o=>renderOrder(o,true))}
+      </div>}
     </div>
   );
 }
@@ -5678,7 +5713,7 @@ function ChuoTab() {
         <ChuoBullet title="Rafu inayozunguka / The sliding shelf" body="Vipendwa vinateleza vyenyewe kama utepe wa dhahabu. Gusa tu — vinasimama mara moja, unaweza kutelezesha kulia/kushoto au kutumia mishale ‹ ›, na kubonyeza chakula chochote. Vinaanza tena sekunde 3 baada ya kuacha. / Favorites drift by themselves like the gold ribbon. Just touch — they stop at once, you can swipe left/right or use the ‹ › arrows, and tap any dish. They start again 3 seconds after you let go." />
         <ChuoBullet title="🎁 Ofa za Sasa / Current Offers" body="Ongeza ofa za tabu ya Zawadi: kichwa, maelezo, bei, na alama. Washa/zima kuonekana, au futa. / Add offers for the Zawadi tab: title, description, price and badge. Switch visibility on/off, or delete." />
         <ChuoBullet title="Bango la juu / Top banner" body="Bango la mwanzo ni video fupi (banner.mp4) yenye picha ya Jiko La Bibi kama kinga. Kubadilisha, pakia banner.mp4 mpya kwenye folda ya public kwenye GitHub. / The top banner is a short video (banner.mp4) with the Jiko La Bibi picture as backup. To change it, upload a new banner.mp4 into the public folder on GitHub." />
-        <ChuoBullet title="Saa za kufungua / Opening hours strip" body="Mstari juu unaonyesha 'Tumefunguliwa' saa 6 mchana hadi saa 5 usiku (12:00–23:00, saa za Dar es Salaam). Nje ya muda huo unasema 'Tumefunga, hadi Saa 6 mchana'. / The strip on top says open from 12:00 noon to 23:00 (Dar es Salaam time). Outside those hours it says 'Tumefunga, hadi Saa 6 mchana' (closed until 12 Noon)." />
+        <ChuoBullet title="Saa ya kufungua / Opening countdown" body="Leo ina kadi ya saa inayohesabu kwa sekunde: mgahawa ukiwa umefungwa inaonyesha muda uliobaki kufungua; ukiwa wazi inaonyesha muda uliobaki kufunga (12:00–23:00 saa za Dar es Salaam, pamoja na saa za ET). Tovuti ya wateja ina saa hiyo hiyo juu. / Leo has a live clock: when closed it counts down to opening, when open it counts down to closing (12:00–23:00 Dar time, with ET shown). The customer site shows the same clock on top." />
       </ChuoSection>
 
       <ChuoSection icon="🕒" color={t.gr} titleSw="Mahudhurio / Attendance" titleEn="Staff clock-in with PIN" isOpen={open==="kazi"} onToggle={()=>toggle("kazi")}>
