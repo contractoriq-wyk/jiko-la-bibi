@@ -5,6 +5,7 @@ import { useLang } from "../lang/LanguageContext";
 import { useCart } from "../cart/CartContext";
 import { menu } from "../data/menu";
 import { formatMoney } from "../utils/order";
+import { bizStatus, hms } from "../lib/bizHours";
 
 const GOLD = "#D4AF37", NAVY = "#0B1F45", NAVY2 = "#06132E";
 
@@ -29,28 +30,27 @@ function fromPrice(item, lang) {
   return formatMoney(item.price || 0);
 }
 
-/* ── Open / closed (Dar es Salaam time, 12:00 – 23:00) ── */
-function useOpenNow() {
-  const calc = () => {
-    try {
-      const parts = new Intl.DateTimeFormat("en-GB", { timeZone:"Africa/Dar_es_Salaam", hour:"2-digit", minute:"2-digit", hour12:false }).formatToParts(new Date());
-      const h = parseInt(parts.find(p => p.type === "hour").value, 10);
-      return h >= 12 && h < 23;
-    } catch (e) { return null; }
-  };
-  const [open, setOpen] = useState(calc);
-  useEffect(() => { const id = setInterval(() => setOpen(calc()), 60000); return () => clearInterval(id); }, []);
-  return open;
+/* ── Open / closed + live countdown (Dar es Salaam time, 12:00 – 23:00) ── */
+function useBiz() {
+  const [st, setSt] = useState(() => bizStatus());
+  useEffect(() => { const id = setInterval(() => setSt(bizStatus()), 1000); return () => clearInterval(id); }, []);
+  return st;
 }
 
 export function OpenStrip() {
   const { lang } = useLang();
-  const open = useOpenNow();
+  const sw = lang === "sw";
+  const st = useBiz();
+  const soon = st.open && st.secsLeft <= 3600;
+  const color = st.open ? (soon ? "#FFD27A" : "#6EE7A0") : "#FFB4A8";
+  const label = st.open
+    ? (sw ? "● Tumefunguliwa · tunafunga baada ya " : "● Open · closes in ")
+    : (sw ? "● Tumefunga · tunafungua baada ya " : "● Closed · opens in ");
   return (
     <div style={{ background:NAVY, color:"#FDF5E4", padding:"9px 14px", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:"4px 10px", fontFamily:"sans-serif", fontSize:12, borderBottom:"1px solid rgba(212,175,55,0.25)" }}>
       <span style={{ minWidth:0 }}>📍 <b>Goba Njia Nne</b>, Dar es Salaam</span>
-      <span style={{ flexShrink:0, fontWeight:700, color: open === null ? "rgba(253,245,228,0.6)" : open ? "#6EE7A0" : "#FFB4A8" }}>
-        {open === null ? "12:00 – 23:00" : open ? (lang === "sw" ? "● Tumefunguliwa" : "● Open now") : (lang === "sw" ? "● Tumefunga, hadi Saa 6 mchana" : "● We are closed until 12 Noon")}
+      <span style={{ flexShrink:0, fontWeight:700, color }}>
+        {label}<span style={{ fontVariantNumeric:"tabular-nums", letterSpacing:".5px" }}>{hms(st.secsLeft)}</span>
       </span>
     </div>
   );
