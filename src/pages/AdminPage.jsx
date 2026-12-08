@@ -4,6 +4,7 @@ import { business } from "../data/businessConfig";
 import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code-split, a dynamic import of the shared client breaks in production builds
 import { useAdmin } from "../admin/AdminContext";
 import { nextOffer, fmtDay, festivalFor } from "../lib/festivals";
+import { parseDelivery } from "../lib/delivery";
 import OpenClockCard, { OC_CSS } from "../components/OpenClockCard";
 
 /* ═══ THEME SYSTEM ═══ */
@@ -51,7 +52,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-67 · 8 Dec 2026, kifungo cha kufuta Agiza Tena";
+const APP_VERSION = "V4.0-68 · 8 Dec 2026, kuleta chakula kwa boda boda";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -2260,6 +2261,98 @@ function FestivalOfferCard(){
   );
 }
 
+/* ═══ DELIVERY (boda boda) — zones + fixed fees + rider list ═══ */
+const RIDERS_KEY="jiko-riders";
+function DeliveryCard(){
+  const {t}=useT();
+  const [on,setOn]=useState(true);
+  const [zones,setZones]=useState([]);
+  const [riders,setRiders]=useState(()=>{try{const r=JSON.parse(localStorage.getItem(RIDERS_KEY)||"[]");return Array.isArray(r)?r:[];}catch(e){return [];}});
+  const [note,setNote]=useState("");
+  const [ready,setReady]=useState(false);
+  const [setup,setSetup]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [msg,setMsg]=useState(null);
+  const [zn,setZn]=useState(""); const [zf,setZf]=useState("");
+  const [rn,setRn]=useState(""); const [rp,setRp]=useState("");
+  async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
+  useEffect(()=>{ (async()=>{
+    try{
+      const supabase=await sb();
+      const q=await supabase.from("site_flags").select("*").eq("id","main").maybeSingle();
+      const f=q.data;
+      if(q.error||(f&&!("delivery_zones" in f))) setSetup(false);
+      else if(f){ setOn(f.delivery_on!==false); setZones(Array.isArray(f.delivery_zones)?f.delivery_zones:[]); setNote(f.delivery_note||""); }
+      const b=await supabase.from("business_settings").select("delivery_riders").eq("id","main").maybeSingle();
+      if(!b.error&&b.data&&Array.isArray(b.data.delivery_riders)&&b.data.delivery_riders.length){ setRiders(b.data.delivery_riders); try{localStorage.setItem(RIDERS_KEY,JSON.stringify(b.data.delivery_riders));}catch(e){} }
+    }catch(e){ setSetup(false); }
+    setReady(true);
+  })(); },[]);
+  function flash(ok,m){ setMsg({ok,m}); setTimeout(()=>setMsg(null),5000); }
+  async function saveSite(nextOn,nextZones,nextNote){
+    setBusy(true);
+    try{
+      const supabase=await sb();
+      const clean=nextZones.map(z=>({name:String(z.name).trim().slice(0,60),fee:Math.max(0,Math.round(Number(z.fee)||0))})).filter(z=>z.name).slice(0,12);
+      const {error}=await supabase.from("site_flags").upsert({id:"main",delivery_on:nextOn,delivery_zones:clean,delivery_note:(nextNote||"").trim().slice(0,160)||null,updated_at:new Date().toISOString()});
+      if(error) throw error;
+      setOn(nextOn); setZones(clean); setSetup(true); flash(true,"✓ Imehifadhiwa / Saved");
+    }catch(e){ setSetup(false); flash(false,"✗ Endesha migration_delivery.sql kwanza / Run migration_delivery.sql first"); }
+    setBusy(false);
+  }
+  async function saveRiders(next){
+    setRiders(next); try{localStorage.setItem(RIDERS_KEY,JSON.stringify(next));}catch(e){}
+    try{ const supabase=await sb(); const {error}=await supabase.from("business_settings").update({delivery_riders:next}).eq("id","main"); if(error) throw error; flash(true,"✓ Madereva wamehifadhiwa / Riders saved"); }
+    catch(e){ flash(true,"✓ Imehifadhiwa kwenye simu hii / Saved on this phone (run migration_delivery.sql to sync)"); }
+  }
+  function addZone(){ const name=zn.trim(); const fee=Math.round(Number(zf)); if(!name||!(fee>=0)||zf==="") return; if(zones.some(z=>z.name.toLowerCase()===name.toLowerCase())||zones.length>=12) return; const next=[...zones,{name,fee}]; setZn(""); setZf(""); saveSite(on,next,note); }
+  function delZone(n){ saveSite(on,zones.filter(z=>z.name!==n),note); }
+  function addRider(){ const name=rn.trim(); const ph=waPhone(rp); if(!name||!ph||riders.length>=6) return; saveRiders([...riders,{name,phone:ph}]); setRn(""); setRp(""); }
+  function delRider(ph){ saveRiders(riders.filter(r=>r.phone!==ph)); }
+  const lab={fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold};
+  const inp={width:"100%",boxSizing:"border-box",padding:"9px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,fontFamily:"sans-serif",fontSize:13};
+  const pill=(act,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(act?c:t.border),background:act?c+"22":"transparent",color:act?c:t.dim2});
+  return (
+    <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <div style={lab}>🛵 KULETA CHAKULA (BODA BODA) / DELIVERY</div>
+      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 8px",lineHeight:1.5}}>Mteja anachagua eneo, anaona ada maalum, na <b>anamlipa dereva moja kwa moja</b> (si mapato ya mgahawa). Ukimaliza kupika, gusa 🛵 kwenye agizo kumwita dereva WhatsApp. / Customer picks an area, sees a fixed fee and <b>pays the rider directly</b>. When food is ready, tap 🛵 on the order to call a rider on WhatsApp.</p>
+      {!setup&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,margin:"0 0 8px",lineHeight:1.5}}>⚙️ Endesha <b>migration_delivery.sql</b> kwenye Supabase mara moja. / Run <b>migration_delivery.sql</b> once in Supabase.</p>}
+      <button disabled={!ready||busy} onClick={()=>saveSite(!on,zones,note)} style={{...pill(on,on?t.gr:t.rd),marginBottom:10,opacity:ready?1:0.5}}>{on?"🟢 KULETA IMEWASHWA / ON — bonyeza kuzima":"⚪ KULETA IMEZIMWA / OFF — bonyeza kuwasha"}</button>
+
+      <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,color:t.gold,marginBottom:4}}>📍 MAENEO NA ADA / AREAS AND FEES (hadi 12)</div>
+      {zones.length===0&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"0 0 8px"}}>Hakuna eneo bado — mteja ataandika mahali tu, mtakubaliana ada kwa simu. / No areas yet — customer just types an address and you agree the fee by phone.</p>}
+      {zones.map(z=>(
+        <div key={z.name} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border}}>
+          <span style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{z.name}</span>
+          <span style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.gold}}>{fmt(z.fee)}</span>
+          <button onClick={()=>delZone(z.name)} style={pill(false,t.rd)} aria-label={"Ondoa / Remove "+z.name}>✕</button>
+        </div>))}
+      <div style={{display:"flex",gap:6,margin:"8px 0"}}>
+        <input style={{...inp,flex:2}} value={zn} maxLength={60} placeholder="Eneo / Area (mf. Goba hadi km 2)" onChange={e=>setZn(e.target.value)} aria-label="Jina la eneo / Area name"/>
+        <input style={{...inp,flex:1,minWidth:0}} value={zf} inputMode="numeric" placeholder="Ada TZS" onChange={e=>setZf(e.target.value.replace(/[^0-9]/g,""))} aria-label="Ada ya kuleta TZS / Delivery fee TZS"/>
+        <button onClick={addZone} disabled={!zn.trim()||zf===""} style={{...pill(!!zn.trim()&&zf!=="",t.gr),opacity:zn.trim()&&zf!==""?1:0.5}}>OK</button>
+      </div>
+      <input style={{...inp,marginBottom:8}} maxLength={160} value={note} placeholder="Ujumbe kwa mteja (hiari) / Message to customer (optional)" onChange={e=>setNote(e.target.value)} aria-label="Ujumbe wa kuleta / Delivery message"/>
+      <button disabled={busy} onClick={()=>saveSite(on,zones,note)} style={pill(false,t.bl)}>💾 Hifadhi ujumbe / Save message</button>
+
+      <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,color:t.gold,margin:"14px 0 4px"}}>🏍️ MADEREVA WA BODA BODA (hadi 6) / YOUR BODA RIDERS</div>
+      {riders.length===0&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"0 0 8px"}}>Ongeza dereva 3–5 wanaosubiri karibu na mgahawa. / Add 3–5 riders who wait near the restaurant.</p>}
+      {riders.map(r=>(
+        <div key={r.phone} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border}}>
+          <span style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>🏍️ {r.name}</span>
+          <span style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim2}}>{r.phone}</span>
+          <button onClick={()=>delRider(r.phone)} style={pill(false,t.rd)} aria-label={"Ondoa / Remove "+r.name}>✕</button>
+        </div>))}
+      <div style={{display:"flex",gap:6,margin:"8px 0 0"}}>
+        <input style={{...inp,flex:1,minWidth:0}} value={rn} maxLength={40} placeholder="Jina / Name" onChange={e=>setRn(e.target.value)} aria-label="Jina la dereva / Rider name"/>
+        <input style={{...inp,flex:1,minWidth:0}} value={rp} inputMode="tel" placeholder="WhatsApp 07…" onChange={e=>setRp(e.target.value)} aria-label="Simu ya dereva / Rider phone"/>
+        <button onClick={addRider} disabled={!rn.trim()||!waPhone(rp)||riders.length>=6} style={{...pill(!!rn.trim()&&!!waPhone(rp),t.gr),opacity:rn.trim()&&waPhone(rp)?1:0.5}}>OK</button>
+      </div>
+      {msg&&<div role="status" style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:700,marginTop:8,color:msg.ok?t.gr:t.rd}}>{msg.m}</div>}
+    </Card>
+  );
+}
+
 function StorefrontTab(){
   const {t}=useT();
   const {allSales,customItems}=useAdmin();
@@ -2335,6 +2428,7 @@ function StorefrontTab(){
     <div style={{padding:"1rem"}}>
       <ShieldBanner sw="Tovuti Yetu" en="Website storefront"/>
       <FestivalOfferCard/>
+      <DeliveryCard/>
       {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>{err==="kind"?<>⚙️ Endesha <b>migration_storefront_drinks.sql</b> kwenye Supabase mara moja ili vinywaji vionekane. / Run <b>migration_storefront_drinks.sql</b> once in Supabase to publish drinks.</>:<>⚙️ Endesha <b>migration_storefront.sql</b> kwenye Supabase mara moja. / Run <b>migration_storefront.sql</b> once in Supabase.<br/><span style={{fontSize:10,color:t.rd}}>{err}</span></>}</p></Card>}
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
@@ -4302,6 +4396,44 @@ function drawStampCard(body){
   });
 }
 
+/* ── Call a boda rider on WhatsApp for a delivery order ── */
+function RiderSheet({o,onClose,onSent}){
+  const {t}=useT();
+  const d=parseDelivery(o.notes);
+  const nm=(o.customer||o.customer_name||"").trim();
+  const cph=waPhone(o.phone||o.customer_phone);
+  const [riders]=useState(()=>{try{const r=JSON.parse(localStorage.getItem(RIDERS_KEY)||"[]");return Array.isArray(r)?r:[];}catch(e){return [];}});
+  const [sel,setSel]=useState(riders[0]?riders[0].phone:"");
+  const [text,setText]=useState(()=>{
+    const feeTxt=d.zone?fmt(d.fee):"(kubaliana na mteja / agree with customer)";
+    return "Habari! Kuna oda ya kuleta kutoka Jiko La Bibi JJJ, Goba Njia Nne.\n"
+      +"Mteja: "+(nm||"—")+" · "+(o.phone||o.customer_phone||"—")+"\n"
+      +"Mahali: "+(d.address||"—")+(d.zone?" ("+d.zone+")":"")+"\n"
+      +"Chakula: "+(o.items||"—")+"\n"
+      +"Ada yako: "+feeTxt+" — mteja atakulipa akipokea. Tafadhali njoo kuchukua. Asante! 🛵";
+  });
+  const num=waPhone(sel);
+  const url=(num?"https://wa.me/"+num:"https://wa.me/")+"?text="+encodeURIComponent(text);
+  const chip=(act)=>({fontFamily:"sans-serif",fontSize:12,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(act?t.gold:t.border),background:act?t.gold+"22":"transparent",color:act?t.gold:t.dim});
+  return (
+    <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-label="Mwite dereva / Call a rider" style={{background:t.bg2||t.bg,borderRadius:"20px 20px 0 0",padding:"16px 14px 22px",width:"100%",maxWidth:520,maxHeight:"min(90vh,90dvh)",overflowY:"auto",boxShadow:"0 -10px 40px rgba(0,0,0,0.4)",fontFamily:"sans-serif",color:t.text}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:6}}>
+          <div style={{fontFamily:"Georgia,serif",fontSize:18,fontWeight:700,color:t.gold}}>🛵 Mwite dereva / Call a rider</div>
+          <button onClick={onClose} style={{...chip(true),flexShrink:0}}>✕ Funga</button>
+        </div>
+        <div style={{fontSize:11.5,color:t.dim2,marginBottom:8,overflowWrap:"anywhere"}}>{nm||"Mteja"} · {d.zone?d.zone+" · "+fmt(d.fee)+" → dereva / to rider":"Ada: kubaliana / agree fee"}</div>
+        {riders.length>0?<div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:8}}>
+          {riders.map(r=><button key={r.phone} onClick={()=>setSel(r.phone)} aria-pressed={sel===r.phone} style={chip(sel===r.phone)}>🏍️ {r.name}</button>)}
+        </div>:<div style={{background:t.gold+"18",border:"1px solid "+t.gold+"66",borderRadius:10,padding:"8px 10px",fontSize:12,color:t.text,marginBottom:8,lineHeight:1.4}}>Hakuna dereva aliyehifadhiwa. Utachagua mtu WhatsApp. Ongeza madereva kwenye Zaidi → Tovuti. / No riders saved — you will pick a contact in WhatsApp. Add riders in More → Tovuti.</div>}
+        <textarea value={text} onChange={e=>setText(e.target.value)} rows={7} aria-label="Ujumbe kwa dereva / Message to rider" style={{width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,fontFamily:"sans-serif",fontSize:13,lineHeight:1.45,resize:"vertical",outline:"none"}}/>
+        <button onClick={()=>{ window.open(url,"_blank"); onSent(o.id); }} style={{display:"block",width:"100%",marginTop:10,background:"#0F7A3F",color:"#fff",border:"none",borderRadius:12,padding:13,fontSize:14.5,fontWeight:800,cursor:"pointer",fontFamily:"sans-serif"}}>💬 Tuma kwa dereva WhatsApp / Send to rider</button>
+        <div style={{fontSize:10.5,color:t.dim2,marginTop:6,lineHeight:1.4}}>Dereva akishachukua, mjulishe mteja: gusa 💬 WhatsApp kwenye agizo kisha "Njiani". / Once the rider has left, tell the customer: tap 💬 WhatsApp on the order, then "On the way".</div>
+      </div>
+    </div>
+  );
+}
+
 /* ── WhatsApp follow-up sheet for an order ── */
 function FollowSheet({o,onClose,onSent}){
   const {t}=useT();
@@ -4370,7 +4502,7 @@ function FollowSheet({o,onClose,onSent}){
           <button onClick={shareCard} style={{display:"block",width:"100%",marginTop:8,background:"#0B1F45",color:"#D4AF37",border:"1.5px solid #D4AF37",borderRadius:12,padding:12,fontSize:13.5,fontWeight:800,cursor:"pointer",fontFamily:"sans-serif"}}>🖼️ Tuma kadi yenye muhuri 🦄 / Share stamped card</button>
           <div style={{fontSize:10.5,color:t.dim2,marginTop:4,lineHeight:1.4}}>Chagua WhatsApp kisha mteja. Kama haifunguki, picha inahifadhiwa — iambatanishe. / Pick WhatsApp, then the customer. If it does not open, the picture is saved — attach it.</div>
         </div>}
-        <button onClick={sendWA} disabled={!num} style={{display:"block",width:"100%",marginTop:10,background:num?"#0F7A3F":t.bg4,color:num?t.onGold:t.dim2,border:"none",borderRadius:12,padding:13,fontSize:14.5,fontWeight:800,cursor:num?"pointer":"default",fontFamily:"sans-serif"}}>💬 Tuma maandishi kwa WhatsApp / Send text on WhatsApp</button>
+        <button onClick={sendWA} disabled={!num} style={{display:"block",width:"100%",marginTop:10,background:num?"#0F7A3F":t.bg4,color:num?"#fff":t.dim2,border:"none",borderRadius:12,padding:13,fontSize:14.5,fontWeight:800,cursor:num?"pointer":"default",fontFamily:"sans-serif"}}>💬 Tuma maandishi kwa WhatsApp / Send text on WhatsApp</button>
         <div style={{display:"flex",gap:8,marginTop:8}}>
           <a href={num?"tel:+"+num:undefined} style={{flex:1,textAlign:"center",textDecoration:"none",border:"1.5px solid "+t.border,color:num?t.text:t.dim2,borderRadius:12,padding:"10px 6px",fontSize:12.5,fontWeight:700,opacity:num?1:.5}}>📞 Piga / Call</a>
           <a href={num?"sms:+"+num+"?&body="+encodeURIComponent(text):undefined} style={{flex:1,textAlign:"center",textDecoration:"none",border:"1.5px solid "+t.border,color:num?t.text:t.dim2,borderRadius:12,padding:"10px 6px",fontSize:12.5,fontWeight:700,opacity:num?1:.5}}>✉️ SMS</a>
@@ -4404,6 +4536,9 @@ function MaagizoTab() {
   },[orders]);
   const [show,setShow]=useState(false);
   const [fu,setFu]=useState(null);
+  const [rs,setRs]=useState(null);   // order whose boda rider sheet is open
+  const [rsent,setRsent]=useState(()=>{ try{ return JSON.parse(localStorage.getItem("jiko-rider-sent")||"{}"); }catch(e){ return {}; } });
+  function markRider(id){ const nx={...rsent,[id]:new Date().toISOString()}; setRsent(nx); try{ localStorage.setItem("jiko-rider-sent",JSON.stringify(nx)); }catch(e){} }
   const [fmap,setFmap]=useState(()=>{ try{ return JSON.parse(localStorage.getItem("jiko-followed")||"{}"); }catch(e){ return {}; } });
   async function markFollowed(id){
     const at=new Date().toISOString();
@@ -4443,8 +4578,14 @@ function MaagizoTab() {
           <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginTop:1}}>{withDate?new Date(o.created_at||o.time).toLocaleDateString("en-US",{timeZone:BIZ_TZ,month:"short",day:"numeric"})+" · ":""}{new Date(o.created_at||o.time).toLocaleTimeString("sw",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:BIZ_TZ})} · {o.service}{(o.phone||o.customer_phone)?" · "+(o.phone||o.customer_phone):""}</div>
           <div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,marginTop:4}}>{o.items}</div>
           {o.total>0&&<div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.gold,marginTop:4}}>{fmt(o.total)}</div>}
-          {(o.phone||o.customer_phone)&&<div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:6,marginTop:8}}>
-            <button onClick={()=>setFu(o)} style={{background:"#0F7A3F",color:"#fff",border:"none",borderRadius:99,padding:"7px 13px",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"sans-serif"}}>💬 WhatsApp</button>
+          {o.service==="delivery"&&(()=>{ const d=parseDelivery(o.notes); return <div style={{marginTop:6,background:t.gold+"14",border:"1px solid "+t.gold+"55",borderRadius:9,padding:"6px 9px",fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.45,overflowWrap:"anywhere"}}>
+            <b>🛵 Kuletewa / Delivery</b>{d.zone?" · "+d.zone:""}{d.zone?" · ada "+fmt(d.fee)+" → dereva / to rider":""}
+            {d.address&&<div>📍 {d.address}</div>}
+          </div>; })()}
+          {(o.phone||o.customer_phone||o.service==="delivery")&&<div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:6,marginTop:8}}>
+            {o.service==="delivery"&&<button onClick={()=>setRs(o)} style={{background:t.gold,color:t.onGold,border:"none",borderRadius:99,padding:"7px 13px",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"sans-serif"}}>🛵 Dereva / Rider</button>}
+            {rsent[o.id]&&<span style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2}}>🛵 Dereva ameitwa / Rider called · {ago(rsent[o.id])}</span>}
+            {(o.phone||o.customer_phone)&&<button onClick={()=>setFu(o)} style={{background:"#0F7A3F",color:"#fff",border:"none",borderRadius:99,padding:"7px 13px",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"sans-serif"}}>💬 WhatsApp</button>}
             {(o.followed_at||fmap[o.id])&&<span style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2}}>📨 Ilifuatiliwa / Followed up · {ago(fmap[o.id]||o.followed_at)}</span>}
           </div>}
         </div>
@@ -4510,6 +4651,7 @@ function MaagizoTab() {
         </div>}
       </div>
       {fu&&<FollowSheet o={fu} onClose={()=>setFu(null)} onSent={markFollowed}/>}
+      {rs&&<RiderSheet o={rs} onClose={()=>setRs(null)} onSent={markRider}/>}
     </div>
   );
 }
