@@ -22,6 +22,18 @@ const DEFAULT_FAVS = ["wali-combo","ugali-combo","pilau-nyama","supu-kongoro"];
 
 export const SERVICE_KEY = "jiko-service";
 const byId = Object.fromEntries(menu.map(m => [m.id, m]));
+// find the menu dish for a saved order line: by id first, then by its Kiswahili / English name (older saved lines)
+const byName = Object.fromEntries(menu.flatMap(m => [[m.name.sw, m], [m.name.en, m]]));
+function dishOf(l) {
+  if (!l) return null;
+  if (byId[l.itemId]) return byId[l.itemId];
+  const n = l.name;
+  return (n && (byName[n.sw] || byName[n.en])) || null;
+}
+function photoOf(l) {
+  const m = dishOf(l);
+  return (m && (FAV_PHOTO[m.id] || m.photo)) || l.photo || null;
+}
 
 function fromPrice(item, lang) {
   if (item.sizes && item.sizes.length) {
@@ -76,7 +88,7 @@ export function saveLastOrder(cart) {
     const seen = new Set(), lines = [];
     for (const l of cart) {
       const k = [l.itemId, l.sizeId || "", l.choiceId || ""].join("|");
-      if (!seen.has(k)) { seen.add(k); lines.push({ ...l, qty:1 }); }
+      if (!seen.has(k)) { seen.add(k); lines.push({ ...l, qty:1, photo: photoOf(l) || undefined, emoji: (dishOf(l) && dishOf(l).emoji) || undefined }); }
     }
     if (lines.length) localStorage.setItem(LAST_KEY, JSON.stringify(lines.slice(0, 8)));
   } catch (e) {}
@@ -94,14 +106,15 @@ export function OrderAgain() {
       <h3 style={{ margin:"0 14px 8px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Agiza Tena" : "Order Again"}</h3>
       <div style={{ display:"flex", gap:10, overflowX:"auto", padding:"2px 14px 8px", scrollSnapType:"x proximity" }}>
         {lines.map((l, i) => {
-          const m = byId[l.itemId];
+          const m = dishOf(l);
+          const pic = photoOf(l);
           const label = (l.name && (l.name[lang] || l.name.sw)) || "";
           const sub = [l.sizeLabel && (l.sizeLabel[lang] || l.sizeLabel.sw || l.sizeLabel), l.choiceLabel && (l.choiceLabel[lang] || l.choiceLabel.sw || l.choiceLabel)].filter(x => typeof x === "string" && x).join(" · ");
           return (
             <div key={i} style={{ flex:"0 0 210px", scrollSnapAlign:"start", background:"#fff", borderRadius:14, padding:12, boxShadow:"0 2px 10px rgba(11,31,69,0.08)", border:"1px solid rgba(212,175,55,0.2)", display:"flex", flexDirection:"column" }}>
               <div style={{ display:"flex", gap:10, alignItems:"center" }}>
                 <div style={{ width:52, height:52, borderRadius:10, background:"#F9F3E8", overflow:"hidden", flexShrink:0, display:"grid", placeItems:"center", fontSize:26 }}>
-                  {m && (FAV_PHOTO[m.id] || m.photo) ? <img src={FAV_PHOTO[m.id] || m.photo} alt="" width={52} height={52} style={{ objectFit:"cover", width:52, height:52 }} onError={e => { e.target.style.display = "none"; }} /> : (m && m.emoji) || "🍽️"}
+                  {pic ? <img src={pic} alt="" width={52} height={52} style={{ objectFit:"cover", width:52, height:52 }} onError={e => { e.target.style.display = "none"; if (e.target.parentNode) e.target.parentNode.appendChild(document.createTextNode((m && m.emoji) || l.emoji || "🍽️")); }} /> : (m && m.emoji) || l.emoji || "🍽️"}
                 </div>
                 <div style={{ minWidth:0 }}>
                   <div style={{ fontFamily:"sans-serif", fontSize:12.5, fontWeight:700, color:NAVY, lineHeight:1.25, display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }}>{label}</div>
