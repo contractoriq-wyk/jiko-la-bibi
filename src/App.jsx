@@ -8,7 +8,7 @@ import BottomNav   from "./components/BottomNav";
 import Footer       from "./components/Footer";
 import MenuDrawer   from "./components/MenuDrawer";
 import RewardsPage  from "./components/RewardsPage";
-import { OpenStrip, ServiceButtons, OrderAgain, Favorites } from "./components/Showcase";
+import { OpenStrip, OpenClockFront, ServiceButtons, OrderAgain, Favorites } from "./components/Showcase";
 import ItemModal    from "./components/ItemModal";
 import CartDrawer   from "./components/CartDrawer";
 import CheckoutModal from "./components/CheckoutModal";
@@ -85,6 +85,7 @@ function HomePage({ onPick, goMenu }) {
       <OpenStrip />
       <Hero compact />
       <ServiceButtons goMenu={goMenu} />
+      <OpenClockFront />
       <OrderAgain />
       <Favorites onPick={onPick} />
       <div style={{ background:"linear-gradient(90deg,#b8900a,#D4AF37,#f7e8a0,#D4AF37,#b8900a)", overflow:"hidden", padding:"10px 0", boxShadow:"0 2px 12px rgba(212,175,55,0.3)" }}>
