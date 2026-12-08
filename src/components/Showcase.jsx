@@ -44,8 +44,8 @@ export function OpenStrip() {
   const soon = st.open && st.secsLeft <= 3600;
   const color = st.open ? (soon ? "#FFD27A" : "#6EE7A0") : "#FFB4A8";
   const label = st.open
-    ? (sw ? "● Tumefunguliwa · tunafunga baada ya " : "● Open · closes in ")
-    : (sw ? "● Tumefunga · tunafungua baada ya " : "● Closed · opens in ");
+    ? (st.secsLeft <= 600 ? "🏃 " : soon ? "⏳ " : "🔥 ") + (sw ? "Tumefunguliwa · tunafunga baada ya " : "Open · closes in ")
+    : (st.secsLeft <= 3600 ? "🚀 " : "🌙 ") + (sw ? "Tumefunga · tunafungua baada ya " : "Closed · opens in ");
   return (
     <div style={{ background:NAVY, color:"#FDF5E4", padding:"9px 14px", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:"4px 10px", fontFamily:"sans-serif", fontSize:12, borderBottom:"1px solid rgba(212,175,55,0.25)" }}>
       <span style={{ minWidth:0 }}>📍 <b>Goba Njia Nne</b>, Dar es Salaam</span>
