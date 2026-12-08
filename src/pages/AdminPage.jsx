@@ -9,27 +9,27 @@ import OpenClockCard, { OC_CSS } from "../components/OpenClockCard";
 /* ═══ THEME SYSTEM ═══ */
 const LIGHT = {
   bg:"#F0F4F8", bg2:"#FFFFFF", bg3:"#E8EEF6", bg4:"rgba(11,31,69,0.04)",
-  text:"#0B1F45", dim:"rgba(11,31,69,0.6)", dim2:"rgba(11,31,69,0.35)",
-  gold:"#B8860B", gold2:"#D4AF37", gr:"#1B7A20", rd:"#C62828", bl:"#1565C0", pu:"#7B1FA2",
+  text:"#0B1F45", dim:"rgba(11,31,69,0.76)", dim2:"rgba(11,31,69,0.66)",
+  gold:"#7E5A00", gold2:"#D4AF37", gr:"#16691B", rd:"#C62828", bl:"#1565C0", pu:"#7B1FA2",
   border:"rgba(11,31,69,0.12)", cardBg:"#FFFFFF",
   cardShadow:"0 2px 20px rgba(11,31,69,0.08)",
   cardBorder:"1px solid rgba(11,31,69,0.1)",
   header:"rgba(255,255,255,0.95)", tabBar:"#FFFFFF",
   pinBg:"linear-gradient(135deg,#0B1F45,#1565C0)",
   heroBg:"linear-gradient(135deg,#0B1F45,#1a3a6e)",
-  inputBg:"#FFFFFF", inputColor:"#0B1F45",
+  inputBg:"#FFFFFF", inputColor:"#0B1F45", onGold:"#FFFFFF", goldInk:"#7E5A00", onGr:"#FFFFFF", onRd:"#FFFFFF", waInk:"#0B6232",
 };
 const DARK = {
   bg:"#030B18", bg2:"#071428", bg3:"#0B1E3A", bg4:"rgba(255,255,255,0.04)",
-  text:"#FFFFFF", dim:"rgba(255,255,255,0.6)", dim2:"rgba(255,255,255,0.3)",
-  gold:"#D4AF37", gold2:"#FFD700", gr:"#00C851", rd:"#FF3D57", bl:"#2979FF", pu:"#CE93D8",
+  text:"#FFFFFF", dim:"rgba(255,255,255,0.74)", dim2:"rgba(255,255,255,0.56)",
+  gold:"#D4AF37", gold2:"#FFD700", gr:"#00C851", rd:"#FF3D57", bl:"#5B9BFF", pu:"#CE93D8",
   border:"rgba(212,175,55,0.18)", cardBg:"rgba(255,255,255,0.04)",
   cardShadow:"0 8px 32px rgba(0,0,0,0.35)",
   cardBorder:"1px solid rgba(212,175,55,0.15)",
   header:"rgba(7,20,40,0.97)", tabBar:"rgba(7,20,40,0.95)",
   pinBg:"radial-gradient(ellipse at 30% 20%,#1a0a00,#030B18 60%)",
   heroBg:"linear-gradient(135deg,#0B1F45,#071428)",
-  inputBg:"rgba(255,255,255,0.06)", inputColor:"#FFFFFF",
+  inputBg:"rgba(255,255,255,0.06)", inputColor:"#FFFFFF", onGold:"#1a1200", goldInk:"#7E5A00", onGr:"#04210f", onRd:"#2a0007", waInk:"#4ADE80",
 };
 const ThemeCtx = createContext({t:LIGHT, dark:false, toggle:()=>{}});
 const useT = () => useContext(ThemeCtx);
@@ -51,7 +51,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-63 · 7 Dec 2026, Saa hai kwenye tovuti";
+const APP_VERSION = "V4.0-65 · 7 Dec 2026, Zaidi ya Fold, usomaji na ukaguzi";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -146,7 +146,7 @@ function Chip({label, value, color, icon}) {
   return (
     <div style={{background:color+"14",border:"1px solid "+color+"30",borderRadius:12,padding:"11px 13px",position:"relative",overflow:"hidden"}}>
       <div style={{position:"absolute",top:8,right:10,fontSize:16,opacity:0.15}}>{icon}</div>
-      <div style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:color+"99",textTransform:"uppercase",letterSpacing:"1px",marginBottom:4}}>{label}</div>
+      <div style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:color,textTransform:"uppercase",letterSpacing:"1px",marginBottom:4}}>{label}</div>
       <div style={{fontFamily:"Georgia,serif",fontSize:"19px",fontWeight:900,color}}>{value}</div>
     </div>
   );
@@ -444,7 +444,7 @@ function EditModal({type, record, onSave, onDelete, onClose}) {
             <input type="number" value={amount} onChange={e=>setAmount(e.target.value)} style={inp}/>
             <label style={{display:"block",fontSize:"10px",fontFamily:"sans-serif",fontWeight:700,color:t.dim2,textTransform:"uppercase",marginBottom:5}}>Category / Aina</label>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:5,marginBottom:10}}>
-              {[["gas","Gas/Gesi"],["staff","Staff/Wafanyakazi"],["ingredients","Ingredients/Malighafi"],["rent","Rent/Pango"],["bulk_ingredients","Bulk Ingredients"],["bulk_cold_drinks","Cold Drinks/Baridi"],["bulk_beer","Beer/Bia"],["bulk_spirits","Gin & Spirits"],["equipment","Equipment/Vifaa"],["marketing","Marketing"],["other","Other/Nyingine"]].map(([k,l])=>(
+              {[["gas","Gas/Gesi"],["utilities","Umeme-Maji/Utilities"],["staff","Staff/Wafanyakazi"],["ingredients","Ingredients/Malighafi"],["rent","Rent/Pango"],["bulk_ingredients","Bulk Ingredients"],["bulk_cold_drinks","Cold Drinks/Baridi"],["bulk_beer","Beer/Bia"],["bulk_spirits","Gin & Spirits"],["equipment","Equipment/Vifaa"],["marketing","Marketing"],["other","Other/Nyingine"]].map(([k,l])=>(
                 <button key={k} onClick={()=>setCat(k)} style={{padding:"6px 8px",borderRadius:8,border:"1px solid "+(cat===k?t.gold:t.border),background:cat===k?t.gold+"18":"transparent",color:cat===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"10px",fontWeight:cat===k?700:400,cursor:"pointer"}}>{l}</button>
               ))}
             </div>
@@ -457,13 +457,13 @@ function EditModal({type, record, onSave, onDelete, onClose}) {
         )}
         <label style={{display:"block",fontSize:"10px",fontFamily:"sans-serif",fontWeight:700,color:t.dim2,textTransform:"uppercase",marginBottom:5}}>Date / Tarehe</label>
         <input type="date" value={date} onChange={e=>setDate(e.target.value)} style={{...inp,marginBottom:14}}/>
-        <button onClick={doSave} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:"#fff",border:"none",borderRadius:10,padding:12,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:8}}>
+        <button onClick={doSave} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:10,padding:12,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:8}}>
           Save Changes / Hifadhi
         </button>
         {!confirm
           ?<button onClick={()=>setConfirm(true)} style={{width:"100%",background:t.rd+"14",color:t.rd,border:"1px solid "+t.rd+"44",borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>Delete / Futa</button>
           :<div style={{display:"flex",gap:8}}>
-            <button onClick={()=>{onDelete(record.id);onClose();}} style={{flex:1,background:t.rd,color:"#fff",border:"none",borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>Confirm Delete</button>
+            <button onClick={()=>{onDelete(record.id);onClose();}} style={{flex:1,background:t.rd,color:t.onRd,border:"none",borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>Confirm Delete</button>
             <button onClick={()=>setConfirm(false)} style={{flex:1,background:t.bg4,color:t.dim,border:"none",borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:12,cursor:"pointer"}}>Cancel</button>
           </div>
         }
@@ -542,7 +542,7 @@ function totPrice(item,secName){
 }
 const CLS_META={food:{l:"🍛 Chakula / Food"},soft:{l:"🥤 Visivyo na Pombe / Non-alcoholic"},beer:{l:"🍺 Bia / Beer"},spirits:{l:"🥃 Pombe Kali / Gin & Spirits"}};
 const COST_CAT_LABEL={
-  gas:"Gas/Gesi",staff:"Staff/Wafanyakazi",ingredients:"Ingredients/Malighafi",bulk_ingredients:"Bulk Ingredients",
+  gas:"Gas/Gesi",utilities:"Umeme-Maji/Utilities",staff:"Staff/Wafanyakazi",ingredients:"Ingredients/Malighafi",bulk_ingredients:"Bulk Ingredients",
   rent:"Rent/Pango",equipment:"Equipment/Vifaa",marketing:"Marketing",other:"Nyingine/Other",bulk_other:"Other Bulk",
   bulk_cold_drinks:"Cold Drinks/Vinywaji Baridi",bulk_beer:"Beer/Bia",bulk_spirits:"Gin & Spirits/Pombe Kali",
   matengenezo:"Matengenezo/Maintenance",
@@ -695,7 +695,7 @@ function ReportPreviewModal({text, onClose}) {
         </p>
         <div style={{display:"flex",gap:8}}>
           <button onClick={onClose} style={{flex:1,background:t.bg4,color:t.dim,border:"none",borderRadius:10,padding:12,fontSize:13,fontWeight:700,cursor:"pointer"}}>Funga / Close</button>
-          <button onClick={()=>{sendTextToWhatsApp(text);onClose();}} style={{flex:2,background:"rgba(37,211,102,0.15)",color:"#25d366",border:"1px solid rgba(37,211,102,0.4)",borderRadius:10,padding:12,fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+          <button onClick={()=>{sendTextToWhatsApp(text);onClose();}} style={{flex:2,background:"rgba(37,211,102,0.15)",color:t.waInk,border:"1px solid rgba(37,211,102,0.4)",borderRadius:10,padding:12,fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
             <i className="ti ti-brand-whatsapp"/>Tuma Sasa / Send Now
           </button>
         </div>
@@ -708,12 +708,31 @@ function ReportPreviewModal({text, onClose}) {
 /* ═══ TAB 1: LEO ═══ */
 // ═══ MUHTASARI WA HARAKA / QUICK LOOK — big tap tiles at the top of Leo: who is working, orders waiting, sold out, new feedback, festival ═══
 // ═══ RunCostCard — what it costs to run Mgahawa, WITH and WITHOUT staff salary (Tanzania calendar month) ═══
+// Cost groups for the Cost-to-Run card. Anything not listed counts as an operating cost.
+const CG_FOOD=new Set(["ingredients","bulk_ingredients"]);
+const CG_DRINK=new Set(["bulk_cold_drinks","bulk_beer","bulk_spirits"]);
+const CG_UTIL=new Set(["utilities"]);
+const CG_GAS=new Set(["gas"]);
+const CG_RENT=new Set(["rent"]);
+const CG_EQUIP=new Set(["equipment"]);
 function RunCostCard(){
   const {t}=useT();
   const {fetchRange}=useAdmin();
   const [mo,setMo]=useState(0);               // 0 = this month, -1 = last month
   const [d,setD]=useState(null);
   const [busy,setBusy]=useState(false);
+  const [fx,setFx]=useState([]);               // monthly fixed items (lease etc.)
+  const [fxOk,setFxOk]=useState(true);
+  const [showFx,setShowFx]=useState(false);
+  const [nf,setNf]=useState({name:"Kodi ya jengo / Lease",amount:"",months:"12",start:today().slice(0,7)});
+  const [fxErr,setFxErr]=useState("");
+  const [tick,setTick]=useState(0);
+  useEffect(()=>{ let dead=false; (async()=>{
+    try{ const {supabase}=await Promise.resolve(SUPA); if(!supabase) return;
+      const r=await supabase.from("monthly_overheads").select("*").order("created_at",{ascending:true});
+      if(dead) return; if(r.error){ setFxOk(false); setFx([]); } else { setFxOk(true); setFx(r.data||[]); }
+    }catch(e){ if(!dead) setFxOk(false); }
+  })(); return ()=>{dead=true}; },[tick]);
   useEffect(()=>{ let dead=false; (async()=>{
     setBusy(true);
     try{
@@ -725,21 +744,43 @@ function RunCostCard(){
       const isNow=mo===0; const dayNow=Number(today().split("-")[2]);
       const r=await fetchRange(ym+"-01",ym+"-"+String(last).padStart(2,"0"));
       const sales=(r.sales||[]).reduce((a,x)=>a+(Number(x.total_price)||0),0);
-      let staff=0, other=0;
-      (r.costs||[]).forEach(c=>{ const n=Number(c.amount)||0; if(c.category==="staff") staff+=n; else other+=n; });
-      if(!dead) setD({sales,staff,other,days:isNow?dayNow:last,ym});
+      const g={staff:0,food:0,drink:0,util:0,gas:0,rent:0,other:0,equip:0}; const equipList=[];
+      (r.costs||[]).forEach(c=>{ const n=Number(c.amount)||0, k=c.category;
+        if(k==="staff") g.staff+=n; else if(CG_FOOD.has(k)) g.food+=n; else if(CG_DRINK.has(k)) g.drink+=n;
+        else if(CG_UTIL.has(k)) g.util+=n; else if(CG_GAS.has(k)) g.gas+=n; else if(CG_RENT.has(k)) g.rent+=n;
+        else if(CG_EQUIP.has(k)){ g.equip+=n; equipList.push({n:c.description||"Vifaa",a:n}); }
+        else g.other+=n; });
+      if(!dead) setD({sales,g,equipList,days:isNow?dayNow:last,dim:last,ym,isNow});
     }catch(e){ if(!dead) setD(null); }
     if(!dead) setBusy(false);
   })(); return ()=>{dead=true}; },[mo]);
   const money=n=>Math.round(Number(n)||0).toLocaleString("en-US")+" TZS";
   const pill=on=>({fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,padding:"7px 12px",borderRadius:99,cursor:"pointer",border:"1.5px solid "+(on?t.gold:t.border),background:on?t.gold+"22":"transparent",color:on?t.gold:t.dim});
-  const row=(label,val,color,big)=>(
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
-      <span style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,lineHeight:1.35,minWidth:0}}>{label}</span>
-      <b style={{fontFamily:"Georgia,serif",fontSize:big?17:14,color:color||t.text,whiteSpace:"nowrap"}}>{val}</b>
+  const row=(label,val,color,big,indent)=>(
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,padding:"6px 0 6px "+(indent?12:0)+"px",borderTop:"1px solid "+t.border}}>
+      <span style={{fontFamily:"sans-serif",fontSize:indent?11.5:12,color:indent?t.dim2:t.dim,lineHeight:1.35,minWidth:0}}>{label}</span>
+      <b style={{fontFamily:"Georgia,serif",fontSize:big?17:(indent?13:14),color:color||t.text,whiteSpace:"nowrap"}}>{val}</b>
     </div>);
-  const total=d?d.other+d.staff:0;
-  const pNo=d?d.sales-d.other:0, pYes=d?d.sales-total:0;
+  const head=(txt,c)=><div style={{fontFamily:"sans-serif",fontSize:9.5,fontWeight:800,letterSpacing:"1px",color:c||t.gold,margin:"10px 0 1px"}}>{txt}</div>;
+  // monthly share of each fixed item for the month on screen (prorated for the days so far this month)
+  const fxShare=d?fx.filter(x=>{ const st=String(x.start_month||""); if(!st) return false; const [sy,sm]=st.split("-").map(Number); const [y,m]=d.ym.split("-").map(Number); const idx=(y-sy)*12+(m-sm); return idx>=0&&idx<(Number(x.months)||1); }).map(x=>({...x,share:(Number(x.amount)||0)/Math.max(1,Number(x.months)||1)})):[];
+  const fxMonth=fxShare.reduce((a,x)=>a+x.share,0);
+  const fxUsed=d?(d.isNow?fxMonth*d.days/d.dim:fxMonth):0;
+  const g=d?d.g:null;
+  const oper=g?g.util+g.gas+g.rent+g.other+fxUsed:0;
+  const prod=g?g.food+g.drink:0;
+  const noSal=prod+oper, withSal=noSal+(g?g.staff:0);
+  const pNo=d?d.sales-noSal:0, pYes=d?d.sales-withSal:0, pEq=d?pYes-g.equip:0;
+  async function addFx(){
+    setFxErr(""); const amt=Number(String(nf.amount).replace(/[^0-9.]/g,"")); const mon=Math.max(1,parseInt(nf.months)||1);
+    if(!nf.name.trim()||!amt){ setFxErr("Jaza jina na kiasi / Fill name and amount"); return; }
+    try{ const {supabase}=await Promise.resolve(SUPA); const r=await supabase.from("monthly_overheads").insert({name:nf.name.trim(),kind:"lease",amount:amt,months:mon,start_month:nf.start||today().slice(0,7)});
+      if(r.error){ setFxErr("Bado haijawashwa — endesha SQL ya 'monthly_overheads' / Not enabled yet — run the monthly_overheads SQL"); return; }
+      setNf({...nf,amount:""}); setTick(x=>x+1);
+    }catch(e){ setFxErr("Imeshindikana / Failed"); }
+  }
+  async function delFx(id){ try{ const {supabase}=await Promise.resolve(SUPA); await supabase.from("monthly_overheads").delete().eq("id",id); setTick(x=>x+1);}catch(e){} }
+  const inp={width:"100%",boxSizing:"border-box",padding:"8px 10px",borderRadius:9,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,fontFamily:"sans-serif",fontSize:12.5,outline:"none"};
   return (
     <div style={{background:t.card||"transparent",border:"1.5px solid "+t.gold+"55",borderRadius:14,padding:"12px 12px 8px",marginBottom:10}}>
       <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>💰 GHARAMA ZA KUENDESHA MGAHAWA / COST TO RUN</div>
@@ -748,14 +789,51 @@ function RunCostCard(){
         <button onClick={()=>setMo(-1)} style={pill(mo===-1)}>Uliopita / Last</button>
       </div>
       {!d?<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:"8px 0"}}>{busy?"Inapakia… / Loading…":"Hakuna data / No data"}</p>:(<>
-        {row("Mauzo / Sales",money(d.sales),t.gr)}
-        {row("🍳 Gharama BILA mshahara / Running cost WITHOUT salary",money(d.other),t.rd)}
-        {row("👥 Mishahara ya wafanyakazi / Staff salaries",money(d.staff),t.rd)}
-        {row("🧮 Gharama ZOTE NA mshahara / Total cost WITH salary",money(total),t.rd,true)}
+        {row("Mauzo / Sales",money(d.sales),t.gr,true)}
+        {head("🍛 BIDHAA (CHAKULA NA VINYWAJI) / PRODUCT COST")}
+        {row("🍛 Chakula (malighafi) / Food ingredients",money(g.food),t.text,false,true)}
+        {row("🥤 Vinywaji (stock) / Drinks stock",money(g.drink),t.text,false,true)}
+        {row("Jumla ya bidhaa / Product total",money(prod),t.rd)}
+        {head("⚙️ UENDESHAJI — KILA MWEZI / OPERATING — MONTHLY")}
+        {row("⚡ Umeme, maji, intaneti / Utilities",money(g.util),t.text,false,true)}
+        {row("🔥 Gesi / Gas",money(g.gas),t.text,false,true)}
+        {row("🏠 Pango (Ingiza) / Rent logged",money(g.rent),t.text,false,true)}
+        {fxShare.map(x=>row("📜 "+x.name+" ("+money(x.share)+" / mwezi)",money(d.isNow?x.share*d.days/d.dim:x.share),t.text,false,true))}
+        {row("🛠️ Matengenezo, masoko, nyingine / Maintenance, marketing, other",money(g.other),t.text,false,true)}
+        {row("Jumla ya uendeshaji / Operating total",money(oper),t.rd)}
+        {d.isNow&&fxShare.length>0&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"2px 0 0",lineHeight:1.4}}>Kodi imegawanywa kwa siku {d.days} kati ya {d.dim}. / Lease counted for {d.days} of {d.dim} days.</p>}
+        {head("👥 MISHAHARA / SALARIES")}
+        {row("👥 Mishahara ya wafanyakazi / Staff salaries",money(g.staff),t.rd)}
+        {head("📊 MUHTASARI / SUMMARY")}
+        {row("🍳 Gharama BILA mshahara / Running cost WITHOUT salary",money(noSal),t.rd)}
+        {row("🧮 Gharama ZOTE NA mshahara / Total cost WITH salary",money(withSal),t.rd,true)}
         {row("✅ Faida BILA mshahara / Profit WITHOUT salary",money(pNo),pNo>=0?t.gr:t.rd,true)}
         {row("✅ Faida NA mshahara / Profit WITH salary",money(pYes),pYes>=0?t.gr:t.rd,true)}
-        {row("📆 Wastani kwa siku / Avg cost per day (siku "+d.days+")",money(total/Math.max(1,d.days)),t.text)}
-        <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"6px 0 2px",lineHeight:1.45}}>Mishahara = gharama zilizoandikwa kama 'Wafanyakazi' kwenye Ingiza. Siku ni za Tanzania. / Salaries = costs logged as 'Staff' in Ingiza. Days follow Tanzania time.</p>
+        {row("📆 Wastani kwa siku (NA mshahara) / Avg per day (siku "+d.days+")",money(withSal/Math.max(1,d.days)),t.text)}
+        <div style={{margin:"10px 0 2px",padding:"8px 10px",border:"1.5px dashed "+t.gold+"88",borderRadius:10}}>
+          <div style={{fontFamily:"sans-serif",fontSize:9.5,fontWeight:800,letterSpacing:"1px",color:t.gold}}>🧰 VIFAA (SI VYA KULA) — TOFAUTI / EQUIPMENT — SEPARATE</div>
+          <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"2px 0 4px",lineHeight:1.4}}>TV, kamera, jiko, n.k. Ni manunuzi ya mara moja — haziingii kwenye gharama za uendeshaji hapo juu. / TVs, cameras, stoves, etc. One-off purchases — not counted in the operating cost above.</div>
+          {d.equipList.slice(0,6).map((e,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:11.5,color:t.dim}}><span style={{minWidth:0,overflowWrap:"anywhere"}}>• {e.n}</span><span style={{whiteSpace:"nowrap"}}>{money(e.a)}</span></div>)}
+          {d.equipList.length>6&&<div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2}}>+ {d.equipList.length-6} zaidi / more</div>}
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,borderTop:"1px solid "+t.border,marginTop:4,paddingTop:5}}><span style={{fontFamily:"sans-serif",fontSize:12,color:t.dim}}>Jumla ya vifaa / Equipment total</span><b style={{fontFamily:"Georgia,serif",fontSize:15,color:t.text}}>{money(g.equip)}</b></div>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,paddingTop:4}}><span style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim}}>Faida NA mshahara, baada ya vifaa / Profit after equipment</span><b style={{fontFamily:"Georgia,serif",fontSize:15,color:pEq>=0?t.gr:t.rd,whiteSpace:"nowrap"}}>{money(pEq)}</b></div>
+        </div>
+        <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"6px 0 2px",lineHeight:1.45}}>Aina zinatoka kwenye Ingiza (Chakula, Gesi, Umeme, Pango, Vifaa…). Siku ni za Tanzania. / Groups come from the Ingiza categories. Days follow Tanzania time.</p>
+        <button onClick={()=>setShowFx(v=>!v)} style={{...pill(showFx),marginTop:4,marginBottom:6}}>{showFx?"✕ Funga":"📜 Kodi / Lease — gharama za kila mwezi"}</button>
+        {showFx&&<div style={{padding:"4px 0 8px"}}>
+          <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 6px",lineHeight:1.45}}>Weka kodi ya muda mrefu hapa — inagawanywa kwa miezi kiotomatiki (mfano 6,000,000 kwa miezi 12 = 500,000 kwa mwezi). Kama tayari unaandika 'Pango' kwenye Ingiza kila mwezi, usiliongeze hapa tena. / Add a long lease here — it is split into months automatically (e.g. 6,000,000 over 12 months = 500,000/month). If you already log 'Rent' in Ingiza every month, don't add it here too.</p>
+          {!fxOk&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,marginBottom:6}}>⚠ Jedwali la kodi bado halijawashwa (SQL). / The lease table is not enabled yet (SQL).</div>}
+          {fx.map(x=><div key={x.id} style={{display:"flex",alignItems:"center",gap:8,fontFamily:"sans-serif",fontSize:12,color:t.text,padding:"5px 0",borderTop:"1px solid "+t.border}}><span style={{flex:1,minWidth:0,overflowWrap:"anywhere"}}>📜 {x.name}<br/><span style={{fontSize:10.5,color:t.dim2}}>{money(x.amount)} ÷ {x.months} = {money((Number(x.amount)||0)/Math.max(1,Number(x.months)||1))}/mwezi · tangu {x.start_month}</span></span><button onClick={()=>{ if(window.confirm("Futa / Delete "+x.name+"?")) delFx(x.id); }} style={{background:"transparent",border:"1px solid "+t.border,color:t.rd,borderRadius:8,padding:"5px 9px",fontSize:11,cursor:"pointer"}}>🗑</button></div>)}
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginTop:6}}>
+            <input value={nf.name} onChange={e=>setNf({...nf,name:e.target.value})} placeholder="Jina / Name" style={{...inp,gridColumn:"1 / span 2"}}/>
+            <input value={nf.amount} onChange={e=>setNf({...nf,amount:e.target.value})} inputMode="numeric" placeholder="Jumla / Total (TZS)" style={inp}/>
+            <input value={nf.months} onChange={e=>setNf({...nf,months:e.target.value})} inputMode="numeric" placeholder="Miezi / Months" style={inp}/>
+            <input value={nf.start} onChange={e=>setNf({...nf,start:e.target.value})} type="month" style={{...inp,gridColumn:"1 / span 2"}}/>
+          </div>
+          {nf.amount&&<div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.gold,margin:"6px 0 0"}}>= {money((Number(String(nf.amount).replace(/[^0-9.]/g,""))||0)/Math.max(1,parseInt(nf.months)||1))} kwa mwezi / per month</div>}
+          {fxErr&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,marginTop:4}}>{fxErr}</div>}
+          <button onClick={addFx} style={{width:"100%",marginTop:8,background:t.gr,color:t.onGr,border:"none",borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>➕ Hifadhi / Save</button>
+        </div>}
       </>)}
     </div>);
 }
@@ -801,7 +879,7 @@ function OrderAlert({orders,onOpen}){
       </div>
       <div style={{display:"flex",gap:8,marginTop:10}}>
         <button onClick={()=>{ onOpen(); close(); }} style={{flex:1,background:"#fff",color:"#065f46",border:"none",borderRadius:99,padding:"9px 8px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>📋 Fungua / Open</button>
-        {num&&<button onClick={()=>{ window.open("https://wa.me/"+num+"?text="+encodeURIComponent(msg),"_blank"); close(); }} style={{flex:1,background:"#25D366",color:"#fff",border:"2px solid #fff",borderRadius:99,padding:"8px 8px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>💬 Jibu / Reply</button>}
+        {num&&<button onClick={()=>{ window.open("https://wa.me/"+num+"?text="+encodeURIComponent(msg),"_blank"); close(); }} style={{flex:1,background:"#0F7A3F",color:"#fff",border:"2px solid #fff",borderRadius:99,padding:"8px 8px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>💬 Jibu / Reply</button>}
       </div>
     </div>
   );
@@ -943,7 +1021,7 @@ function LeoTab({onGoTo,flags=[]}) {
       <FoodDrinkCard mix={catMixL}/>
       {alerts.map((a,i)=><div key={i} style={{borderLeft:"3px solid "+a.c,background:a.c+"12",borderRadius:"0 10px 10px 0",padding:"8px 12px",marginBottom:6,fontFamily:"sans-serif",fontSize:"12px",color:a.c,lineHeight:1.4}}>{a.msg}</div>)}
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:10}}>
-        <button onClick={()=>onGoTo("ingiza")} style={{background:"linear-gradient(135deg,"+t.gr+",#009940)",color:"#fff",border:"none",borderRadius:12,padding:"13px 8px",fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,cursor:"pointer",boxShadow:"0 4px 16px "+t.gr+"44",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
+        <button onClick={()=>onGoTo("ingiza")} style={{background:"linear-gradient(135deg,"+t.gr+",#009940)",color:t.onGr,border:"none",borderRadius:12,padding:"13px 8px",fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,cursor:"pointer",boxShadow:"0 4px 16px "+t.gr+"44",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
           <i className="ti ti-plus"/>Record Sale / Mauzo
         </button>
         <button onClick={()=>onGoTo("ingiza")} style={{background:"linear-gradient(135deg,"+t.rd+",#a80018)",color:"#fff",border:"none",borderRadius:12,padding:"13px 8px",fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,cursor:"pointer",boxShadow:"0 4px 16px "+t.rd+"44",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
@@ -951,7 +1029,7 @@ function LeoTab({onGoTo,flags=[]}) {
         </button>
       </div>
       <Card style={{padding:"1rem"}}>
-        <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><IconBadge emoji="💬" color={"#25d366"}/><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Tuma Ripoti / Send Report</p></div>
+        <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><IconBadge emoji="💬" color={"#0F7A3F"}/><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Tuma Ripoti / Send Report</p></div>
         <div style={{display:"flex",gap:5,marginBottom:10,flexWrap:"wrap"}}>
           {[["today","Leo"],["yesterday","Jana"],["week","Wiki Hii"],["month","Mwezi Huu"],["custom","Chagua Tarehe"]].map(([k,l])=>(
             <button key={k} onClick={()=>setReportMode(k)} style={{padding:"6px 12px",borderRadius:99,border:"1px solid "+(reportMode===k?t.gold:t.border),background:reportMode===k?t.gold+"18":"transparent",color:reportMode===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:reportMode===k?700:400,cursor:"pointer"}}>{l}</button>
@@ -962,7 +1040,7 @@ function LeoTab({onGoTo,flags=[]}) {
           <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{getReportRange().start} → {getReportRange().end}</span>
         </div>}
         {reportMode==="custom" && <input type="date" value={reportDate} onChange={e=>setReportDate(e.target.value)} max={today()} style={{width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:8}}/>}
-        <button onClick={sendPickedDateWhatsApp} disabled={waSending} style={{width:"100%",background:waSending?t.bg4:"rgba(37,211,102,0.12)",color:waSending?t.dim2:"#25d366",border:"1px solid "+(waSending?t.border:"rgba(37,211,102,0.3)"),borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:waSending?"default":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+        <button onClick={sendPickedDateWhatsApp} disabled={waSending} style={{width:"100%",background:waSending?t.bg4:"rgba(37,211,102,0.12)",color:waSending?t.dim2:t.waInk,border:"1px solid "+(waSending?t.border:"rgba(37,211,102,0.3)"),borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:waSending?"default":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
           <i className="ti ti-eye"/>{waSending?"Inapakia...":"Angalia Ripoti / Preview Report"}
         </button>
       </Card>
@@ -994,7 +1072,7 @@ function LeoTab({onGoTo,flags=[]}) {
             </p>
             <div style={{display:"flex",gap:8}}>
               <button onClick={()=>setPreviewText(null)} style={{flex:1,background:t.bg4,color:t.dim,border:"none",borderRadius:10,padding:12,fontSize:13,fontWeight:700,cursor:"pointer"}}>Funga / Close</button>
-              <button onClick={()=>{sendTextToWhatsApp(previewText);setPreviewText(null);}} style={{flex:2,background:"rgba(37,211,102,0.15)",color:"#25d366",border:"1px solid rgba(37,211,102,0.4)",borderRadius:10,padding:12,fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+              <button onClick={()=>{sendTextToWhatsApp(previewText);setPreviewText(null);}} style={{flex:2,background:"rgba(37,211,102,0.15)",color:t.waInk,border:"1px solid rgba(37,211,102,0.4)",borderRadius:10,padding:12,fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
                 <i className="ti ti-brand-whatsapp"/>Tuma Sasa / Send Now
               </button>
             </div>
@@ -1067,7 +1145,7 @@ function IngizaTab() {
   secItems = secItems.map((x,i)=>({x,i})).sort((a,b)=>posOf(menuOrder,a.x.id,a.i)-posOf(menuOrder,b.x.id,b.i)||a.i-b.i).map(o=>o.x);
   const isToday=date===today();
   const recentCosts=allCosts.filter(c=>c.cost_date===date).slice(0,10);
-  const DCATS=[{k:"gas",l:"Gas/Gesi"},{k:"staff",l:"Staff/Wafanyakazi"},{k:"ingredients",l:"Ingredients/Malighafi"},{k:"rent",l:"Rent/Pango"},{k:"matengenezo",l:"Matengenezo/Maintenance"},{k:"vifaa",l:"Vifaa/Materials"},{k:"contractor",l:"Mkandarasi/Contractor"},{k:"other",l:"Other/Nyingine"}];
+  const DCATS=[{k:"gas",l:"Gas/Gesi"},{k:"utilities",l:"Umeme-Maji-Intaneti/Utilities"},{k:"staff",l:"Staff/Wafanyakazi"},{k:"ingredients",l:"Ingredients/Malighafi"},{k:"rent",l:"Rent/Pango"},{k:"matengenezo",l:"Matengenezo/Maintenance"},{k:"vifaa",l:"Vifaa/Materials"},{k:"equipment",l:"🧰 TV-Kamera/Equipment"},{k:"contractor",l:"Mkandarasi/Contractor"},{k:"other",l:"Other/Nyingine"}];
   const BCATS=[{k:"bulk_ingredients",l:"🍚 Bulk Ingredients"},...BEV_CATS,{k:"equipment",l:"🔧 Equipment/Vifaa"},{k:"marketing",l:"📣 Marketing"},{k:"bulk_other",l:"📦 Other Bulk"}];
   const inp = {width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
   async function doSale(){if(!item||saleBusy)return;setSaleBusy(true);await recordSale(item,qty,svc,date,(serve==="tot"&&item.tot>0)?item.tot:undefined);setItem(null);setQty(1);setSaleBusy(false);setSaleOk(true);setTimeout(()=>setSaleOk(false),2000);}
@@ -1113,7 +1191,7 @@ function IngizaTab() {
             <div style={{display:"flex",gap:5,marginBottom:10}}>
               {[["pickup","Kuchukua"],["delivery","Delivery"],["dinein","Kula Hapa"]].map(([k,l])=><button key={k} onClick={()=>setSvc(k)} style={{flex:1,padding:"6px 4px",borderRadius:8,border:"1px solid "+(svc===k?t.gold:t.border),background:svc===k?t.gold+"18":"transparent",color:svc===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"10px",fontWeight:svc===k?700:400,cursor:"pointer"}}>{l}</button>)}
             </div>
-            <button onClick={doSale} disabled={saleBusy} style={{width:"100%",background:saleOk?"linear-gradient(135deg,"+t.gr+",#009940)":saleBusy?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:saleBusy?t.dim2:"#fff",border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:saleBusy?"default":"pointer",transition:"all 0.3s"}}>
+            <button onClick={doSale} disabled={saleBusy} style={{width:"100%",background:saleOk?"linear-gradient(135deg,"+t.gr+",#009940)":saleBusy?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:saleBusy?t.dim2:t.onGr,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:saleBusy?"default":"pointer",transition:"all 0.3s"}}>
               {saleOk?"✓ Saved! / Imehifadhiwa!":saleBusy?"Saving...":"SAVE — "+item.name.sw+(serve==="tot"&&item.tot>0?" (Toti)":"")+" x"+qty}
             </button>
           </div>}
@@ -1135,7 +1213,7 @@ function IngizaTab() {
           <input value={desc} onChange={e=>setDesc(e.target.value)} placeholder={BEV_CATS.some(x=>x.k===cat)?"Maelezo / Details (e.g. Kreti 5 Kilimanjaro, Soda kreti 3)":"Maelezo Kamili / Full description (e.g. Mkaa 10kg, Fundi Umeme - Switch)"} style={{...inp,marginBottom:8,minHeight:44,borderColor:!desc?t.gold+"55":t.border}}/>{!desc&&<p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.gold,margin:"-3px 0 8px",fontStyle:"italic"}}>💡 Andika maelezo kamili kwa ripoti bora / Write full description for clearer reports</p>}
           <input type="number" inputMode="numeric" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="Amount / Kiasi (TZS)" style={{...inp,marginBottom:6,minHeight:44}}/>
           <p style={{fontFamily:"Georgia,serif",fontSize:"15px",fontWeight:700,color:amount?t.rd:t.dim2,margin:"0 0 12px",minHeight:20}}>{amount?fmt(parseInt(amount)||0):"\u00a0"}</p>
-          <button onClick={doCost} disabled={costBusy||!amount} style={{width:"100%",background:costOk?"linear-gradient(135deg,"+t.gr+",#009940)":!amount?t.bg4:"linear-gradient(135deg,"+t.rd+",#a80018)",color:!amount?t.dim2:"#fff",border:"none",borderRadius:12,padding:14,minHeight:48,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:!amount?"default":"pointer",transition:"all 0.3s"}}>
+          <button onClick={doCost} disabled={costBusy||!amount} style={{width:"100%",background:costOk?"linear-gradient(135deg,"+t.gr+",#009940)":!amount?t.bg4:"linear-gradient(135deg,"+t.rd+",#a80018)",color:!amount?t.dim2:t.onGr,border:"none",borderRadius:12,padding:14,minHeight:48,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:!amount?"default":"pointer",transition:"all 0.3s"}}>
             {costOk?"✓ Saved! / Imehifadhiwa!":costBusy?"Saving...":"SAVE EXPENSE / HIFADHI GHARAMA"}
           </button>
         </Card>
@@ -1262,7 +1340,7 @@ function DualT({a,b,pre="",bText,align="left"}){
   const line=(z,lab,extra)=>pre+f(a,z)+(b?" → "+f(b,z):(extra?" → "+extra:""))+" "+lab;
   return (<span style={{display:"inline-block",lineHeight:1.35,textAlign:align,verticalAlign:"middle"}}>
     <span style={{display:"block"}}>{line(BIZ_TZ,"TZ",bText)}</span>
-    <span style={{display:"block",opacity:.7,fontSize:"0.92em"}}>{line(US_TZ,"ET")}</span>
+    <span style={{display:"block",opacity:.88,fontSize:"0.92em"}}>{line(US_TZ,"ET")}</span>
   </span>);
 }
 // ═══ MAHUDHURIO / ATTENDANCE — staff clock in/out at jikolabibijjj.com/kazi with a PIN; the server checks GPS is at the restaurant. Times shown in Tanzania (TZ) and Eastern (ET). ═══
@@ -1635,7 +1713,7 @@ function AttendanceTab(){
             {shown&&shown.id===s.id&&(<div style={{marginTop:8,padding:"10px 12px",borderRadius:10,background:t.gr+"18",border:"1px solid "+t.gr+"55"}}>
               <div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,fontWeight:700}}>✓ PIN ya {s.name.split(" ")[0]}: <span style={{letterSpacing:3,fontSize:16}}>{shown.pin}</span></div>
               <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"3px 0 8px"}}>Itaonekana mara hii tu. / Shown only this once.</div>
-              <a href={waTo(s.phone,pinMsg(s.name,shown.pin))} target="_blank" rel="noopener" style={{display:"inline-block",background:"#128C7E",color:"#fff",textDecoration:"none",fontFamily:"sans-serif",fontWeight:800,fontSize:12.5,padding:"9px 14px",borderRadius:10}}>💬 Tuma kwa WhatsApp / Send on WhatsApp</a>
+              <a href={waTo(s.phone,pinMsg(s.name,shown.pin))} target="_blank" rel="noopener" style={{display:"inline-block",background:"#0B6B5F",color:"#fff",textDecoration:"none",fontFamily:"sans-serif",fontWeight:800,fontSize:12.5,padding:"9px 14px",borderRadius:10}}>💬 Tuma kwa WhatsApp / Send on WhatsApp</a>
               <button onClick={()=>setShown(null)} style={{...pill(false,t.dim),marginLeft:8}}>Funga</button>
             </div>)}
           </div>); })}
@@ -1647,7 +1725,7 @@ function AttendanceTab(){
         <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,overflowWrap:"anywhere",marginBottom:8}}>{ATT_LINK}</div>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
           <button onClick={()=>{ try{ navigator.clipboard.writeText(ATT_LINK); flash(true,"✓ Kimenakiliwa / Copied"); }catch(e){ flash(false,"Nakili kwa mkono / Copy manually"); } }} style={pill(false,t.gold)}>📋 Nakili / Copy</button>
-          <a href={"https://wa.me/?text="+encodeURIComponent("Mahudhurio ya Jiko La Bibi — ingia/toka hapa: "+ATT_LINK)} target="_blank" rel="noopener" style={{...pill(false,"#128C7E"),textDecoration:"none"}}>💬 WhatsApp</a>
+          <a href={"https://wa.me/?text="+encodeURIComponent("Mahudhurio ya Jiko La Bibi — ingia/toka hapa: "+ATT_LINK)} target="_blank" rel="noopener" style={{...pill(false,"#0B6B5F"),textDecoration:"none"}}>💬 WhatsApp</a>
           <a href="/kazi-qr.png" download="kazi-qr.png" style={{...pill(true,t.gold),textDecoration:"none"}}>🚪 QR ya mlangoni / Door QR</a>
         </div>
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>Ushauri: kila mfanyakazi aweke kiungo hiki kwenye skrini ya nyumbani (Chrome → ⋮ → Ongeza kwenye skrini ya nyumbani). / Tip: staff add this link to their home screen (Chrome → ⋮ → Add to Home screen).</p>
@@ -1806,7 +1884,7 @@ function PointsTab(){
           <input value={aPts} onChange={e=>setAPts(e.target.value.replace(/[^\d-]/g,"").slice(0,3))} inputMode="numeric" placeholder="± pointi" style={{...inp,width:96,flex:"none"}}/>
           <input value={aWhy} onChange={e=>setAWhy(e.target.value)} maxLength={200} placeholder="Sababu / Reason" style={{...inp,flex:1,minWidth:0}}/>
         </div>
-        <button disabled={busy} onClick={award} style={{width:"100%",padding:"12px",borderRadius:10,border:"none",background:t.gold,color:"#0B1F45",fontFamily:"sans-serif",fontSize:14,fontWeight:800,cursor:"pointer"}}>Hifadhi pointi / Save points</button>
+        <button disabled={busy} onClick={award} style={{width:"100%",padding:"12px",borderRadius:10,border:"none",background:t.gold,color:t.onGold,fontFamily:"sans-serif",fontSize:14,fontWeight:800,cursor:"pointer"}}>Hifadhi pointi / Save points</button>
       </Card>
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
@@ -1855,7 +1933,7 @@ function PointsTab(){
             <div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:8}}>
               <a href="/maoni-qr.png" download="maoni-qr.png" style={{...pill(true,t.gold),textDecoration:"none"}}>⬇ Pakua / Download</a>
               <button type="button" style={pill(false,t.dim)} onClick={()=>{ try{ navigator.clipboard.writeText(MAONI_LINK); flash(true,"✓ Kiungo kimenakiliwa / Link copied"); }catch(e){ flash(false,MAONI_LINK); } }}>📋 Nakili</button>
-              <a href={"https://wa.me/?text="+encodeURIComponent(shareTxt)} target="_blank" rel="noreferrer" style={{...pill(false,"#128C7E"),textDecoration:"none"}}>WhatsApp</a>
+              <a href={"https://wa.me/?text="+encodeURIComponent(shareTxt)} target="_blank" rel="noreferrer" style={{...pill(false,"#0B6B5F"),textDecoration:"none"}}>WhatsApp</a>
             </div>
           </div>
         </div>
@@ -1984,8 +2062,8 @@ function PayReportTab(){
             </div>
           </Card>))}
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-          <button onClick={copy} style={{...act,background:copied?t.gr:t.gold}}>{copied?"✓ Imenakiliwa / Copied":"📋 Nakili ripoti / Copy report"}</button>
-          <a href={"https://wa.me/?text="+encodeURIComponent(report())} target="_blank" rel="noreferrer" style={{...act,background:"#25D366",textDecoration:"none",display:"inline-block"}}>💬 WhatsApp</a>
+          <button onClick={copy} style={{...act,background:copied?t.gr:t.gold,color:copied?t.onGr:t.onGold}}>{copied?"✓ Imenakiliwa / Copied":"📋 Nakili ripoti / Copy report"}</button>
+          <a href={"https://wa.me/?text="+encodeURIComponent(report())} target="_blank" rel="noreferrer" style={{...act,background:"#0F7A3F",textDecoration:"none",display:"inline-block"}}>💬 WhatsApp</a>
         </div>
       </>}
     </div>
@@ -2068,7 +2146,7 @@ function StampsTab(){
             <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
               {Array.from({length:goal}).map((_,i)=>(<span key={i} style={{width:22,height:22,borderRadius:"50%",display:"inline-grid",placeItems:"center",fontSize:11,fontWeight:900,fontFamily:"sans-serif",background:i<Math.min(cur.stamps,goal)?t.gold:"transparent",color:i<Math.min(cur.stamps,goal)?"#06132E":t.dim2,border:"1.5px "+(i<Math.min(cur.stamps,goal)?"solid "+t.gold:"dashed "+t.border)}}>{i<Math.min(cur.stamps,goal)?"★":i+1}</span>))}
             </div>
-            {ready&&<button disabled={busy} onClick={redeem} style={{marginTop:10,width:"100%",background:t.gr,color:"#fff",border:"none",borderRadius:10,padding:"12px 8px",fontFamily:"sans-serif",fontWeight:800,fontSize:14,cursor:"pointer"}}>🎁 Toa Zawadi / Give reward: {reward}</button>}
+            {ready&&<button disabled={busy} onClick={redeem} style={{marginTop:10,width:"100%",background:t.gr,color:t.onGr,border:"none",borderRadius:10,padding:"12px 8px",fontFamily:"sans-serif",fontWeight:800,fontSize:14,cursor:"pointer"}}>🎁 Toa Zawadi / Give reward: {reward}</button>}
             {!ready&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginTop:6}}>Bado {goal-cur.stamps} upate zawadi / {goal-cur.stamps} more to the reward</div>}
           </div>
         )}
@@ -2512,7 +2590,7 @@ function RipodiTab() {
           <span style={{color:t.dim2,fontSize:"11px"}}>—</span>
           <input type="date" value={cEnd} onChange={e=>setCEnd(e.target.value)} style={inp}/>
         </div>}
-        <button onClick={doFetch} disabled={loading} style={{marginTop:8,width:"100%",background:t.gold,color:"#fff",border:"none",borderRadius:10,padding:"9px",fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,cursor:"pointer",boxShadow:"0 4px 16px "+t.gold+"44"}}>
+        <button onClick={doFetch} disabled={loading} style={{marginTop:8,width:"100%",background:t.gold,color:t.onGold,border:"none",borderRadius:10,padding:"9px",fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,cursor:"pointer",boxShadow:"0 4px 16px "+t.gold+"44"}}>
           {loading?"Loading...":"Get Report / Pata Ripoti"}
         </button>
       </Card>
@@ -2554,7 +2632,7 @@ function RipodiTab() {
           {byDate.map(([d,v])=><div key={d} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 0",borderBottom:"1px solid "+t.border+"66"}}><span style={{fontFamily:"sans-serif",fontSize:"12px",color:t.text}}>{d}</span><div style={{textAlign:"right"}}><span style={{fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,color:t.gold}}>{fmt(v.gross)}</span><span style={{fontFamily:"sans-serif",fontSize:"10px",color:t.dim2,marginLeft:6}}>{v.count}</span></div></div>)}
         </Card>}
         <div style={{display:"flex",gap:8}}>
-          <button onClick={sendWA} style={{flex:1,background:"rgba(37,211,102,0.12)",color:"#25d366",border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Send Report / Tuma Ripoti</button>
+          <button onClick={sendWA} style={{flex:1,background:"rgba(37,211,102,0.12)",color:t.waInk,border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Send Report / Tuma Ripoti</button>
           <button onClick={printZReport} style={{flex:1,background:t.gold+"12",color:t.gold,border:"1px solid "+t.gold+"44",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
             <i className="ti ti-printer"/> Z-Report
           </button>
@@ -2771,7 +2849,7 @@ function MalengoTab() {
           <p style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2,margin:"0 0 12px",fontStyle:"italic",textAlign:"center"}}>
             "Sasa/Now" ni lengo lako linalotumika sasa hivi. Bonyeza chini kubadilisha kwenda kwenye hii pendekezo. / "Now" is your currently active goal. Tap below to switch to this suggestion instead.
           </p>
-          <button onClick={applySuggestion} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:"#fff",border:"none",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+          <button onClick={applySuggestion} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
             <i className="ti ti-wand"/> Tumia Pendekezo / Apply Suggestion
           </button>
         </Card>
@@ -2790,11 +2868,11 @@ function MalengoTab() {
           <input type="number" value={val} onChange={e=>setter(e.target.value)} placeholder="0" style={{...inp,borderColor:color+"44"}}/>
           {val&&<p style={{fontFamily:"sans-serif",fontSize:"11px",color,margin:"3px 0 0",opacity:0.8}}>{fmt(val)}</p>}
         </div>)}
-        <button onClick={save} style={{width:"100%",background:saved?"linear-gradient(135deg,"+t.gr+",#009940)":"linear-gradient(135deg,"+t.gold+",#8a6008)",color:"#fff",border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",transition:"all 0.3s"}}>
+        <button onClick={save} style={{width:"100%",background:saved?"linear-gradient(135deg,"+t.gr+",#009940)":"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGr,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",transition:"all 0.3s"}}>
           {saved?"✓ Saved! / Imehifadhiwa!":"Save Goals / Hifadhi Malengo"}
         </button>
       </Card>
-      <button onClick={sendMalengoReport} style={{width:"100%",background:"rgba(37,211,102,0.12)",color:"#25d366",border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",marginTop:10,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+      <button onClick={sendMalengoReport} style={{width:"100%",background:"rgba(37,211,102,0.12)",color:t.waInk,border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",marginTop:10,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
         <i className="ti ti-brand-whatsapp"/> Tuma Ripoti ya Malengo / Send Goals Report
       </button>
       <ReportPreviewModal text={malengoPreview} onClose={()=>setMalengoPreview(null)}/>
@@ -2873,7 +2951,7 @@ function AkiliTab() {
   useEffect(()=>{ const d=new Date(today()+"T12:00:00"); d.setDate(d.getDate()-16); fetchRange(dateStrET(d),today()); },[]);
   const svcMap=useMemo(()=>{const m={pickup:0,delivery:0,dinein:0};s30.forEach(s=>{m[s.service_type]=(m[s.service_type]||0)+s.total_price;});return m;},[s30]);
   const CATEGORY_LABELS = {
-    gas:"Gas/Gesi", staff:"Staff/Wafanyakazi", ingredients:"Ingredients/Malighafi",
+    gas:"Gas/Gesi", utilities:"Umeme-Maji/Utilities", staff:"Staff/Wafanyakazi", ingredients:"Ingredients/Malighafi",
     bulk_ingredients:"Ingredients/Malighafi", rent:"Rent/Pango",
     equipment:"Equipment/Vifaa", marketing:"Marketing", other:"Nyingine/Other",
     bulk_cold_drinks:"Vinywaji Baridi/Cold Drinks", bulk_beer:"Bia/Beer", bulk_spirits:"Pombe Kali/Gin & Spirits",
@@ -3630,7 +3708,7 @@ function AkiliTab() {
             <>
               <span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,fontWeight:700}}>Lengo/Target 1:</span>
               <input type="number" step="0.1" min="1" value={targetInput} onChange={e=>setTargetInput(e.target.value)} autoFocus style={{width:60,padding:"5px 8px",borderRadius:8,border:"1px solid "+t.gold,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",textAlign:"center"}}/>
-              <button onClick={saveTarget} style={{background:t.gr,color:"#fff",border:"none",borderRadius:8,padding:"6px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>Hifadhi</button>
+              <button onClick={saveTarget} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:8,padding:"6px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>Hifadhi</button>
               <button onClick={()=>{setEditingTarget(false);setTargetInput(String(compassTarget));}} style={{background:t.bg4,color:t.dim,border:"none",borderRadius:8,padding:"6px 10px",fontSize:11,cursor:"pointer"}}>✕</button>
             </>
           ) : (
@@ -3969,7 +4047,7 @@ function AkiliTab() {
         {insights.map((ins,i)=><div key={i} className={ins.glow?"jiko-glow":undefined} style={{...(ins.glow?{"--glow":ins.c==="warn"?"#ffb300":"#2ecc71"}:{}),background:ins.c==="good"?t.gr+"12":ins.c==="danger"?t.rd+"12":ins.c==="warn"?t.gold+"12":t.bl+"12",borderLeft:"3px solid "+(ins.c==="good"?t.gr:ins.c==="danger"?t.rd:ins.c==="warn"?t.gold:t.bl),borderRadius:"0 10px 10px 0",padding:"9px 13px",marginBottom:6,fontFamily:"sans-serif",fontSize:"12px",color:t.text,lineHeight:1.5}}>{ins.msg}</div>)}
       </div>}
       <div style={{display:"flex",gap:8,marginTop:10}}>
-        <button onClick={sendAkiliReport} style={{flex:1,background:"rgba(37,211,102,0.12)",color:"#25d366",border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
+        <button onClick={sendAkiliReport} style={{flex:1,background:"rgba(37,211,102,0.12)",color:t.waInk,border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
           <i className="ti ti-brand-whatsapp"/> Maandishi / Text
         </button>
         <button onClick={shareAkiliVisualImage} disabled={sharingImage} style={{flex:1,background:sharingImage?t.bg4:t.gold+"14",color:sharingImage?t.dim2:t.gold,border:"1px solid "+(sharingImage?t.border:t.gold+"44"),borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:sharingImage?"default":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
@@ -3983,7 +4061,7 @@ function AkiliTab() {
 
 /* ═══ MENU TAB ═══ */
 function MenuTab() {
-  const {t} = useT();
+  const {t,dark} = useT();
   const {prices,stock,itemCosts,overridePrice,toggleStock,setCost,customItems,addCustomItem,updateCustomItem,deleteCustomItem,stockQty,setStockQty,menuEdits={},editMenuItem,resetMenuItem,menuSections={},menuOrder={},setSectionOrder,setSectionPhoto,setItemOrder} = useAdmin();
   const [ed,setEd]=useState(null);const [val,setVal]=useState("");const [ced,setCed]=useState(null);const [cv,setCv]=useState("");const [qed,setQed]=useState(null);const [qv,setQv]=useState("");
   const [showAdd,setShowAdd]=useState(false);
@@ -4030,7 +4108,7 @@ function MenuTab() {
     if(j<0||j>=arr.length)return;
     [arr[i],arr[j]]=[arr[j],arr[i]];setItemOrder(arr);
   }
-  const arrowBtn=(on,label,dis)=><button onClick={on} disabled={dis} style={{background:dis?"transparent":"#ffffff33",border:"1px solid #ffffff66",color:"#fff",opacity:dis?0.35:1,borderRadius:6,padding:"3px 9px",fontSize:11,fontWeight:700,cursor:dis?"default":"pointer"}}>{label}</button>;
+  const arrowBtn=(on,label,dis)=><button onClick={on} disabled={dis} style={{background:dis?"transparent":(dark?"#ffffff55":"#00000045"),border:"1px solid "+(dark?"#00000044":"#ffffff88"),color:t.onGold,opacity:dis?0.35:1,borderRadius:6,padding:"3px 9px",fontSize:11,fontWeight:700,cursor:dis?"default":"pointer"}}>{label}</button>;
   const miniArrow=(on,label)=><button onClick={on} style={{background:t.bg4,border:"1px solid "+t.border,color:t.dim2,borderRadius:6,padding:"3px 8px",fontSize:11,fontWeight:700,cursor:"pointer",lineHeight:1}}>{label}</button>;
   function secBar(key,si){
     const ph=menuSections[key]?.photo;
@@ -4060,9 +4138,9 @@ function MenuTab() {
     const rows=secRows(name,null);const ids=rows.map(r=>r.id);
     return <div key={name} style={{marginBottom:14}}>
       <div style={{background:t.gold,borderRadius:"12px 12px 0 0",padding:"10px 14px",display:"flex",alignItems:"center",gap:10}}>
-        <div style={{background:"#fff",color:t.gold,width:24,height:24,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"11px",fontWeight:900,fontFamily:"sans-serif"}}>{si+1}</div>
-        <span style={{fontFamily:"Georgia,serif",fontSize:14,fontWeight:700,color:"#fff",flex:1}}>{name}</span>
-        <button onClick={()=>addHere(name)} style={{background:"#fff",color:t.gold,border:"none",borderRadius:8,padding:"4px 10px",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>+ Ongeza</button>
+        <div style={{background:"#fff",color:t.goldInk,width:24,height:24,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"11px",fontWeight:900,fontFamily:"sans-serif"}}>{si+1}</div>
+        <span style={{fontFamily:"Georgia,serif",fontSize:14,fontWeight:700,color:t.onGold,flex:1}}>{name}</span>
+        <button onClick={()=>addHere(name)} style={{background:"#fff",color:t.goldInk,border:"none",borderRadius:8,padding:"4px 10px",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>+ Ongeza</button>
       </div>
       {secBar(name,si)}
       <div style={{border:"1px solid "+t.border,borderTop:"none",borderRadius:"0 0 12px 12px",overflow:"hidden",background:t.bg2}}>
@@ -4083,9 +4161,9 @@ function MenuTab() {
     <div style={{padding:"1rem"}}>
       {orderedSecs.map((o,si)=>{ if(!o.builtin) return renderBlock(o.key,si); const sec=o.builtin; return <div key={sec.id} style={{marginBottom:14}}>
         <div style={{background:t.gold,borderRadius:"12px 12px 0 0",padding:"10px 14px",display:"flex",alignItems:"center",gap:10}}>
-          <div style={{background:"#fff",color:t.gold,width:24,height:24,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"11px",fontWeight:900,fontFamily:"sans-serif"}}>{si+1}</div>
-          <span style={{fontFamily:"Georgia,serif",fontSize:14,fontWeight:700,color:"#fff",flex:1}}>{sec.name.sw}</span>
-          <button onClick={()=>addHere(secLabel(sec))} style={{background:"#fff",color:t.gold,border:"none",borderRadius:8,padding:"4px 10px",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>+ Ongeza</button>
+          <div style={{background:"#fff",color:t.goldInk,width:24,height:24,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"11px",fontWeight:900,fontFamily:"sans-serif"}}>{si+1}</div>
+          <span style={{fontFamily:"Georgia,serif",fontSize:14,fontWeight:700,color:t.onGold,flex:1}}>{sec.name.sw}</span>
+          <button onClick={()=>addHere(secLabel(sec))} style={{background:"#fff",color:t.goldInk,border:"none",borderRadius:8,padding:"4px 10px",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>+ Ongeza</button>
         </div>
         {secBar(sec.id,si)}
         <div style={{border:"1px solid "+t.border,borderTop:"none",borderRadius:"0 0 12px 12px",overflow:"hidden",background:t.bg2}}>
@@ -4105,7 +4183,7 @@ function MenuTab() {
                 <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.name.sw}</div>{oos&&<span style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,fontWeight:700}}>IMEISHA</span>}</div>
                 {ed===item.id?<div style={{display:"flex",gap:4}}>
                   <input type="number" value={val} onChange={e=>setVal(e.target.value)} autoFocus style={{width:72,padding:"4px 6px",borderRadius:6,border:"2px solid "+t.gold,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"}}/>
-                  <button onClick={()=>{overridePrice(item.id,parseInt(val));setEd(null);}} style={{background:t.gr,color:"#fff",border:"none",borderRadius:6,padding:"4px 9px",fontSize:12,cursor:"pointer",fontWeight:700}}>OK</button>
+                  <button onClick={()=>{overridePrice(item.id,parseInt(val));setEd(null);}} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:6,padding:"4px 9px",fontSize:12,cursor:"pointer",fontWeight:700}}>OK</button>
                   <button onClick={()=>setEd(null)} style={{background:t.bg4,color:t.dim2,border:"none",borderRadius:6,padding:"4px 7px",fontSize:12,cursor:"pointer"}}>✕</button>
                 </div>:<button onClick={()=>{setEd(item.id);setVal(String(cur));}} style={{background:t.gold+"18",border:"1px solid "+t.gold+"44",borderRadius:6,padding:"3px 9px",fontFamily:"sans-serif",fontSize:11,fontWeight:700,color:prices[item.id]!==undefined?t.gr:t.gold,cursor:"pointer"}}>{fmt(cur)}</button>}
                 <button onClick={()=>toggleStock(item.id)} style={{background:oos?t.rd+"20":t.gr+"15",color:oos?t.rd:t.gr,border:"1px solid "+(oos?t.rd:t.gr)+"44",borderRadius:6,padding:"3px 7px",fontSize:10,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",flexShrink:0}}>{oos?"IMEISHA":"IPO"}</button>
@@ -4114,7 +4192,7 @@ function MenuTab() {
                 <span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>Cost/unit:</span>
                 {ced===item.id?<div style={{display:"flex",gap:4}}>
                   <input type="number" value={cv} onChange={e=>setCv(e.target.value)} autoFocus placeholder="0" style={{width:62,padding:"2px 6px",borderRadius:4,border:"1px solid "+t.gold,background:t.inputBg,fontFamily:"sans-serif",fontSize:11,color:t.inputColor,outline:"none"}}/>
-                  <button onClick={()=>{setCost(item.id,parseInt(cv));setCed(null);}} style={{background:t.gr,color:"#fff",border:"none",borderRadius:4,padding:"2px 7px",fontSize:11,cursor:"pointer",fontWeight:700}}>OK</button>
+                  <button onClick={()=>{setCost(item.id,parseInt(cv));setCed(null);}} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:4,padding:"2px 7px",fontSize:11,cursor:"pointer",fontWeight:700}}>OK</button>
                 </div>:<button onClick={()=>{setCed(item.id);setCv(String(cost||""));}} style={{background:"none",border:"none",fontFamily:"sans-serif",fontSize:10,color:cost?t.gr:t.dim2,cursor:"pointer",padding:0}}>{cost?fmt(cost):"Set cost"}</button>}
               </div>
               <div style={{display:"flex",alignItems:"center",gap:6,paddingLeft:26,marginTop:3}}>
@@ -4138,7 +4216,7 @@ function MenuTab() {
                 <input value={ef.en} onChange={e=>setEf(p=>({...p,en:e.target.value}))} placeholder="English name" style={{width:"100%",padding:"8px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:6}}/>
                 <PhotoPicker t={t} value={ef.ph} onChange={u=>setEf(p=>({...p,ph:u}))}/>
                 <div style={{display:"flex",gap:6}}>
-                  <button onClick={()=>saveBuiltin(item)} disabled={!ef.sw.trim()} style={{flex:1,background:t.gr,color:"#fff",border:"none",borderRadius:8,padding:9,fontSize:12,fontWeight:700,cursor:"pointer"}}>Hifadhi / Save</button>
+                  <button onClick={()=>saveBuiltin(item)} disabled={!ef.sw.trim()} style={{flex:1,background:t.gr,color:t.onGr,border:"none",borderRadius:8,padding:9,fontSize:12,fontWeight:700,cursor:"pointer"}}>Hifadhi / Save</button>
                   <button onClick={()=>setEid(null)} style={{background:t.bg2,color:t.dim2,border:"1px solid "+t.border,borderRadius:8,padding:"9px 14px",fontSize:12,cursor:"pointer"}}>✕</button>
                 </div>
               </div>}
@@ -4151,10 +4229,10 @@ function MenuTab() {
       <div style={{marginTop:18}}>
         <div style={{background:t.gold,borderRadius:"12px 12px 0 0",padding:"10px 14px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}>
           <div style={{display:"flex",alignItems:"center",gap:10}}>
-            <div style={{background:"#fff",color:t.gold,width:24,height:24,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"13px",fontWeight:900}}>✨</div>
-            <span style={{fontFamily:"Georgia,serif",fontSize:14,fontWeight:700,color:"#fff"}}>Ongeza Bidhaa Mpya / Add New Item</span>
+            <div style={{background:"#fff",color:t.goldInk,width:24,height:24,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"13px",fontWeight:900}}>✨</div>
+            <span style={{fontFamily:"Georgia,serif",fontSize:14,fontWeight:700,color:t.onGold}}>Ongeza Bidhaa Mpya / Add New Item</span>
           </div>
-          <button onClick={()=>{if(showAdd)resetForm();else setShowAdd(true);}} style={{background:"#fff",color:t.gold,border:"none",borderRadius:8,padding:"5px 11px",fontSize:11,fontWeight:700,cursor:"pointer"}}>{showAdd?"✕ Funga":"+ Ongeza"}</button>
+          <button onClick={()=>{if(showAdd)resetForm();else setShowAdd(true);}} style={{background:"#fff",color:t.goldInk,border:"none",borderRadius:8,padding:"5px 11px",fontSize:11,fontWeight:700,cursor:"pointer"}}>{showAdd?"✕ Funga":"+ Ongeza"}</button>
         </div>
         <div style={{border:"1px solid "+t.border,borderTop:"none",borderRadius:"0 0 12px 12px",overflow:"hidden",background:t.bg2,padding:"12px"}}>
           {showAdd && <div ref={formRef} style={{background:t.bg4,borderRadius:10,padding:12,marginBottom:10}}>
@@ -4178,13 +4256,50 @@ function MenuTab() {
             </select>
             {newSecMode && <input value={newItem.sectionName} onChange={setNI("sectionName")} placeholder="Jina la sehemu / Section name (Kiswahili / English)" autoFocus style={{width:"100%",padding:"9px 12px",borderRadius:9,border:"1px solid "+t.gold,background:t.inputBg,fontSize:12,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:8}}/>}
             <div style={{height:2}}/>
-            <button onClick={saveNew} disabled={!newItem.sw||!newItem.pr||!newItem.sectionName.trim()} style={{width:"100%",background:(!newItem.sw||!newItem.pr)?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:(!newItem.sw||!newItem.pr)?t.dim2:"#fff",border:"none",borderRadius:10,padding:11,fontSize:13,fontWeight:700,cursor:(!newItem.sw||!newItem.pr)?"default":"pointer"}}>{editId?"Save Changes / Hifadhi Mabadiliko":"Save & Show on Website / Hifadhi"}</button>
+            <button onClick={saveNew} disabled={!newItem.sw||!newItem.pr||!newItem.sectionName.trim()} style={{width:"100%",background:(!newItem.sw||!newItem.pr)?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:(!newItem.sw||!newItem.pr)?t.dim2:t.onGr,border:"none",borderRadius:10,padding:11,fontSize:13,fontWeight:700,cursor:(!newItem.sw||!newItem.pr)?"default":"pointer"}}>{editId?"Save Changes / Hifadhi Mabadiliko":"Save & Show on Website / Hifadhi"}</button>
           </div>}
           {!showAdd && <p style={{textAlign:"center",color:t.dim2,fontFamily:"sans-serif",fontSize:12,padding:"10px 0",margin:0}}>Bonyeza "+ Ongeza" hapa, au kwenye sehemu yoyote juu. / Tap "+ Ongeza" here, or on any section above.</p>}
         </div>
       </div>
     </div>
   );
+}
+
+/* ── Black-unicorn stamp card (picture) for polite "we can't take this order" replies ── */
+const STAMP_LINE="\n\n🦄 Mshauri · Jiko La Bibi JJJ ✦ Goba Njia Nne";
+function stampBody(txt){ const i=String(txt||"").indexOf("\n\n🦄"); return (i>=0?String(txt).slice(0,i):String(txt||"")).trim(); }
+function drawStampCard(body){
+  return new Promise(res=>{
+    const img=new Image(); img.onload=()=>fin(img); img.onerror=()=>fin(null); img.src="/mshauri.png?v=24";
+    function fin(u){
+      const W=1080, PAD=84, NAVY="#0B1F45", GOLD="#D4AF37", CREAM="#FDF5E4";
+      const m=document.createElement("canvas").getContext("2d"); m.font="40px Georgia, serif";
+      const words=String(body).split(/\s+/), lines=[]; let cur="";
+      words.forEach(w=>{ const tst=cur?cur+" "+w:w; if(m.measureText(tst).width>W-PAD*2-20&&cur){ lines.push(cur); cur=w; } else cur=tst; }); if(cur) lines.push(cur);
+      const LH=60, top=230, textH=lines.length*LH, H=Math.max(980,top+textH+120+330);
+      const c=document.createElement("canvas"); c.width=W; c.height=H; const x=c.getContext("2d");
+      x.fillStyle=CREAM; x.fillRect(0,0,W,H);
+      x.strokeStyle=GOLD; x.lineWidth=8; x.strokeRect(26,26,W-52,H-52); x.lineWidth=2; x.strokeRect(44,44,W-88,H-88);
+      x.fillStyle=NAVY; x.fillRect(44,44,W-88,150);
+      x.fillStyle=GOLD; x.textAlign="center"; x.font="bold 64px Georgia, serif"; x.fillText("JIKO LA BIBI JJJ",W/2,120);
+      x.font="italic 28px Georgia, serif"; x.fillStyle="#F7E8A0"; x.fillText("Taste of Tanzania in Dar",W/2,166);
+      x.textAlign="left"; x.fillStyle=NAVY; x.font="40px Georgia, serif";
+      lines.forEach((l,i)=>x.fillText(l,PAD+10,top+60+i*LH));
+      // stamp
+      const cx=W-250, cy=H-250, R=150;
+      x.save(); x.translate(cx,cy); x.rotate(-0.2); x.globalAlpha=.93;
+      x.strokeStyle=NAVY; x.lineWidth=9; x.beginPath(); x.arc(0,0,R,0,Math.PI*2); x.stroke();
+      x.lineWidth=3; x.beginPath(); x.arc(0,0,R-14,0,Math.PI*2); x.stroke();
+      x.beginPath(); x.arc(0,0,R-52,0,Math.PI*2); x.stroke();
+      x.fillStyle=NAVY; x.font="bold 19px Georgia, serif"; x.textAlign="center"; x.textBaseline="alphabetic";
+      const arc=(txt,rad,flip)=>{ const n=txt.length, step=0.135; for(let i=0;i<n;i++){ const k=i-(n-1)/2; x.save(); x.rotate(flip?Math.PI-k*step:k*step); x.translate(0,-rad); if(flip) x.rotate(Math.PI); x.fillText(txt[i],0,0); x.restore(); } };
+      arc("MSHAURI ✦ JIKO LA BIBI",109,false); arc("GOBA NJIA NNE ✦ DAR",125,true);
+      if(u){ x.save(); x.beginPath(); x.arc(0,0,R-55,0,Math.PI*2); x.clip(); const sz=(R-55)*2; x.drawImage(u,-sz/2,-sz/2,sz,sz); x.restore(); }
+      x.restore();
+      x.fillStyle="#6b7280"; x.font="26px Georgia, serif"; x.textAlign="left"; x.fillText("Goba Njia Nne, Dar es Salaam · jikolabibijjj.com",PAD+10,H-80);
+      c.toBlob(b=>res({blob:b,url:c.toDataURL("image/png")}),"image/png");
+    }
+  });
 }
 
 /* ── WhatsApp follow-up sheet for an order ── */
@@ -4202,11 +4317,27 @@ function FollowSheet({o,onClose,onSent}){
     still:{sw:"Habari "+f+", tuliona oda yako ya "+items+" ("+dt+"). Bado unaihitaji? Tujulishe tuikamilishe. Asante! – Jiko La Bibi JJJ",en:"Hello "+f+", we saw your order for "+items+" ("+dt+"). Do you still want it? Let us know and we will make it. Thank you! – Jiko La Bibi JJJ"},
     sorry:{sw:"Pole "+f+" kwa kuchelewa kwa oda yako ("+items+"). Tunaishughulikia sasa. Asante kwa uvumilivu wako. 🙏",en:"Sorry "+f+" for the delay with your order ("+items+"). We are working on it now. Thank you for your patience. 🙏"},
     thanks:{sw:"Asante "+f+" kwa kuagiza Jiko La Bibi JJJ! Tungependa maoni yako (sekunde 20): https://jikolabibijjj.com/maoni.html",en:"Thank you "+f+" for ordering from Jiko La Bibi JJJ! We would love your feedback (20 seconds): https://jikolabibijjj.com/maoni.html"},
+    nofull:{sw:"Habari "+f+", asante sana kwa kuchagua Jiko La Bibi JJJ. Pole sana — kwa sasa jiko letu limejaa oda, kwa hiyo hatuwezi kupokea oda yako ("+items+") bila kupunguza ubora wa chakula. Tafadhali jaribu tena baadaye leo au kesho — tutafurahi kukuhudumia. Asante kwa uelewa wako. 🙏"+STAMP_LINE,en:"Hello "+f+", thank you for choosing Jiko La Bibi JJJ. We are so sorry — our kitchen is full of orders right now, so we cannot take your order ("+items+") without lowering the quality of your food. Please try again later today or tomorrow — we would love to serve you. Thank you for understanding. 🙏"+STAMP_LINE},
+    nobig:{sw:"Habari "+f+", asante kwa oda yako ("+items+"). Ni kubwa kuliko uwezo wetu kwa muda mfupi. Tunaomba taarifa ya angalau saa 24 (siku 2 kwa sherehe) ili tuiandae vizuri. Tuambie siku na saa unayoihitaji, tutakujibu haraka. Asante sana. 🙏"+STAMP_LINE,en:"Hello "+f+", thank you for your order ("+items+"). It is bigger than we can prepare at short notice. Please give us at least 24 hours (2 days for events) so we can prepare it well. Tell us the day and time you need it and we will reply quickly. Thank you. 🙏"+STAMP_LINE},
+    nohours:{sw:"Habari "+f+", asante kwa oda yako. Tunapokea na kuandaa oda kuanzia saa 6 mchana hadi saa 5 usiku. Tunaweza kuiandaa tukifungua kesho saa 6 mchana — ungependa tuifanye hivyo? Tujulishe. 🙏"+STAMP_LINE,en:"Hello "+f+", thank you for your order. We take and prepare orders from 12 noon to 11 PM. We can prepare it when we open at 12 noon — would you like us to? Let us know. 🙏"+STAMP_LINE},
   };
+  const DECL=["nofull","nobig","nohours"];
   const LBL=[["got","✅ Tumepokea / Received"],["ready","🍽️ Tayari / Ready"],["way","🛵 Njiani / On the way"],["still","❓ Bado unataka? / Still want?"],["sorry","🙏 Pole kuchelewa / Sorry"],["thanks","⭐ Asante + maoni / Thanks"]];
+  const LBLD=[["nofull","🚫 Jiko limejaa / Kitchen full"],["nobig","📦 Oda kubwa / Too big"],["nohours","🕛 Nje ya saa / Outside hours"]];
   const [lang,setLang]=useState("sw");
   const [k,setK]=useState(isOld&&o.status==="pending"?"still":"got");
   const [text,setText]=useState(M[isOld&&o.status==="pending"?"still":"got"].sw);
+  const isDecl=DECL.includes(k);
+  const [card,setCard]=useState(null);
+  useEffect(()=>{ if(!isDecl){ setCard(null); return; } let dead=false; const id=setTimeout(()=>{ drawStampCard(stampBody(text)).then(r=>{ if(!dead) setCard(r); }); },250); return ()=>{ dead=true; clearTimeout(id); }; },[isDecl,text]);
+  async function shareCard(){
+    const r=card||await drawStampCard(stampBody(text)); if(!r||!r.blob) return;
+    const file=new File([r.blob],"jiko-la-bibi-samahani.png",{type:"image/png"});
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],text:stampBody(text)}); onSent(o.id); return; }
+    }catch(e){ if(e&&e.name==="AbortError") return; }
+    const a=document.createElement("a"); a.href=URL.createObjectURL(r.blob); a.download="jiko-la-bibi-samahani.png"; document.body.appendChild(a); a.click(); a.remove();
+  }
   const pickK=x=>{ setK(x); setText(M[x][lang]); };
   const pickL=l=>{ setLang(l); setText(M[k][l]); };
   const chip=(on)=>({border:"1.5px solid "+(on?t.gold:t.border),background:on?t.gold+"22":"transparent",color:on?t.gold:t.dim,borderRadius:99,padding:"6px 10px",fontSize:11,fontWeight:700,fontFamily:"sans-serif",cursor:"pointer"});
@@ -4224,13 +4355,22 @@ function FollowSheet({o,onClose,onSent}){
         <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:8}}>
           {LBL.map(([x,l])=><button key={x} onClick={()=>pickK(x)} style={chip(k===x)}>{l}</button>)}
         </div>
+        <div style={{fontSize:10,fontWeight:800,letterSpacing:".8px",color:t.rd,margin:"2px 0 5px"}}>🙏 KATAA KWA HESHIMA (NA MUHURI 🦄) / DECLINE POLITELY (WITH STAMP)</div>
+        <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:8}}>
+          {LBLD.map(([x,l])=><button key={x} onClick={()=>pickK(x)} style={{...chip(k===x),borderColor:k===x?t.rd:t.border,color:k===x?t.rd:t.dim,background:k===x?t.rd+"18":"transparent"}}>{l}</button>)}
+        </div>
         <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:6}}>
           <span style={{fontSize:10.5,color:t.dim2,fontWeight:700}}>LUGHA / LANGUAGE</span>
           <button onClick={()=>pickL("sw")} style={chip(lang==="sw")}>Kiswahili</button>
           <button onClick={()=>pickL("en")} style={chip(lang==="en")}>English</button>
         </div>
         <textarea value={text} onChange={e=>setText(e.target.value)} rows={5} style={{width:"100%",boxSizing:"border-box",padding:"10px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,fontFamily:"sans-serif",fontSize:13,lineHeight:1.45,resize:"vertical",outline:"none"}}/>
-        <button onClick={sendWA} disabled={!num} style={{display:"block",width:"100%",marginTop:10,background:num?"#25D366":t.bg4,color:num?"#fff":t.dim2,border:"none",borderRadius:12,padding:13,fontSize:14.5,fontWeight:800,cursor:num?"pointer":"default",fontFamily:"sans-serif"}}>💬 Tuma kwa WhatsApp / Send on WhatsApp</button>
+        {isDecl&&<div style={{marginTop:10,textAlign:"center"}}>
+          {card?<img src={card.url} alt="Kadi yenye muhuri" style={{width:"100%",maxWidth:300,borderRadius:10,border:"1px solid "+t.border,boxShadow:"0 4px 14px rgba(0,0,0,.2)"}}/>:<div style={{fontSize:11,color:t.dim2}}>Inatengeneza kadi… / Making the card…</div>}
+          <button onClick={shareCard} style={{display:"block",width:"100%",marginTop:8,background:"#0B1F45",color:"#D4AF37",border:"1.5px solid #D4AF37",borderRadius:12,padding:12,fontSize:13.5,fontWeight:800,cursor:"pointer",fontFamily:"sans-serif"}}>🖼️ Tuma kadi yenye muhuri 🦄 / Share stamped card</button>
+          <div style={{fontSize:10.5,color:t.dim2,marginTop:4,lineHeight:1.4}}>Chagua WhatsApp kisha mteja. Kama haifunguki, picha inahifadhiwa — iambatanishe. / Pick WhatsApp, then the customer. If it does not open, the picture is saved — attach it.</div>
+        </div>}
+        <button onClick={sendWA} disabled={!num} style={{display:"block",width:"100%",marginTop:10,background:num?"#0F7A3F":t.bg4,color:num?t.onGold:t.dim2,border:"none",borderRadius:12,padding:13,fontSize:14.5,fontWeight:800,cursor:num?"pointer":"default",fontFamily:"sans-serif"}}>💬 Tuma maandishi kwa WhatsApp / Send text on WhatsApp</button>
         <div style={{display:"flex",gap:8,marginTop:8}}>
           <a href={num?"tel:+"+num:undefined} style={{flex:1,textAlign:"center",textDecoration:"none",border:"1.5px solid "+t.border,color:num?t.text:t.dim2,borderRadius:12,padding:"10px 6px",fontSize:12.5,fontWeight:700,opacity:num?1:.5}}>📞 Piga / Call</a>
           <a href={num?"sms:+"+num+"?&body="+encodeURIComponent(text):undefined} style={{flex:1,textAlign:"center",textDecoration:"none",border:"1.5px solid "+t.border,color:num?t.text:t.dim2,borderRadius:12,padding:"10px 6px",fontSize:12.5,fontWeight:700,opacity:num?1:.5}}>✉️ SMS</a>
@@ -4284,11 +4424,11 @@ function MaagizoTab() {
           <div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,marginTop:4}}>{o.items}</div>
           {o.total>0&&<div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.gold,marginTop:4}}>{fmt(o.total)}</div>}
           {(o.phone||o.customer_phone)&&<div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:6,marginTop:8}}>
-            <button onClick={()=>setFu(o)} style={{background:"#25D366",color:"#fff",border:"none",borderRadius:99,padding:"7px 13px",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"sans-serif"}}>💬 WhatsApp</button>
+            <button onClick={()=>setFu(o)} style={{background:"#0F7A3F",color:"#fff",border:"none",borderRadius:99,padding:"7px 13px",fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"sans-serif"}}>💬 WhatsApp</button>
             {(o.followed_at||fmap[o.id])&&<span style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2}}>📨 Ilifuatiliwa / Followed up · {ago(fmap[o.id]||o.followed_at)}</span>}
           </div>}
         </div>
-        <button onClick={()=>updateOrderStatus(o.id,o.status==="done"?"pending":"done")} style={{background:o.status==="done"?t.bg4:t.gr,color:o.status==="done"?t.dim2:"#fff",border:"none",borderRadius:8,padding:"7px 11px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",flexShrink:0}}>
+        <button onClick={()=>updateOrderStatus(o.id,o.status==="done"?"pending":"done")} style={{background:o.status==="done"?t.bg4:t.gr,color:o.status==="done"?t.dim2:t.onGr,border:"none",borderRadius:8,padding:"7px 11px",fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",flexShrink:0}}>
           {o.status==="done"?"✓ Done":"Done / Maliza"}
         </button>
       </Card>;
@@ -4317,7 +4457,7 @@ function MaagizoTab() {
           </div>
         ))}
       </Card>}
-      <button onClick={()=>setShow(!show)} style={{width:"100%",background:t.gold,color:"#fff",border:"none",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:10,boxShadow:"0 4px 16px "+t.gold+"44"}}>
+      <button onClick={()=>setShow(!show)} style={{width:"100%",background:t.gold,color:t.onGold,border:"none",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:10,boxShadow:"0 4px 16px "+t.gold+"44"}}>
         {show?"✕ Close / Funga":"+ New Order / Agizo Jipya"}
       </button>
       {show&&<Card style={{padding:"1rem",marginBottom:10}}>
@@ -4325,7 +4465,7 @@ function MaagizoTab() {
         <select value={f.service} onChange={set("service")} style={{...inp,marginBottom:10}}>
           <option value="pickup">Pickup / Kuchukua</option><option value="delivery">Delivery</option><option value="dinein">Dine-in / Kula Hapa</option><option value="events">Events / Sherehe</option>
         </select>
-        <button onClick={save} style={{width:"100%",background:t.gr,color:"#fff",border:"none",borderRadius:10,padding:11,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer"}}>Save / Hifadhi</button>
+        <button onClick={save} style={{width:"100%",background:t.gr,color:t.onGr,border:"none",borderRadius:10,padding:11,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer"}}>Save / Hifadhi</button>
       </Card>}
       {td.map(o=>renderOrder(o,false))}
       {td.length===0&&oldPend.length===0&&<p style={{textAlign:"center",padding:"2rem",color:t.dim2,fontFamily:"sans-serif",fontSize:13}}>No orders yet / Hakuna maagizo leo.</p>}
@@ -4414,7 +4554,7 @@ function BackupTab() {
         <p style={{fontFamily:"sans-serif",fontSize:"12px",color:t.dim,marginBottom:14,lineHeight:1.5}}>
           Pakua faili la backup yenye data zote: bei, stoki, gharama, malengo, maagizo. / Download a complete backup with prices, stock, costs, goals, and orders.
         </p>
-        <button onClick={doExport} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:"#fff",border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:14,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+        <button onClick={doExport} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:14,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
           <i className="ti ti-download"/> Download Backup / Pakua
         </button>
 
@@ -4435,7 +4575,7 @@ function BackupTab() {
           Chagua faili la JSON kurejesha data. / Select a JSON backup file to restore data.
         </p>
         <input type="file" accept=".json,application/json" onChange={onFile} style={{width:"100%",padding:"10px 12px",borderRadius:10,border:"1px dashed "+t.gold+"66",background:t.bg4,color:t.text,fontFamily:"sans-serif",fontSize:12,outline:"none",boxSizing:"border-box",marginBottom:10,cursor:"pointer"}}/>
-        <button onClick={doImport} disabled={!importText} style={{width:"100%",background:importText?"linear-gradient(135deg,"+t.gr+",#009940)":t.bg4,color:importText?"#fff":t.dim2,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:importText?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+        <button onClick={doImport} disabled={!importText} style={{width:"100%",background:importText?"linear-gradient(135deg,"+t.gr+",#009940)":t.bg4,color:importText?t.onGold:t.dim2,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:importText?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
           <i className="ti ti-upload"/> Restore / Rejesha
         </button>
 
@@ -4546,7 +4686,7 @@ function NoticeComposer({s,onClose,onSaved,onRemove,initial="written"}){
       <textarea value={text} onChange={e=>setEdit(e.target.value)} rows={9} style={{...inp,fontSize:11,lineHeight:1.45,resize:"vertical"}}/>
       {k==="terminate"&&<label style={{display:"flex",alignItems:"center",gap:7,fontFamily:"sans-serif",fontSize:11,color:t.text,marginBottom:8}}><input type="checkbox" checked={removeToo} onChange={e=>setRemoveToo(e.target.checked)}/> Mhamishe kwenye Zamani/Former baada ya kutuma / Move to Former Staff after sending</label>}
       <div style={{display:"flex",gap:6}}>
-        <button onClick={send} disabled={!ready||!num} style={{flex:2,background:(!ready||!num)?t.bg4:"#25D366",color:(!ready||!num)?t.dim2:"#fff",border:"none",borderRadius:8,padding:10,fontSize:12,fontWeight:800,cursor:(!ready||!num)?"default":"pointer"}}>📲 Tuma WhatsApp / Send</button>
+        <button onClick={send} disabled={!ready||!num} style={{flex:2,background:(!ready||!num)?t.bg4:"#0F7A3F",color:(!ready||!num)?t.dim2:"#fff",border:"none",borderRadius:8,padding:10,fontSize:12,fontWeight:800,cursor:(!ready||!num)?"default":"pointer"}}>📲 Tuma WhatsApp / Send</button>
         <button onClick={copy} style={{flex:1,background:t.bg,color:t.dim,border:"1px solid "+t.border,borderRadius:8,padding:10,fontSize:11,cursor:"pointer"}}>{copied?"✓":"📋 Nakili"}</button>
         <button onClick={onClose} style={{background:t.bg,color:t.dim,border:"1px solid "+t.border,borderRadius:8,padding:"10px 12px",fontSize:12,cursor:"pointer"}}>✕</button>
       </div>
@@ -4595,7 +4735,7 @@ function StaffMemberCard({s, isEditing, form, setForm, onStartEdit, onCancelEdit
       <input value={form.phone} onChange={setF("phone")} placeholder="Simu / Phone" style={{...inp,marginBottom:8}}/>
       <input value={form.notes} onChange={setF("notes")} placeholder="Maelezo / Notes (optional)" style={{...inp,marginBottom:10}}/>
       <div style={{display:"flex",gap:8}}>
-        <button onClick={onSave} disabled={!form.name.trim()} style={{flex:2,background:!form.name.trim()?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:!form.name.trim()?t.dim2:"#fff",border:"none",borderRadius:10,padding:11,fontSize:13,fontWeight:700,cursor:!form.name.trim()?"default":"pointer"}}>Hifadhi / Save</button>
+        <button onClick={onSave} disabled={!form.name.trim()} style={{flex:2,background:!form.name.trim()?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:!form.name.trim()?t.dim2:t.onGr,border:"none",borderRadius:10,padding:11,fontSize:13,fontWeight:700,cursor:!form.name.trim()?"default":"pointer"}}>Hifadhi / Save</button>
         <button onClick={onCancelEdit} style={{flex:1,background:t.bg4,color:t.dim,border:"none",borderRadius:10,padding:11,fontSize:13,cursor:"pointer"}}>Funga</button>
       </div>
     </Card>
@@ -4648,7 +4788,7 @@ function StaffMemberCard({s, isEditing, form, setForm, onStartEdit, onCancelEdit
             <input value={payForm.period} onChange={setPF("period")} placeholder={periodLabel} style={{...inp,marginBottom:6,fontSize:12}}/>
             <input type="date" value={payForm.date} onChange={setPF("date")} style={{...inp,marginBottom:8,fontSize:12}}/>
             <div style={{display:"flex",gap:6}}>
-              <button onClick={()=>onPay(s)} disabled={!payForm.amount} style={{flex:1,background:!payForm.amount?t.bg4:t.gr,color:!payForm.amount?t.dim2:"#fff",border:"none",borderRadius:8,padding:9,fontSize:12,fontWeight:700,cursor:!payForm.amount?"default":"pointer"}}>Lipa / Pay</button>
+              <button onClick={()=>onPay(s)} disabled={!payForm.amount} style={{flex:1,background:!payForm.amount?t.bg4:t.gr,color:!payForm.amount?t.dim2:t.onGr,border:"none",borderRadius:8,padding:9,fontSize:12,fontWeight:700,cursor:!payForm.amount?"default":"pointer"}}>Lipa / Pay</button>
               <button onClick={()=>setShowPay(null)} style={{background:t.bg4,color:t.dim,border:"none",borderRadius:8,padding:"9px 12px",fontSize:12,cursor:"pointer"}}>✕</button>
             </div>
           </div>}
@@ -4658,8 +4798,8 @@ function StaffMemberCard({s, isEditing, form, setForm, onStartEdit, onCancelEdit
             <button onClick={()=>{setPayForm({amount:String(s.monthly_salary||""),date:today(),period:""});setShowPay(showPay===s.id?null:s.id);}} style={{background:t.gold+"20",color:t.gold,border:"1px solid "+t.gold+"55",borderRadius:7,padding:"5px 10px",fontSize:11,fontWeight:700,cursor:"pointer"}}>💰 Lipa</button>
             <button onClick={()=>onStartEdit(s)} style={{background:t.bl+"15",color:t.bl,border:"1px solid "+t.bl+"40",borderRadius:7,padding:"4px 10px",fontSize:10,cursor:"pointer"}}>✏️ Hariri</button>
             <button onClick={()=>setShowWarnForm(!showWarnForm)} style={{background:t.rd+"15",color:t.rd,border:"1px solid "+t.rd+"40",borderRadius:7,padding:"4px 10px",fontSize:10,cursor:"pointer"}}>⚠️ Onyo</button>
-            <button onClick={()=>setShowNotice(v=>v?false:"written")} style={{background:"#25D36622",color:"#128C7E",border:"1px solid #25D36688",borderRadius:7,padding:"4px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>📲 Barua</button>
-            <button onClick={()=>setShowNotice("terminate")} style={{background:t.rd,color:"#fff",border:"none",borderRadius:7,padding:"5px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>🛑 Kusitisha<br/><span style={{fontWeight:500,fontSize:8}}>Terminate</span></button>
+            <button onClick={()=>setShowNotice(v=>v?false:"written")} style={{background:"#0F7A3F22",color:t.waInk,border:"1px solid #0F7A3F88",borderRadius:7,padding:"4px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>📲 Barua</button>
+            <button onClick={()=>setShowNotice("terminate")} style={{background:t.rd,color:t.onRd,border:"none",borderRadius:7,padding:"5px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>🛑 Kusitisha<br/><span style={{fontWeight:500,fontSize:8}}>Terminate</span></button>
             <button onClick={()=>onDelete(s)} style={{background:t.dim2+"15",color:t.dim2,border:"1px solid "+t.dim2+"40",borderRadius:7,padding:"4px 10px",fontSize:10,cursor:"pointer"}}>🚪 Toa</button>
           </>}
           {isFormer && <button onClick={()=>onReactivate(s)} style={{background:t.gr+"15",color:t.gr,border:"1px solid "+t.gr+"40",borderRadius:7,padding:"5px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>↩️ Rejesha</button>}
@@ -4758,7 +4898,7 @@ function WafanyakaziTab() {
         <Chip label="Maandishi / Written" value={writtenWarnings} color={t.rd} icon="📝"/>
       </div>}
 
-      <button onClick={startAdd} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:"#fff",border:"none",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:8,boxShadow:"0 4px 16px "+t.gold+"44"}}>
+      <button onClick={startAdd} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:8,boxShadow:"0 4px 16px "+t.gold+"44"}}>
         + Ongeza Mfanyakazi au Mkandarasi / Add Staff or Contractor
       </button>
 
@@ -4779,7 +4919,7 @@ function WafanyakaziTab() {
         <input value={form.phone} onChange={setF("phone")} placeholder="Simu / Phone" style={{...inp,marginBottom:8}}/>
         <input value={form.notes} onChange={setF("notes")} placeholder="Maelezo / Notes (e.g. specialty, payment terms)" style={{...inp,marginBottom:10}}/>
         <div style={{display:"flex",gap:8}}>
-          <button onClick={saveStaff} disabled={!form.name.trim()} style={{flex:2,background:!form.name.trim()?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:!form.name.trim()?t.dim2:"#fff",border:"none",borderRadius:10,padding:11,fontSize:13,fontWeight:700,cursor:!form.name.trim()?"default":"pointer"}}>Hifadhi / Save</button>
+          <button onClick={saveStaff} disabled={!form.name.trim()} style={{flex:2,background:!form.name.trim()?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:!form.name.trim()?t.dim2:t.onGr,border:"none",borderRadius:10,padding:11,fontSize:13,fontWeight:700,cursor:!form.name.trim()?"default":"pointer"}}>Hifadhi / Save</button>
           <button onClick={()=>{setShowAdd(false);}} style={{flex:1,background:t.bg4,color:t.dim,border:"none",borderRadius:10,padding:11,fontSize:13,cursor:"pointer"}}>Funga</button>
         </div>
       </Card>}
@@ -4834,7 +4974,7 @@ function StaffMatchNote({ex,onAddNew}){
         {former?"⚠️ Yupo kwenye Waajiriwa kama wa ZAMANI (Former) — hayuko kazini sasa. / Listed as a FORMER employee — not active.":"✓ Yupo kwenye Waajiriwa na yuko kazini. / Already in Staff and active."}
       </div>
       <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>
-        {former&&<button onClick={()=>reactivateStaff(ex.id)} style={{flex:"1 1 150px",background:t.gr,color:"#fff",border:"none",borderRadius:8,padding:"9px 8px",fontSize:11,fontWeight:800,cursor:"pointer"}}>↩️ Rejesha kazini / Re-hire</button>}
+        {former&&<button onClick={()=>reactivateStaff(ex.id)} style={{flex:"1 1 150px",background:t.gr,color:t.onGr,border:"none",borderRadius:8,padding:"9px 8px",fontSize:11,fontWeight:800,cursor:"pointer"}}>↩️ Rejesha kazini / Re-hire</button>}
         <button onClick={onAddNew} style={{flex:"1 1 150px",background:"none",color:t.dim,border:"1px solid "+t.border,borderRadius:8,padding:"9px 8px",fontSize:10,fontWeight:700,cursor:"pointer"}}>➕ Ni mtu mwingine? Ongeza mpya<br/><span style={{fontWeight:500,fontSize:9}}>Different person? Add as new</span></button>
       </div>
     </div>
@@ -4868,7 +5008,7 @@ function HirePanel({person,onSave,onClose}){
       <input value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Simu / Phone" style={inp}/>
       <label style={{display:"flex",alignItems:"center",gap:7,fontFamily:"sans-serif",fontSize:11,color:t.text,marginBottom:8}}><input type="checkbox" checked={welcome} onChange={e=>setWelcome(e.target.checked)} disabled={!num}/> Tuma ujumbe wa "Karibu kazini" WhatsApp / Send a WhatsApp welcome {!num&&<span style={{color:t.rd}}>(weka simu)</span>}</label>
       <div style={{display:"flex",gap:6}}>
-        <button onClick={save} disabled={!name.trim()} style={{flex:1,background:!name.trim()?t.bg:t.gr,color:!name.trim()?t.dim2:"#fff",border:"none",borderRadius:8,padding:10,fontSize:12,fontWeight:800,cursor:"pointer"}}>Hifadhi / Save</button>
+        <button onClick={save} disabled={!name.trim()} style={{flex:1,background:!name.trim()?t.bg:t.gr,color:!name.trim()?t.dim2:t.onGr,border:"none",borderRadius:8,padding:10,fontSize:12,fontWeight:800,cursor:"pointer"}}>Hifadhi / Save</button>
         <button onClick={onClose} style={{background:t.bg,color:t.dim,border:"1px solid "+t.border,borderRadius:8,padding:"10px 12px",fontSize:12,cursor:"pointer"}}>✕</button>
       </div>
     </div>
@@ -5106,7 +5246,7 @@ function ApplicantsTab({onCount}) {
               {(r.education||salNum(r))&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.text,fontWeight:700,marginTop:3,lineHeight:1.5}}>{r.education?"🎓 "+r.education:""}{r.education&&salNum(r)?" · ":""}{salNum(r)?"💰 TZS "+salNum(r).toLocaleString("en-US")+"/mwezi":""}</div>}
               {(r.study_field||r.probation_ok)&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.text,fontWeight:700,marginTop:3,lineHeight:1.5}}>{r.study_field?"📚 "+r.study_field:""}{r.study_field&&r.probation_ok?" · ":""}{r.probation_ok&&(()=>{const k=probKey(r); return <span style={{color:k==="yes"?t.gr:k==="no"?t.rd:t.gold}}>{k==="yes"?"✅ Majaribio siku 60: anakubali / accepts 60-day probation":k==="no"?"❌ Hakubali majaribio ya siku 60 / declines 60-day probation":"💬 Anataka kujadili majaribio ya siku 60 / wants to discuss probation"}</span>;})()}</div>}
               {noWa&&<div style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,marginTop:2,fontWeight:700}}>📵 Hana WhatsApp — tumia SMS / No WhatsApp — use SMS</div>}
-              {r.whatsapp&&r.whatsapp!=="yes"&&r.whatsapp!=="no"&&<div style={{fontFamily:"sans-serif",fontSize:10,color:"#128C7E",marginTop:2,fontWeight:700}}>💬 WhatsApp ni namba nyingine: {r.whatsapp}</div>}
+              {r.whatsapp&&r.whatsapp!=="yes"&&r.whatsapp!=="no"&&<div style={{fontFamily:"sans-serif",fontSize:10,color:t.waInk,marginTop:2,fontWeight:700}}>💬 WhatsApp ni namba nyingine: {r.whatsapp}</div>}
             </div>
             <div style={{textAlign:"right",flexShrink:0}}>
               <span style={{fontSize:9,fontWeight:800,color:col,background:col+"18",padding:"2px 8px",borderRadius:5,textTransform:"uppercase"}}>{st.icon} {st.sw}</span>
@@ -5128,7 +5268,7 @@ function ApplicantsTab({onCount}) {
             <textarea value={msg} onChange={e=>setEdit(e.target.value)} rows={8} style={{...inp,fontSize:11,lineHeight:1.45,resize:"vertical"}}/>
             {!num&&<div style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,marginBottom:6}}>Namba ya simu si sahihi — hariri au piga simu. / Phone number looks invalid.</div>}
             <div style={{display:"flex",gap:6}}>
-              <button onClick={()=>send(r)} disabled={!num||(open.kind==="interview"&&!when.trim())} style={{flex:1,background:(!num||(open.kind==="interview"&&!when.trim()))?t.bg:"#25D366",color:(!num||(open.kind==="interview"&&!when.trim()))?t.dim2:"#fff",border:"none",borderRadius:8,padding:10,fontSize:12,fontWeight:800,cursor:"pointer"}}>{noWa?"📲 Tuma SMS / Send SMS":"📲 Tuma WhatsApp / Send"}</button>
+              <button onClick={()=>send(r)} disabled={!num||(open.kind==="interview"&&!when.trim())} style={{flex:1,background:(!num||(open.kind==="interview"&&!when.trim()))?t.bg:"#0F7A3F",color:(!num||(open.kind==="interview"&&!when.trim()))?t.dim2:"#fff",border:"none",borderRadius:8,padding:10,fontSize:12,fontWeight:800,cursor:"pointer"}}>{noWa?"📲 Tuma SMS / Send SMS":"📲 Tuma WhatsApp / Send"}</button>
               <button onClick={()=>setOpen(null)} style={{background:t.bg,color:t.dim,border:"1px solid "+t.border,borderRadius:8,padding:"10px 12px",fontSize:12,cursor:"pointer"}}>✕</button>
             </div>
           </div>}
@@ -5139,7 +5279,7 @@ function ApplicantsTab({onCount}) {
           </div>
           <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6,alignItems:"center"}}>
             {r.phone&&<a href={"tel:"+r.phone.replace(/[^0-9+]/g,"")} style={{fontFamily:"sans-serif",fontSize:10,color:t.bl,border:"1px solid "+t.bl+"40",borderRadius:7,padding:"5px 10px",textDecoration:"none",fontWeight:700}}>📞 Piga / Call</a>}
-            {num&&!noWa&&<a href={"https://wa.me/"+num} target="_blank" rel="noopener" style={{fontFamily:"sans-serif",fontSize:10,color:"#128C7E",border:"1px solid #25D36688",borderRadius:7,padding:"5px 10px",textDecoration:"none",fontWeight:700}}>💬 Chat</a>}
+            {num&&!noWa&&<a href={"https://wa.me/"+num} target="_blank" rel="noopener" style={{fontFamily:"sans-serif",fontSize:10,color:t.waInk,border:"1px solid #0F7A3F88",borderRadius:7,padding:"5px 10px",textDecoration:"none",fontWeight:700}}>💬 Chat</a>}
             {num&&noWa&&<a href={"sms:+"+num} style={{fontFamily:"sans-serif",fontSize:10,color:t.bl,border:"1px solid "+t.bl+"40",borderRadius:7,padding:"5px 10px",textDecoration:"none",fontWeight:700}}>✉️ SMS</a>}
             {r.phone&&<button onClick={()=>patch(r.id,{whatsapp:noWa?"yes":"no"})} style={{fontFamily:"sans-serif",fontSize:10,color:t.dim,border:"1px solid "+t.border,borderRadius:7,padding:"5px 10px",background:"transparent",cursor:"pointer",fontWeight:700}}>{noWa?"✅ Ina WhatsApp":"📵 Hana WhatsApp"}</button>}
             <select value={r.status} onChange={e=>patch(r.id,{status:e.target.value})} style={{fontFamily:"sans-serif",fontSize:10,padding:"5px 6px",borderRadius:7,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor}}>
@@ -5230,7 +5370,7 @@ function AjiraTab() {
         <Chip label="Ushirikiano" value={counts.ubia} color={t.pu} icon="🤝"/>
       </div>
 
-      <a href="/ajira" target="_blank" rel="noopener" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:"#fff",border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:12,textDecoration:"none",boxSizing:"border-box",boxShadow:"0 4px 16px "+t.gold+"44"}}>
+      <a href="/ajira" target="_blank" rel="noopener" style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:12,textDecoration:"none",boxSizing:"border-box",boxShadow:"0 4px 16px "+t.gold+"44"}}>
         ✍️ Fungua Ajira Digital / Open Signing App
       </a>
 
@@ -5278,7 +5418,7 @@ function AjiraTab() {
               <textarea value={nnMsg} onChange={e=>setNnText(e.target.value)} rows={8} style={{width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:11,lineHeight:1.45,color:t.inputColor,outline:"none",boxSizing:"border-box",resize:"vertical",marginBottom:6}}/>
               {!nnNum&&<div style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,marginBottom:6}}>Namba si sahihi. / Phone number looks invalid.</div>}
               <div style={{display:"flex",gap:6}}>
-                <button disabled={!nnNum} onClick={()=>{ window.open("https://wa.me/"+nnNum+"?text="+encodeURIComponent(nnMsg),"_blank"); logNotNow(r.employee_name,r.employee_phone||nnPhone,typeLabels[r.doc_type]||"","Alisaini mkataba "+(typeLabels[r.doc_type]||"")); setReplied(p=>({...p,[nnNum]:true})); setPanel(null); }} style={{flex:1,background:nnNum?"#25D366":t.bg4,color:nnNum?"#fff":t.dim2,border:"none",borderRadius:8,padding:10,fontSize:12,fontWeight:800,cursor:"pointer"}}>📲 Tuma WhatsApp / Send</button>
+                <button disabled={!nnNum} onClick={()=>{ window.open("https://wa.me/"+nnNum+"?text="+encodeURIComponent(nnMsg),"_blank"); logNotNow(r.employee_name,r.employee_phone||nnPhone,typeLabels[r.doc_type]||"","Alisaini mkataba "+(typeLabels[r.doc_type]||"")); setReplied(p=>({...p,[nnNum]:true})); setPanel(null); }} style={{flex:1,background:nnNum?"#0F7A3F":t.bg4,color:nnNum?t.onGold:t.dim2,border:"none",borderRadius:8,padding:10,fontSize:12,fontWeight:800,cursor:"pointer"}}>📲 Tuma WhatsApp / Send</button>
                 <button onClick={()=>setPanel(null)} style={{background:t.bg4,color:t.dim,border:"1px solid "+t.border,borderRadius:8,padding:"10px 12px",fontSize:12,cursor:"pointer"}}>✕</button>
               </div>
             </div>}
@@ -5448,7 +5588,7 @@ function AdviceCard({a,t,onAsk,compact}){
     </div>}
     {a.why.length>0&&<div><div style={lab}>💡 Kwa nini / Why</div>{a.why.map((x,i)=><div key={i} style={{display:"flex",gap:6,fontSize:12.5,margin:"3px 0"}}><span style={{flex:"0 0 auto"}}>•</span><span style={{minWidth:0,overflowWrap:"anywhere"}}>{x}</span></div>)}</div>}
     {a.actions.length>0&&<div><div style={lab}>✅ Fanya hivi / Do this</div>{a.actions.map((x,i)=><div key={i} style={{display:"flex",gap:8,alignItems:"flex-start",background:t.bg4,border:"1px solid "+t.border,borderRadius:10,padding:"8px 9px",margin:"5px 0"}}>
-      <span style={{flex:"0 0 22px",height:22,borderRadius:"50%",background:t.gold,color:"#fff",fontSize:11,fontWeight:800,display:"grid",placeItems:"center"}}>{i+1}</span>
+      <span style={{flex:"0 0 22px",height:22,borderRadius:"50%",background:t.gold,color:t.onGold,fontSize:11,fontWeight:800,display:"grid",placeItems:"center"}}>{i+1}</span>
       <div style={{minWidth:0,flex:1}}><div style={{fontSize:12.5,fontWeight:600,overflowWrap:"anywhere"}}>{x.do}</div><div style={{fontSize:9.5,color:t.dim2,marginTop:2}}>{IM[x.impact][0]} {IM[x.impact][1]}</div></div></div>)}</div>}
     {a.first_step&&<div style={{marginTop:10,background:t.gold+"1a",border:"1.5px solid "+t.gold,borderRadius:12,padding:"9px 11px"}}><div style={{fontSize:10,fontWeight:800,color:t.gold,textTransform:"uppercase",letterSpacing:"0.6px"}}>👉 Anza leo / Start today</div><div style={{fontSize:13,fontWeight:700,marginTop:3,overflowWrap:"anywhere"}}>{a.first_step}</div></div>}
     {a.ask_me&&onAsk&&<button onClick={()=>onAsk(a.ask_me)} style={{marginTop:10,width:"100%",textAlign:"left",background:"transparent",border:"1px dashed "+t.gold,color:t.text,borderRadius:10,padding:"8px 10px",fontSize:12,cursor:"pointer",fontFamily:"sans-serif",overflowWrap:"anywhere"}}>💬 {a.ask_me} <b style={{color:t.gold}}>→ Jibu / Answer</b></button>}
@@ -5558,7 +5698,7 @@ function AdvisorTab(){
   const P=k=>ADV_PROVIDERS.find(p=>p.k===k)||{name:k==="combined"?"Mshauri Mkuu / Combined":k==="local"?"Mshauri wa Msingi / Basic":k,c:t.gold,by:""};
   const errShort=r=>r.error==="no_key"?"ufunguo haujawekwa":r.error==="bad_key"?"ufunguo si sahihi":r.error==="limit"?"kikomo cha akaunti":r.error==="timeout"?"ilichelewa":"hitilafu";
   const inp={width:"100%",padding:"10px 12px",borderRadius:12,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
-  const Step=({n,children})=><div style={{display:"flex",gap:8,marginBottom:8}}><div style={{flex:"0 0 22px",height:22,borderRadius:"50%",background:t.gold,color:"#fff",fontSize:11,fontWeight:800,display:"grid",placeItems:"center"}}>{n}</div><div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.55,minWidth:0,overflowWrap:"anywhere"}}>{children}</div></div>;
+  const Step=({n,children})=><div style={{display:"flex",gap:8,marginBottom:8}}><div style={{flex:"0 0 22px",height:22,borderRadius:"50%",background:t.gold,color:t.onGold,fontSize:11,fontWeight:800,display:"grid",placeItems:"center"}}>{n}</div><div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.55,minWidth:0,overflowWrap:"anywhere"}}>{children}</div></div>;
   const nAI=configured.length;
 
   return (
@@ -5588,7 +5728,7 @@ function AdvisorTab(){
       {problem&&problem!=="deploy"&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,marginBottom:8}}>{problem==="auth"?"🔒 Akaunti hii si msimamizi / This account is not the admin. ":"⚠️ Hitilafu ya muda. / Temporary problem. "}<button onClick={loadStatus} style={{background:"none",border:"none",color:t.gold,fontWeight:800,cursor:"pointer",fontSize:11,textDecoration:"underline"}}>Angalia tena / Check again</button></div>}
       {(problem==="deploy"||(status&&!configured.length))&&<div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",background:t.gold+"14",border:"1px solid "+t.gold+"55",borderRadius:12,padding:"9px 11px",marginBottom:10}}>
         <span style={{flex:"1 1 180px",fontFamily:"sans-serif",fontSize:11,color:t.text,lineHeight:1.5}}>🔌 AI bado haijaunganishwa — nitajibu kwa <b>takwimu zako</b> (uchambuzi wa msingi). / AI not connected yet — I answer from <b>your numbers</b> (basic analysis).</span>
-        <button onClick={()=>{setShowSetup(true);}} style={{background:t.gold,color:"#fff",border:"none",borderRadius:9,padding:"8px 12px",fontSize:11.5,fontWeight:800,cursor:"pointer"}}>Unganisha AI / Connect</button>
+        <button onClick={()=>{setShowSetup(true);}} style={{background:t.gold,color:t.onGold,border:"none",borderRadius:9,padding:"8px 12px",fontSize:11.5,fontWeight:800,cursor:"pointer"}}>Unganisha AI / Connect</button>
       </div>}
 
       {thread.length===0&&!busy&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
@@ -5601,7 +5741,7 @@ function AdvisorTab(){
       {thread.slice().reverse().map(item=>{ const f=item.final; const p=P(f.provider); const det=(item.results||[]); return (
         <div key={item.id} style={{marginBottom:14}}>
           <div style={{display:"flex",justifyContent:"flex-end",marginBottom:6}}>
-            <div style={{maxWidth:"88%",background:t.gold,color:"#fff",borderRadius:"14px 14px 4px 14px",padding:"9px 12px",fontFamily:"sans-serif",fontSize:12.5,lineHeight:1.5,overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>{item.q}</div>
+            <div style={{maxWidth:"88%",background:t.gold,color:t.onGold,borderRadius:"14px 14px 4px 14px",padding:"9px 12px",fontFamily:"sans-serif",fontSize:12.5,lineHeight:1.5,overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>{item.q}</div>
           </div>
           <div style={{background:t.bg2||"#fff",border:"1.5px solid "+p.c+"66",borderLeft:"4px solid "+p.c,borderRadius:12,padding:"10px 12px"}}>
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
@@ -5625,7 +5765,7 @@ function AdvisorTab(){
         {showNotes&&<div style={{marginTop:8}}>
           <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,lineHeight:1.5,marginBottom:6}}>Mfano: wateja wengi ni familia za jirani, tuna jiko la mkaa, tunapata umeme kwa mgao, bajeti ya matangazo ni ndogo… Washauri wote watasoma hii kila mara. / Example: most customers are neighbourhood families, we cook on charcoal, power cuts are common, small ad budget… Every advisor reads this each time.</div>
           <textarea value={notes} onChange={e=>setNotes(e.target.value.slice(0,1500))} rows={5} style={{...inp,resize:"vertical"}} placeholder="Maelezo yako / Your notes"/>
-          <div style={{display:"flex",alignItems:"center",gap:8,marginTop:6}}><button onClick={saveNotes} style={{background:t.gr,color:"#fff",border:"none",borderRadius:9,padding:"8px 14px",fontSize:12,fontWeight:800,cursor:"pointer"}}>Hifadhi / Save</button><span style={{fontFamily:"sans-serif",fontSize:10.5,color:notesMsg.startsWith("✓")?t.gr:t.rd,lineHeight:1.4}}>{notesMsg}</span></div>
+          <div style={{display:"flex",alignItems:"center",gap:8,marginTop:6}}><button onClick={saveNotes} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:9,padding:"8px 14px",fontSize:12,fontWeight:800,cursor:"pointer"}}>Hifadhi / Save</button><span style={{fontFamily:"sans-serif",fontSize:10.5,color:notesMsg.startsWith("✓")?t.gr:t.rd,lineHeight:1.4}}>{notesMsg}</span></div>
         </div>}
       </Card>
 
@@ -5637,7 +5777,7 @@ function AdvisorTab(){
           <Step n="3">Rudi hapa, bonyeza <b>🔄 Angalia tena / Check again</b>. AI zikiwa na ✓ ni tayari. / Come back and tap Check again — AIs with ✓ are ready. Zikiwa nyingi, zinashauriana na unapata jibu MOJA. / With several, they confer and you get ONE answer.</Step>
           <Step n="4">Kwanza kabisa (mara moja tu): <b>migration_advisor.sql</b> kwenye SQL editor, na function <b>ask-advisor</b> (Verify JWT = OFF). / First-time only: run migration_advisor.sql and deploy the ask-advisor function (Verify JWT = OFF).</Step>
           <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,lineHeight:1.55,margin:"6px 0 8px"}}>🔒 Funguo zinakaa kwenye seva ya Supabase TU — hazionekani kamwe kwenye simu wala tovuti. Ni msimamizi pekee anaweza kuuliza. / Keys live ONLY on the Supabase server. Only the admin can ask, and there is a daily limit.</p>
-          <button onClick={loadStatus} style={{background:t.gold,color:"#fff",border:"none",borderRadius:9,padding:"9px 14px",fontSize:12,fontWeight:800,cursor:"pointer"}}>🔄 Angalia tena / Check again</button>
+          <button onClick={loadStatus} style={{background:t.gold,color:t.onGold,border:"none",borderRadius:9,padding:"9px 14px",fontSize:12,fontWeight:800,cursor:"pointer"}}>🔄 Angalia tena / Check again</button>
         </div>}
       </Card>
       <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,lineHeight:1.5,margin:"10px 2px 0"}}>Washauri wa AI wanaweza kukosea. Thibitisha mambo ya kodi, leseni na sheria na mamlaka husika. / AI advisors can be wrong. Check tax, licence and legal matters with the proper authority.</p>
@@ -5807,6 +5947,9 @@ function ChuoTab() {
         <ChuoBullet title="🎁 Ofa za Sasa / Current Offers" body="Ongeza ofa za tabu ya Zawadi: kichwa, maelezo, bei, na alama. Washa/zima kuonekana, au futa. / Add offers for the Zawadi tab: title, description, price and badge. Switch visibility on/off, or delete." />
         <ChuoBullet title="Bango la juu / Top banner" body="Bango la mwanzo ni video fupi (banner.mp4) yenye picha ya Jiko La Bibi kama kinga. Kubadilisha, pakia banner.mp4 mpya kwenye folda ya public kwenye GitHub. / The top banner is a short video (banner.mp4) with the Jiko La Bibi picture as backup. To change it, upload a new banner.mp4 into the public folder on GitHub." />
         <ChuoBullet title="Saa ya kufungua / Opening countdown" body="Leo ina kadi ya saa inayohesabu kwa sekunde: mgahawa ukiwa umefungwa inaonyesha muda uliobaki kufungua; ukiwa wazi inaonyesha muda uliobaki kufunga (12:00–23:00 saa za Dar es Salaam, pamoja na saa za ET). Tovuti ya wateja ina kadi hiyo hiyo chini ya vitufe vya Agiza (Kiswahili au English kufuatana na lugha ya mteja). / Leo has a live clock: when closed it counts down to opening, when open it counts down to closing (12:00–23:00 Dar time, with ET shown). The customer site shows the same card under the Order buttons, in the customer's language." />
+        <ChuoBullet title="Gharama kwa aina / Cost groups" body="Kadi ya 'Gharama za kuendesha' sasa inatenganisha: Bidhaa (chakula na vinywaji), Uendeshaji wa kila mwezi (umeme-maji, gesi, pango, matengenezo, kodi), Mishahara, na Vifaa (TV, kamera) vilivyo peke yake. Aina zinatoka kwenye Ingiza — chagua 'Umeme-Maji' kwa bili na 'TV-Kamera' kwa vifaa. / The Cost-to-Run card now separates Product cost (food and drinks), monthly Operating (utilities, gas, rent, maintenance, lease), Salaries, and Equipment (TVs, cameras) on its own. Groups come from the Ingiza category — pick 'Umeme-Maji' for bills and 'TV-Kamera' for equipment." />
+        <ChuoBullet title="Kodi (lease) kwa mwezi / Monthly lease" body="Bonyeza 'Kodi / Lease' chini ya kadi, weka jina, jumla, idadi ya miezi na mwezi wa kuanza. Mfumo unagawanya (6,000,000 ÷ 12 = 500,000 kwa mwezi) na kuingiza sehemu ya siku zilizopita kwenye gharama za uendeshaji. Usiweke pango hapa kama tayari unaliandika kwenye Ingiza. Inahitaji SQL ya 'monthly_overheads' mara moja. / Tap 'Kodi / Lease' under the card, enter name, total, months and start month. It splits the lease (6,000,000 ÷ 12 = 500,000/month) and counts the share for the days so far in operating cost. Don't add rent here if you already log it in Ingiza. Needs the 'monthly_overheads' SQL once." />
+        <ChuoBullet title="Kukataa oda kwa heshima + muhuri / Decline with the stamp" body="Kwenye kitufe cha WhatsApp cha oda, chagua 'Jiko limejaa', 'Oda kubwa' au 'Nje ya saa'. Kila toleo (Kiswahili na English) lina muhuri wa nyati mweusi — mstari wa 🦄 kwenye maandishi, na kadi ya picha yenye muhuri halisi unaweza kutuma kwa 'Share stamped card'. / On an order's WhatsApp button choose 'Kitchen full', 'Too big' or 'Outside hours'. Every version (Swahili and English) carries the black-unicorn stamp — a 🦄 line in the text, and a picture card with the real stamp you can send with 'Share stamped card'." />
         <ChuoBullet title="Arifa ya oda mpya / New order alert" body="Oda mpya ya tovuti ikifika wakati Msimamizi iko wazi (kwenye simu au kompyuta), kadi ya kijani inashuka juu na sauti + mtetemo. Bonyeza Fungua kuiona au Jibu kutuma WhatsApp ya 'Tumepokea'. Msimamizi ikiwa imefungwa kabisa, arifa haitafika — hiyo inahitaji mfumo wa push (hatua ya baadaye). / When a new website order arrives while Msimamizi is open (phone or laptop), a green card drops from the top with a chime and vibration. Tap Open to see it or Reply to send the Received WhatsApp. If Msimamizi is fully closed the alert will not arrive — that needs a push system (a later step)." />
       </ChuoSection>
 
@@ -5927,6 +6070,25 @@ export default function AdminPage({onExit}) {
   const moveTab=(key,toMain)=>{ if(key==="leo") return; if(toMain){ if(mainList.length>=MAX_MAIN) return; saveMain([...mainList,key]); } else saveMain(mainList.filter(k=>k!==key)); };
   const ALL_TABS=[...PRIMARY_TABS,...MORE_TABS];
   const [showMore,setShowMore]=useState(false);
+  const barRef=useRef(null);
+  // Give every unlabeled field a spoken name (screen readers / voice control): nearby label text, placeholder, or its type.
+  useEffect(()=>{
+    let tm=null;
+    const run=()=>{ try{
+      document.querySelectorAll('[data-adm] input:not([type=hidden]):not([aria-label]):not([aria-labelledby]),[data-adm] select:not([aria-label]):not([aria-labelledby]),[data-adm] textarea:not([aria-label]):not([aria-labelledby])').forEach(el=>{
+        if(el.closest('label')) return; if(el.id&&document.querySelector('label[for="'+el.id+'"]')) return;
+        let txt=""; let p=el.previousElementSibling;
+        while(p&&!txt){ const x=(p.innerText||"").trim(); if(x&&x.length<80&&!p.querySelector("input,select,textarea")) txt=x; p=p.previousElementSibling; }
+        if(!txt&&el.parentElement&&el.parentElement.previousElementSibling){ const x=(el.parentElement.previousElementSibling.innerText||"").trim(); if(x&&x.length<80) txt=x; }
+        if(!txt) txt=el.getAttribute("placeholder")||el.title||"";
+        if(!txt) txt=el.type==="date"?"Tarehe / Date":el.type==="time"?"Saa / Time":el.type==="file"?"Chagua faili / Choose file":el.type==="checkbox"?"Chaguo / Option":"Ingiza / Enter";
+        el.setAttribute("aria-label",txt.replace(/\s+/g," ").slice(0,60));
+      }); }catch(e){} };
+    run(); const mo=new MutationObserver(()=>{ clearTimeout(tm); tm=setTimeout(run,300); });
+    mo.observe(document.body,{childList:true,subtree:true});
+    return ()=>{ mo.disconnect(); clearTimeout(tm); };
+  },[]);
+  useEffect(()=>{ try{ const b=barRef.current&&barRef.current.querySelector('[data-tab="'+tab+'"]'); if(b&&b.scrollIntoView) b.scrollIntoView({inline:"center",block:"nearest",behavior:"smooth"}); }catch(e){} },[tab]);
   const activeIsMore = MORE_TABS.some(tb=>tb.key===tab);
   // With Supabase connected: staff sign in with email + password (the session is remembered on the device).
   // Without it (local/dev): fall back to the old PIN screen.
@@ -5943,8 +6105,8 @@ export default function AdminPage({onExit}) {
   );
   return (
     <ThemeCtx.Provider value={{t,dark,toggle,presenterMode,togglePresenter}}>
-      <div style={{minHeight:"100vh",background:t.bg,paddingBottom:80,maxWidth:"100vw",overflowX:"clip"}}>
-        <style>{`@keyframes jikoGlow{0%,100%{box-shadow:0 0 6px 1px var(--glow,#ffb300)}50%{box-shadow:0 0 20px 5px var(--glow,#ffb300)}}@keyframes jikoPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}.jiko-glow{animation:jikoGlow 1.6s ease-in-out infinite}.jiko-pulse{animation:jikoPulse 1.2s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.jiko-glow,.jiko-pulse{animation:none}.jiko-glow{box-shadow:0 0 12px 3px var(--glow,#ffb300)}}`}</style>
+      <div data-adm="1" style={{minHeight:"100vh",background:t.bg,paddingBottom:80,maxWidth:"100vw",overflowX:"clip"}}>
+        <style>{`[data-adm] button{min-height:34px;min-width:34px}[data-adm] button:focus-visible,[data-adm] input:focus-visible,[data-adm] select:focus-visible,[data-adm] textarea:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}@keyframes jikoGlow{0%,100%{box-shadow:0 0 6px 1px var(--glow,#ffb300)}50%{box-shadow:0 0 20px 5px var(--glow,#ffb300)}}@keyframes jikoPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}.jiko-glow{animation:jikoGlow 1.6s ease-in-out infinite}.jiko-pulse{animation:jikoPulse 1.2s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.jiko-glow,.jiko-pulse{animation:none}.jiko-glow{box-shadow:0 0 12px 3px var(--glow,#ffb300)}}`}</style>
         <div style={{background:t.header,borderBottom:"1px solid "+t.border,padding:"0 12px",height:48,boxSizing:"border-box",gap:8,display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:40,backdropFilter:"blur(12px)"}}>
           <button onClick={onExit} style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:13,display:"flex",alignItems:"center",gap:5,flexShrink:0,padding:"4px 2px"}}><i className="ti ti-arrow-left"/> Back</button>
           <div style={{display:"flex",flexDirection:"column",alignItems:"stretch",flex:1,minWidth:0,textAlign:"center",whiteSpace:"nowrap",overflow:"hidden"}}>
@@ -5970,15 +6132,15 @@ export default function AdminPage({onExit}) {
           </div>
         </div>
         {saveNote&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:saveNote.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,lineHeight:1.4,boxShadow:"0 6px 22px rgba(0,0,0,0.35)",textAlign:"center"}}>{saveNote.msg}</div>}
-        <div style={{background:t.tabBar,borderBottom:"1px solid "+t.border,display:"flex",overflowX:"auto",scrollbarWidth:"none",position:"sticky",top:48,zIndex:39}}>
-          {PRIMARY_TABS.map(tb=><button key={tb.key} onClick={()=>setTab(tb.key)} style={{position:"relative",flex:"0 0 auto",padding:"8px 10px",border:"none",background:"none",cursor:"pointer",borderBottom:tab===tb.key?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:52,transition:"all 0.2s"}}>
+        <div ref={barRef} style={{background:t.tabBar,borderBottom:"1px solid "+t.border,display:"flex",overflowX:"auto",scrollbarWidth:"none",position:"sticky",top:48,zIndex:39}}>
+          {PRIMARY_TABS.map(tb=><button key={tb.key} data-tab={tb.key} onClick={()=>setTab(tb.key)} style={{position:"relative",flex:"0 0 auto",padding:"8px 10px",border:"none",background:"none",cursor:"pointer",borderBottom:tab===tb.key?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:52,transition:"all 0.2s"}}>
             {tb.key==="waombaji"&&newApps>0&&tab!=="waombaji"&&<span className="jiko-pulse" aria-label="new applicants" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:"#ffb300",boxShadow:"0 0 8px 2px #ffb300"}}/>}
             {tb.key==="akili"&&mixFlags.length>0&&tab!=="akili"&&<span className="jiko-pulse" aria-label="alert" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71",boxShadow:"0 0 8px 2px "+(mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71")}}/>}
             {tb.key==="mshauri"?<span style={{width:26,height:26,borderRadius:"50%",background:"#F6E7B4",border:"2px solid "+(tab===tb.key?t.gold:"transparent"),boxShadow:tab===tb.key?"0 0 0 2px "+t.gold+"44":"none",display:"grid",placeItems:"center",boxSizing:"border-box"}}><Unicorn size={17}/></span>:<i className={"ti "+tb.icon} style={{fontSize:17,color:tab===tb.key?t.gold:t.dim2}}/>}
             <span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:tab===tb.key?t.gold:t.text,whiteSpace:"nowrap"}}>{tb.label}</span>
             <span style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:600,color:tab===tb.key?t.gold:t.dim,whiteSpace:"nowrap"}}>{tb.sub}</span>
           </button>)}
-          <button onClick={()=>setShowMore(true)} style={{position:"relative",flex:"0 0 auto",padding:"8px 10px",border:"none",background:"none",cursor:"pointer",borderBottom:activeIsMore?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:52,transition:"all 0.2s"}}>
+          <button onClick={()=>setShowMore(true)} aria-label="Zaidi / More" style={{position:"sticky",right:0,marginLeft:"auto",zIndex:3,flex:"0 0 auto",padding:"8px 12px",border:"none",background:t.tabBar,boxShadow:"-10px 0 10px -6px rgba(0,0,0,0.22)",cursor:"pointer",borderBottom:activeIsMore?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:56,transition:"all 0.2s"}}>
             {newApps>0&&!activeIsMore&&<span className="jiko-pulse" aria-label="new applicants" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:"#ffb300",boxShadow:"0 0 8px 2px #ffb300"}}/>}
             <i className="ti ti-dots" style={{fontSize:17,color:activeIsMore?t.gold:t.dim2}}/>
             <span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:activeIsMore?t.gold:t.text,whiteSpace:"nowrap"}}>{activeIsMore ? (MORE_TABS.find(tb=>tb.key===tab)||{}).label : "Zaidi"}</span>
@@ -5987,11 +6149,13 @@ export default function AdminPage({onExit}) {
         </div>
         {showMore && (
           <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:200,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{if(e.target===e.currentTarget){setShowMore(false);setArrange(false);}}}>
-            <div style={{background:t.bg2,borderRadius:"20px 20px 0 0",padding:"18px 14px 24px",width:"100%",maxWidth:520,boxShadow:"0 -10px 40px rgba(0,0,0,0.4)"}}>
-              <div style={{width:36,height:4,background:t.border,borderRadius:99,margin:"0 auto 16px"}}/>
-              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,margin:"0 0 12px",paddingLeft:6}}>
+            <div style={{background:t.bg2,borderRadius:"20px 20px 0 0",padding:"0 14px calc(24px + env(safe-area-inset-bottom,0px))",width:"100%",maxWidth:520,maxHeight:"min(calc(100vh - 12px), calc(100dvh - 12px))",overflowY:"auto",overscrollBehavior:"contain",WebkitOverflowScrolling:"touch",boxSizing:"border-box",boxShadow:"0 -10px 40px rgba(0,0,0,0.4)"}}>
+              <div style={{position:"sticky",top:0,zIndex:2,background:t.bg2,padding:"18px 0 8px",margin:"0 -14px 4px",paddingLeft:14,paddingRight:14}}>
+              <div style={{width:36,height:4,background:t.border,borderRadius:99,margin:"-8px auto 12px"}}/>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,margin:"0",paddingLeft:6}}>
                 <p style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>{arrange?"Panga tabu / Arrange tabs":"Zaidi / More Options"}</p>
-                <button onClick={()=>setArrange(v=>!v)} style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,padding:"7px 12px",borderRadius:99,cursor:"pointer",border:"1.5px solid "+t.gold,background:arrange?t.gold:"transparent",color:arrange?"#1a1200":t.gold}}>{arrange?"✓ Maliza / Done":"✏️ Panga / Arrange"}</button>
+                <button onClick={()=>setArrange(v=>!v)} style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,padding:"7px 12px",borderRadius:99,cursor:"pointer",border:"1.5px solid "+t.gold,background:arrange?t.gold:"transparent",color:arrange?(dark?"#1a1200":"#fff"):t.gold}}>{arrange?"✓ Maliza / Done":"✏️ Panga / Arrange"}</button>
+              </div>
               </div>
               {arrange&&(<div style={{marginBottom:12}}>
                 <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,lineHeight:1.5,margin:"0 4px 8px"}}>Mstari mkuu / Main bar ({mainList.length}/{MAX_MAIN}) — ◀ ▶ hubadilisha mpangilio, ⬇ huiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ chini kuiongeza kwenye mstari mkuu. / ◀ ▶ changes the order, ⬇ archives it in Zaidi. Tap a ⬆ tile below to add it to the main bar. Wide screen = more room: add as many as you like (up to {MAX_MAIN}).</p>
