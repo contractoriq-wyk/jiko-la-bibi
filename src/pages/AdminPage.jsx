@@ -51,7 +51,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-65 · 7 Dec 2026, Zaidi ya Fold, usomaji na ukaguzi";
+const APP_VERSION = "V4.0-66 · 7 Dec 2026, maagizo yaliyokamilika na picha ya Agiza Tena";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4417,6 +4417,26 @@ function MaagizoTab() {
   // Orders saved by customers carry created_at (not time) — read either one.
   const td=orders.filter(o=>new Date(o.created_at||o.time).toDateString()===new Date().toDateString());
   const oldPend=orders.filter(o=>o.status==="pending"&&new Date(o.created_at||o.time).toDateString()!==new Date().toDateString()).sort((x,y)=>new Date(y.created_at||y.time)-new Date(x.created_at||x.time));
+  // Past orders already marked Done (older than today) — opened on demand, searchable, newest first
+  const [showDone,setShowDone]=useState(false);
+  const [doneQ,setDoneQ]=useState("");
+  const [doneMore,setDoneMore]=useState(30);
+  const [doneRows,setDoneRows]=useState(null);
+  const [doneBusy,setDoneBusy]=useState(false);
+  useEffect(()=>{
+    if(!showDone) return;
+    let live=true; setDoneBusy(true);
+    (async()=>{
+      let rows=null;
+      try{ const {supabase}=await Promise.resolve(SUPA); if(supabase){ const {data,error}=await supabase.from("customer_orders").select("*").eq("status","done").order("created_at",{ascending:false}).limit(500); if(!error&&Array.isArray(data)) rows=data; } }catch(e){}
+      if(live){ setDoneRows(rows); setDoneBusy(false); }
+    })();
+    return ()=>{live=false;};
+  },[showDone,orders]);
+  const todayStr=new Date().toDateString();
+  const doneAll=(doneRows||orders).filter(o=>o.status==="done"&&new Date(o.created_at||o.time).toDateString()!==todayStr).sort((x,y)=>new Date(y.created_at||y.time)-new Date(x.created_at||x.time));
+  const dq=doneQ.trim().toLowerCase();
+  const doneList=dq?doneAll.filter(o=>((o.customer_name||"")+" "+(o.customer_phone||"")+" "+(typeof o.items==="string"?o.items:JSON.stringify(o.items||""))).toLowerCase().includes(dq)):doneAll;
   const renderOrder=(o,withDate)=><Card key={o.id} style={{padding:"12px 14px",borderLeft:"3px solid "+(o.status==="done"?t.gr:t.gold),opacity:o.status==="done"?0.65:1,display:"flex",gap:8,alignItems:"flex-start"}}>
         <div style={{flex:1,minWidth:0}}>
           <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{o.customer||o.customer_name}</div>
@@ -4477,6 +4497,18 @@ function MaagizoTab() {
         </div>
         {oldPend.map(o=>renderOrder(o,true))}
       </div>}
+      <div style={{marginTop:10}}>
+        <button onClick={()=>setShowDone(v=>!v)} aria-expanded={showDone} style={{width:"100%",background:t.bg4,border:"1px solid "+t.border,color:t.text,borderRadius:12,padding:"12px 14px",fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+          <span>✅ Maagizo yaliyokamilika / Done orders</span><span style={{color:t.dim2,fontSize:12}}>{showDone?"▲":"▼"}</span>
+        </button>
+        {showDone&&<div style={{marginTop:8}}>
+          <input value={doneQ} onChange={e=>{setDoneQ(e.target.value);setDoneMore(30);}} placeholder="🔍 Tafuta jina, simu au chakula / Search name, phone or food" aria-label="Tafuta / Search done orders" style={{width:"100%",boxSizing:"border-box",background:t.inputBg,color:t.inputColor,border:"1px solid "+t.border,borderRadius:10,padding:"10px 12px",fontFamily:"sans-serif",fontSize:13,marginBottom:8}}/>
+          {doneBusy&&<p style={{textAlign:"center",color:t.dim2,fontFamily:"sans-serif",fontSize:12,margin:"8px 0"}}>Inapakia… / Loading…</p>}
+          {!doneBusy&&doneList.length===0&&<p style={{textAlign:"center",padding:"1rem",color:t.dim2,fontFamily:"sans-serif",fontSize:13}}>{dq?"Hakuna kinacholingana. / No match.":"Hakuna maagizo ya zamani yaliyokamilika. / No older done orders."}</p>}
+          {doneList.slice(0,doneMore).map(o=>renderOrder(o,true))}
+          {doneList.length>doneMore&&<button onClick={()=>setDoneMore(n=>n+30)} style={{width:"100%",background:"transparent",border:"1px solid "+t.border,color:t.gold,borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>Onyesha zaidi / Show more ({doneList.length-doneMore})</button>}
+        </div>}
+      </div>
       {fu&&<FollowSheet o={fu} onClose={()=>setFu(null)} onSent={markFollowed}/>}
     </div>
   );
