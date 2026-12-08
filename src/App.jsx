@@ -172,7 +172,7 @@ function AboutPage() {
             <div key={i} className="l99-card" style={{ background:"#FFFFFF", borderRadius:"12px", padding:"1rem 1.25rem", boxShadow:"0 2px 10px rgba(11,31,69,0.07)", display:"flex", gap:"12px", alignItems:"flex-start", border:"1px solid rgba(212,175,55,0.15)" }}>
               <i className={"ti "+item.icon} style={{ fontSize:"22px", color:GOLD, flexShrink:0, marginTop:"2px" }} />
               <div>
-                <div style={{ fontSize:"10px", fontFamily:"sans-serif", fontWeight:700, color:"rgba(11,31,69,0.4)", letterSpacing:"0.8px", textTransform:"uppercase", marginBottom:"3px" }}>{item.label}</div>
+                <div style={{ fontSize:"10px", fontFamily:"sans-serif", fontWeight:700, color:"rgba(11,31,69,0.72)", letterSpacing:"0.8px", textTransform:"uppercase", marginBottom:"3px" }}>{item.label}</div>
                 <div style={{ fontSize:"14px", fontFamily:"Georgia,serif", color:NAVY, fontWeight:600 }}>{item.value}</div>
               </div>
             </div>
@@ -212,7 +212,7 @@ function PolicyPage() {
           </div>
         ))}
         <div className="l99-card" style={{ background:"linear-gradient(135deg,rgba(212,175,55,0.08),rgba(212,175,55,0.04))", border:"1px solid rgba(212,175,55,0.35)", borderRadius:"12px", padding:"1.25rem", textAlign:"center" }}>
-          <p style={{ fontFamily:"sans-serif", fontSize:"13px", color:"rgba(11,31,69,0.65)", margin:0 }}>
+          <p style={{ fontFamily:"sans-serif", fontSize:"13px", color:"rgba(11,31,69,0.72)", margin:0 }}>
             Maswali - WhatsApp: <strong style={{ color:NAVY }}>+255 655 709 024</strong>
           </p>
         </div>
@@ -247,13 +247,13 @@ class ErrorBoundary extends React.Component {
           background: "#F9F3E8", textAlign: "center", fontFamily: "sans-serif" }}>
           <div style={{ fontSize: 40, marginBottom: 12 }}>🍽️</div>
           <h2 style={{ color: "#0B1F45", fontSize: 18, marginBottom: 8 }}>Samahani, tatizo dogo</h2>
-          <p style={{ color: "rgba(11,31,69,0.6)", fontSize: 13, marginBottom: 16 }}>Something went wrong. Please refresh.</p>
+          <p style={{ color:"rgba(11,31,69,0.72)", fontSize: 13, marginBottom: 16 }}>Something went wrong. Please refresh.</p>
           <button onClick={() => window.location.reload()} style={{
             background: "#0B1F45", color: "#D4AF37", border: "none", borderRadius: 10,
             padding: "10px 24px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
             Onyesha Tena / Refresh
           </button>
-          {this.state.msg ? <p style={{ marginTop: 18, maxWidth: 320, fontSize: 10, color: "rgba(11,31,69,0.35)", wordBreak: "break-word" }}>Msimbo / Code: {this.state.msg}</p> : null}
+          {this.state.msg ? <p style={{ marginTop: 18, maxWidth: 320, fontSize: 10, color:"rgba(11,31,69,0.72)", wordBreak: "break-word" }}>Msimbo / Code: {this.state.msg}</p> : null}
         </div>
       );
     }
@@ -338,9 +338,9 @@ function InstallPrompt() {
           fontFamily: "sans-serif", flexShrink: 0,
         }}>Sakinisha</button>
       )}
-      <button onClick={dismiss} style={{
-        background: "none", border: "none", color: "rgba(253,245,228,0.5)",
-        fontSize: 18, cursor: "pointer", flexShrink: 0, padding: "0 2px",
+      <button onClick={dismiss} aria-label="Funga / Close" style={{
+        background: "none", border: "none", color: "rgba(253,245,228,0.75)",
+        fontSize: 18, cursor: "pointer", flexShrink: 0, padding: "0 2px", minWidth: 40, minHeight: 40,
       }}>✕</button>
     </div>
   );
