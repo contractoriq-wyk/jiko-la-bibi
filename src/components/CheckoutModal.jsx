@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLang } from "../lang/LanguageContext";
 import { useCart } from "../cart/CartContext";
 import { business } from "../data/businessConfig";
 import { formatMoney, whatsappOrderLink } from "../utils/order";
 import { CloseIcon, WhatsAppIcon } from "./Icons";
 import { saveLastOrder, SERVICE_KEY } from "./Showcase";
+import { loadDelivery, deliveryNote } from "../lib/delivery";
 
 const SERVICES = [
   { key: "pickup",   icon: "🥡" },
@@ -25,7 +26,8 @@ function backgroundSaveOrder(cart, total, form) {
         return `${line.name.sw}${sub ? " ("+sub+")" : ""} x${line.qty}`;
       }).join(", ");
       const extraNotes = [];
-      if (form.address) extraNotes.push("Address: " + form.address);
+      if (form.service === "delivery") { const dn = deliveryNote(form.deliveryZone, form.deliveryFee, form.address); if (dn) extraNotes.push(dn); }
+      else if (form.address) extraNotes.push("Address: " + form.address);
       if (form.dineTime) extraNotes.push("Time: " + form.dineTime);
       if (form.guests) extraNotes.push("Guests: " + form.guests);
       if (form.notes) extraNotes.push(form.notes);
@@ -54,7 +56,12 @@ export default function CheckoutModal({ onClose }) {
     // remembers Order Pickup / Order Delivery chosen on the home screen
     service: (() => { try { const v = localStorage.getItem(SERVICE_KEY); return (v === "delivery" && business.services.delivery) || (v === "pickup" && business.services.pickup) ? v : "pickup"; } catch (e) { return "pickup"; } })(),
     address: "", dineTime: "", guests: "", notes: "",
+    deliveryZone: "", deliveryFee: 0,
   });
+  const [dl, setDl] = useState({ on: true, zones: [], note: "", ready: false });
+  useEffect(() => { let live = true; loadDelivery().then((d) => { if (live) setDl(d); }); return () => { live = false; }; }, []);
+  // If the owner switched delivery off, fall back to pickup
+  useEffect(() => { if (dl.ready && !dl.on && form.service === "delivery") setForm((f) => ({ ...f, service: "pickup", deliveryZone: "", deliveryFee: 0 })); }, [dl, form.service]);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
 
@@ -64,6 +71,10 @@ export default function CheckoutModal({ onClose }) {
     if (!form.name.trim() || !form.phone.trim()) {
       setError(t("requiredFields"));
       return;
+    }
+    if (form.service === "delivery") {
+      if (!form.address.trim()) { setError(lang === "sw" ? "Tafadhali andika mahali pa kufikisha." : "Please enter the delivery location."); return; }
+      if (dl.zones.length && !form.deliveryZone) { setError(lang === "sw" ? "Tafadhali chagua eneo lako la kuletewa." : "Please choose your delivery area."); return; }
     }
     // 1) Open WhatsApp FIRST — this is the critical customer action, must never be blocked
     const link = whatsappOrderLink(cart, total, form, lang);
@@ -76,7 +87,8 @@ export default function CheckoutModal({ onClose }) {
     clearCart();
   }
 
-  const activeServices = SERVICES.filter((s) => business.services[s.key]);
+  const activeServices = SERVICES.filter((s) => business.services[s.key] && (s.key !== "delivery" || dl.on));
+  const feeNow = form.service === "delivery" && form.deliveryZone ? Number(form.deliveryFee) || 0 : 0;
 
   return (
     <div
@@ -91,7 +103,7 @@ export default function CheckoutModal({ onClose }) {
           <h2 className="font-display text-xl font-bold text-cream">
             {sent ? (lang === "sw" ? "Asante! 🎉" : "Thank you! 🎉") : t("checkout")}
           </h2>
-          <button onClick={onClose} className="text-cream/70 hover:text-gold">
+          <button onClick={onClose} aria-label={lang === "sw" ? "Funga" : "Close"} className="flex h-11 w-11 items-center justify-center text-cream/90 hover:text-gold">
             <CloseIcon />
           </button>
         </div>
@@ -109,6 +121,13 @@ export default function CheckoutModal({ onClose }) {
                 ? `Scan QR code au ingiza Lipa Namba ${business.lipaNamba} — ${business.lipaName}. Tutakuthibitishia mapema.`
                 : `Scan QR code or enter Lipa Namba ${business.lipaNamba} — ${business.lipaName}. We'll confirm shortly.`}
             </p>
+            {form.service === "delivery" && (
+              <p className="mt-2 text-sm font-semibold text-navy">
+                {lang === "sw"
+                  ? `🛵 Dereva wa boda atakuletea chakula.${form.deliveryZone ? " Mlipe ada ya kuleta " + formatMoney(form.deliveryFee) + " akifika." : ""}`
+                  : `🛵 A boda rider will bring your food.${form.deliveryZone ? " Pay the rider the delivery fee of " + formatMoney(form.deliveryFee) + " on arrival." : ""}`}
+              </p>
+            )}
             <button
               onClick={onClose}
               className="mt-6 rounded-full bg-gold px-8 py-3 font-bold text-navy hover:bg-gold-light"
@@ -141,6 +160,18 @@ export default function CheckoutModal({ onClose }) {
                 <span className="text-navy">{t("total")}</span>
                 <span className="text-gold-deep">{formatMoney(total)}</span>
               </div>
+              {feeNow > 0 || (form.service === "delivery" && form.deliveryZone) ? (
+                <>
+                  <div className="mt-1 flex justify-between text-sm">
+                    <span className="text-navy/85">{lang === "sw" ? "🛵 Ada ya kuleta (kwa dereva)" : "🛵 Delivery fee (to rider)"}</span>
+                    <span className="font-semibold text-gold-deep whitespace-nowrap">{formatMoney(feeNow)}</span>
+                  </div>
+                  <div className="mt-1 flex justify-between border-t border-navy/10 pt-2 font-bold">
+                    <span className="text-navy">{lang === "sw" ? "Jumla na kuleta" : "Total with delivery"}</span>
+                    <span className="text-gold-deep">{formatMoney(Number(total) + feeNow)}</span>
+                  </div>
+                </>
+              ) : null}
             </div>
 
             <div className="mx-4 mt-3 rounded-xl border-2 border-gold/40 bg-gold/5 px-4 py-4 text-center">
@@ -221,13 +252,40 @@ export default function CheckoutModal({ onClose }) {
               </div>
 
               {form.service === "delivery" && (
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-navy">{t("address")}</label>
-                  <input
-                    value={form.address} onChange={set("address")}
-                    placeholder={t("addressHint")}
-                    className="w-full rounded-xl border border-navy/20 bg-white px-4 py-2.5 text-sm text-navy focus:border-gold focus:outline-none"
-                  />
+                <div className="space-y-2 rounded-xl border border-gold/50 bg-gold/10 p-3">
+                  {dl.zones.length > 0 && (
+                    <div>
+                      <label htmlFor="dl-zone" className="mb-1 block text-xs font-bold text-navy">{lang === "sw" ? "Eneo lako" : "Your area"}</label>
+                      <select
+                        id="dl-zone"
+                        value={form.deliveryZone}
+                        onChange={(e) => { const z = dl.zones.find((x) => x.name === e.target.value); setForm((f) => ({ ...f, deliveryZone: z ? z.name : "", deliveryFee: z ? z.fee : 0 })); }}
+                        className="w-full rounded-xl border border-navy/20 bg-white px-3 py-2.5 text-sm text-navy focus:border-gold focus:outline-none"
+                      >
+                        <option value="">{lang === "sw" ? "— Chagua eneo —" : "— Choose area —"}</option>
+                        {dl.zones.map((z) => <option key={z.name} value={z.name}>{z.name} — {formatMoney(z.fee)}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="dl-addr" className="mb-1 block text-xs font-bold text-navy">{t("address")}</label>
+                    <input
+                      id="dl-addr"
+                      value={form.address} onChange={set("address")}
+                      placeholder={t("addressHint")}
+                      className="w-full rounded-xl border border-navy/20 bg-white px-4 py-2.5 text-sm text-navy focus:border-gold focus:outline-none"
+                    />
+                  </div>
+                  <p className="text-xs leading-snug text-navy/80">
+                    {dl.zones.length
+                      ? (lang === "sw"
+                          ? "🛵 Tunaleta kwa boda boda. Ada ya kuleta unamlipa dereva moja kwa moja (si sehemu ya bei ya chakula)."
+                          : "🛵 We deliver by boda boda. You pay the delivery fee to the rider directly (it is not part of the food price).")
+                      : (lang === "sw"
+                          ? "🛵 Tutakupigia kukubaliana ada ya kuleta kabla ya kutuma dereva."
+                          : "🛵 We will call you to agree the delivery fee before sending a rider.")}
+                    {dl.note ? " " + dl.note : ""}
+                  </p>
                 </div>
               )}
 
@@ -261,14 +319,14 @@ export default function CheckoutModal({ onClose }) {
               </div>
 
               {error && (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-600">{error}</p>
+                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{error}</p>
               )}
             </div>
 
             <div className="border-t border-navy/10 bg-white px-4 py-4">
               <button
                 onClick={submit}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#25d366] py-3.5 font-bold text-white transition hover:bg-[#1db954]"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F7A3F] py-3.5 font-bold text-white transition hover:bg-[#0B6232]"
               >
                 <WhatsAppIcon width={22} height={22} />
                 {t("sendOrder")}

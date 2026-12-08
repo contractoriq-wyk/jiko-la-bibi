@@ -7,6 +7,7 @@ import { menu } from "../data/menu";
 import { formatMoney } from "../utils/order";
 import { bizStatus } from "../lib/bizHours";
 import OpenClockCard from "./OpenClockCard";
+import { loadDelivery } from "../lib/delivery";
 
 const GOLD = "#D4AF37", NAVY = "#0B1F45", NAVY2 = "#06132E";
 
@@ -68,6 +69,8 @@ export function OpenClockFront() {
 
 export function ServiceButtons({ goMenu }) {
   const { lang } = useLang();
+  const [dlOn, setDlOn] = useState(true);
+  useEffect(() => { let live = true; loadDelivery().then((d) => { if (live) setDlOn(d.on); }); return () => { live = false; }; }, []);
   function pick(svc) {
     try { localStorage.setItem(SERVICE_KEY, svc); } catch (e) {}
     goMenu();
@@ -76,7 +79,7 @@ export function ServiceButtons({ goMenu }) {
   return (
     <div style={{ display:"flex", gap:10, padding:"16px 14px 6px" }}>
       <button onClick={() => pick("pickup")}   style={{ ...btn, background:GOLD, color:NAVY2 }}>🥡 {lang === "sw" ? "Agiza Kuchukua" : "Order Pickup"}</button>
-      <button onClick={() => pick("delivery")} style={{ ...btn, background:NAVY, color:GOLD }}>🛵 {lang === "sw" ? "Agiza Delivery" : "Order Delivery"}</button>
+      {dlOn && <button onClick={() => pick("delivery")} style={{ ...btn, background:NAVY, color:GOLD }}>🛵 {lang === "sw" ? "Agiza Delivery" : "Order Delivery"}</button>}
     </div>
   );
 }
