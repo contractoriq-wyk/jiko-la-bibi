@@ -5,7 +5,8 @@ import { useLang } from "../lang/LanguageContext";
 import { useCart } from "../cart/CartContext";
 import { menu } from "../data/menu";
 import { formatMoney } from "../utils/order";
-import { bizStatus, hms } from "../lib/bizHours";
+import { bizStatus } from "../lib/bizHours";
+import OpenClockCard from "./OpenClockCard";
 
 const GOLD = "#D4AF37", NAVY = "#0B1F45", NAVY2 = "#06132E";
 
@@ -30,30 +31,27 @@ function fromPrice(item, lang) {
   return formatMoney(item.price || 0);
 }
 
-/* ── Open / closed + live countdown (Dar es Salaam time, 12:00 – 23:00) ── */
-function useBiz() {
-  const [st, setSt] = useState(() => bizStatus());
-  useEffect(() => { const id = setInterval(() => setSt(bizStatus()), 1000); return () => clearInterval(id); }, []);
-  return st;
-}
-
+/* ── Open / closed strip + live countdown card (Dar es Salaam time, 12:00 – 23:00) ── */
 export function OpenStrip() {
   const { lang } = useLang();
   const sw = lang === "sw";
-  const st = useBiz();
-  const soon = st.open && st.secsLeft <= 3600;
-  const color = st.open ? (soon ? "#FFD27A" : "#6EE7A0") : "#FFB4A8";
-  const label = st.open
-    ? (st.secsLeft <= 600 ? "🏃 " : soon ? "⏳ " : "🔥 ") + (sw ? "Tumefunguliwa · tunafunga baada ya " : "Open · closes in ")
-    : (st.secsLeft <= 3600 ? "🚀 " : "🌙 ") + (sw ? "Tumefunga · tunafungua baada ya " : "Closed · opens in ");
+  const st = bizStatus();
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(id); }, []);
+  const open = st.open;
   return (
     <div style={{ background:NAVY, color:"#FDF5E4", padding:"9px 14px", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:"4px 10px", fontFamily:"sans-serif", fontSize:12, borderBottom:"1px solid rgba(212,175,55,0.25)" }}>
       <span style={{ minWidth:0 }}>📍 <b>Goba Njia Nne</b>, Dar es Salaam</span>
-      <span style={{ flexShrink:0, fontWeight:700, color }}>
-        {label}<span style={{ fontVariantNumeric:"tabular-nums", letterSpacing:".5px" }}>{hms(st.secsLeft)}</span>
+      <span style={{ flexShrink:0, fontWeight:700, color: open ? "#6EE7A0" : "#FFD27A" }}>
+        {open ? "🔥 " + (sw ? "Tumefunguliwa hadi saa 5 usiku" : "Open until 11 PM") : "🌙 " + (sw ? "Tunafungua saa 6 mchana" : "Opens at 12 noon")}
       </span>
     </div>
   );
+}
+
+export function OpenClockFront() {
+  const { lang } = useLang();
+  return <OpenClockCard lang={lang === "sw" ? "sw" : "en"} style={{ margin:"14px 14px 4px" }} />;
 }
 
 export function ServiceButtons({ goMenu }) {
