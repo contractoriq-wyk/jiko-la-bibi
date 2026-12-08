@@ -45,8 +45,14 @@ export function buildWhatsAppMessage(cart, total, details, lang = "sw") {
   };
   lines.push((L ? "Huduma: " : "Service: ") + serviceNames[details.service]);
 
+  if (details.service === "delivery" && details.deliveryZone)
+    lines.push((L ? "Eneo: " : "Zone: ") + details.deliveryZone);
   if (details.service === "delivery" && details.address)
     lines.push((L ? "Mahali: " : "Address: ") + details.address);
+  if (details.service === "delivery" && details.deliveryZone) {
+    lines.push((L ? "Ada ya kuleta (unalipa dereva wa boda): " : "Delivery fee (you pay the boda rider): ") + formatMoney(details.deliveryFee || 0));
+    lines.push((L ? "*JUMLA NA KULETA:* " : "*TOTAL WITH DELIVERY:* ") + formatMoney(Number(total) + Number(details.deliveryFee || 0)));
+  }
   if (details.service === "dinein" && details.dineTime)
     lines.push((L ? "Muda: " : "Time: ") + details.dineTime);
   if ((details.service === "dinein" || details.service === "events") && details.guests)
