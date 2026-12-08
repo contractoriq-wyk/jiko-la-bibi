@@ -103,7 +103,14 @@ export function OrderAgain() {
   if (!lines.length) return null;
   return (
     <div style={{ padding:"14px 0 4px" }}>
-      <h3 style={{ margin:"0 14px 8px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Agiza Tena" : "Order Again"}</h3>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, margin:"0 14px 8px" }}>
+        <h3 style={{ margin:0, fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Agiza Tena" : "Order Again"}</h3>
+        <button onClick={() => { try { localStorage.removeItem(LAST_KEY); } catch (e) {} setLines([]); }}
+          aria-label={lang === "sw" ? "Futa orodha ya Agiza Tena" : "Clear Order Again list"}
+          style={{ background:"transparent", border:"1px solid rgba(11,31,69,0.35)", color:"rgba(11,31,69,0.78)", borderRadius:99, padding:"7px 14px", minHeight:36, fontFamily:"sans-serif", fontSize:12, fontWeight:700, cursor:"pointer" }}>
+          ✕ {lang === "sw" ? "Futa" : "Clear"}
+        </button>
+      </div>
       <div style={{ display:"flex", gap:10, overflowX:"auto", padding:"2px 14px 8px", scrollSnapType:"x proximity" }}>
         {lines.map((l, i) => {
           const m = dishOf(l);
