@@ -35,7 +35,7 @@ export default function CartDrawer({ onClose, onCheckout }) {
           {cart.length === 0 && (
             <div className="mt-16 text-center">
               <p className="text-5xl">🍽️</p>
-              <p className="mt-4 font-display text-lg font-semibold text-navy/60">
+              <p className="mt-4 font-display text-lg font-semibold text-navy/75">
                 {t("emptyCart")}
               </p>
               <button
@@ -67,7 +67,7 @@ export default function CartDrawer({ onClose, onCheckout }) {
                       {line.name[lang]}
                     </p>
                     {subLabel && (
-                      <p className="text-xs text-navy/50">{subLabel}</p>
+                      <p className="text-xs text-navy/75">{subLabel}</p>
                     )}
                     <p className="mt-1 text-sm font-bold text-gold-deep">
                       {formatMoney(line.unitPrice * line.qty)}

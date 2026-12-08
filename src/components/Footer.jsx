@@ -4,7 +4,7 @@ import { useLang } from "../lang/LanguageContext";
 import { whatsappEnquiryLink } from "../utils/order";
 
 // Build label shown at the very bottom of the site so you can see which version is live.
-const SITE_VERSION = "V4.0-63 · 7 Dec 2026";
+const SITE_VERSION = "V4.0-65 · 7 Dec 2026";
 
 export default function Footer() {
   const { lang, t } = useLang();
@@ -76,7 +76,7 @@ export default function Footer() {
 
             {/* Lipa Namba — with QR */}
             <div className="mt-5 rounded-xl border border-gold/30 bg-navy px-4 py-3 text-center">
-              <p className="text-[9px] font-bold uppercase tracking-[2px] text-gold/60 mb-2">
+              <p className="text-[9px] font-bold uppercase tracking-[2px] text-gold/85 mb-2">
                 {t("payInfo")} — Lipa Namba
               </p>
               <div className="flex justify-center mb-2">
@@ -137,7 +137,7 @@ export default function Footer() {
         </div>
 
         {/* Bottom bar */}
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-cream/10 pt-5 text-xs text-cream/35">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-cream/10 pt-5 text-xs text-cream/65">
           <span>© {new Date().getFullYear()} {business.name} · {business.city}, Tanzania</span>
           <span className="italic">Ladha ya Tanzania Katika Kila Kijiko 🇹🇿</span>
         </div>
@@ -148,7 +148,7 @@ export default function Footer() {
             </a>
           </p>
         )}
-        <p className="mt-3 text-center text-[10px] tracking-wide text-cream/25">Build {SITE_VERSION}</p>
+        <p className="mt-3 text-center text-[10px] tracking-wide text-cream/65">Build {SITE_VERSION}</p>
       </div>
     </footer>
   );

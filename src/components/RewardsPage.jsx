@@ -84,10 +84,10 @@ function StampCard() {
               <button onClick={look} style={{ background:GOLD, color:NAVY2, border:"none", borderRadius:10, padding:"0 16px", fontFamily:"sans-serif", fontWeight:800, fontSize:13, cursor:"pointer" }}>{sw ? "Angalia" : "Check"}</button>
             </div>
             {bad && <div style={{ fontFamily:"sans-serif", fontSize:11.5, color:"#B42318", marginTop:6 }}>{sw ? "Namba si sahihi — tumia tarakimu 10, mfano 0712345678" : "Invalid number — use 10 digits, e.g. 0712345678"}</div>}
-            <div style={{ fontFamily:"sans-serif", fontSize:11, color:"rgba(11,31,69,0.55)", marginTop:8, lineHeight:1.5 }}>{sw ? "Mhudumu atakuwekea muhuri kila unaponunua. Tumia namba ile ile kila mara." : "Our staff will add a stamp each time you order. Use the same number every time."}</div>
+            <div style={{ fontFamily:"sans-serif", fontSize:11, color:"rgba(11,31,69,0.72)", marginTop:8, lineHeight:1.5 }}>{sw ? "Mhudumu atakuwekea muhuri kila unaponunua. Tumia namba ile ile kila mara." : "Our staff will add a stamp each time you order. Use the same number every time."}</div>
           </>
         )}
-        {phone && state === "loading" && <div style={{ fontFamily:"sans-serif", fontSize:13, color:"rgba(11,31,69,0.5)", textAlign:"center", padding:"10px 0" }}>…</div>}
+        {phone && state === "loading" && <div style={{ fontFamily:"sans-serif", fontSize:13, color:"rgba(11,31,69,0.72)", textAlign:"center", padding:"10px 0" }}>…</div>}
         {phone && state === "error" && (
           <div style={{ textAlign:"center", fontFamily:"sans-serif", fontSize:12.5, color:"rgba(11,31,69,0.7)", lineHeight:1.6 }}>
             {sw ? "Kadi haipatikani kwa sasa. Jaribu tena baadaye." : "Could not load your card right now. Please try again later."}
@@ -120,8 +120,8 @@ function StampCard() {
                   {stamps > 0 && <span style={{ color:"#8B6209" }}>{reward}</span>}
                 </div>
               )}
-              {bal.redeemed > 0 && <div style={{ fontSize:11.5, color:"rgba(11,31,69,0.55)", marginTop:6 }}>{sw ? "Zawadi ulizopata tayari: " : "Rewards already received: "}{bal.redeemed}</div>}
-              <div style={{ fontSize:11, color:"rgba(11,31,69,0.5)", marginTop:8 }}>📱 {"0" + phone.slice(3)} · <button onClick={change} style={{ background:"none", border:"none", color:"#8B6209", fontWeight:700, fontSize:11, cursor:"pointer", textDecoration:"underline", padding:0 }}>{sw ? "Badilisha namba" : "Change number"}</button></div>
+              {bal.redeemed > 0 && <div style={{ fontSize:11.5, color:"rgba(11,31,69,0.72)", marginTop:6 }}>{sw ? "Zawadi ulizopata tayari: " : "Rewards already received: "}{bal.redeemed}</div>}
+              <div style={{ fontSize:11, color:"rgba(11,31,69,0.72)", marginTop:8 }}>📱 {"0" + phone.slice(3)} · <button onClick={change} style={{ background:"none", border:"none", color:"#8B6209", fontWeight:700, fontSize:11, cursor:"pointer", textDecoration:"underline", padding:0 }}>{sw ? "Badilisha namba" : "Change number"}</button></div>
             </div>
           </>
         )}
@@ -186,7 +186,7 @@ function FestivalOffer() {
                 </button>
               ))}
             </div>
-            <div style={{ fontSize:11.5, color:"rgba(11,31,69,0.6)", marginTop:10 }}>{sw ? "Gusa kimoja kukichagua." : "Tap one to choose it."}</div>
+            <div style={{ fontSize:11.5, color:"rgba(11,31,69,0.72)", marginTop:10 }}>{sw ? "Gusa kimoja kukichagua." : "Tap one to choose it."}</div>
           </>
         )}
         {chosen && (
@@ -238,13 +238,13 @@ export default function RewardsPage({ goMenu }) {
 
         <h3 style={{ margin:"18px 0 10px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Ofa za Sasa" : "Current Offers"}</h3>
 
-        {offers === null && <p style={{ fontFamily:"sans-serif", fontSize:13, color:"rgba(11,31,69,0.5)" }}>…</p>}
+        {offers === null && <p style={{ fontFamily:"sans-serif", fontSize:13, color:"rgba(11,31,69,0.72)" }}>…</p>}
 
         {offers && offers.length === 0 && (
           <div style={{ background:"#fff", borderRadius:14, padding:"1.4rem 1.2rem", textAlign:"center", border:"1px dashed rgba(212,175,55,0.5)" }}>
             <div style={{ fontSize:34, marginBottom:6 }}>🎁</div>
             <div style={{ fontFamily:"sans-serif", fontSize:13.5, color:NAVY, fontWeight:700 }}>{lang === "sw" ? "Hakuna ofa kwa sasa" : "No offers right now"}</div>
-            <div style={{ fontFamily:"sans-serif", fontSize:12, color:"rgba(11,31,69,0.6)", marginTop:4 }}>{lang === "sw" ? "Tembelea tena hivi karibuni — Bibi ana mambo mazuri!" : "Check back soon — Bibi has good things coming!"}</div>
+            <div style={{ fontFamily:"sans-serif", fontSize:12, color:"rgba(11,31,69,0.72)", marginTop:4 }}>{lang === "sw" ? "Tembelea tena hivi karibuni — Bibi ana mambo mazuri!" : "Check back soon — Bibi has good things coming!"}</div>
           </div>
         )}
 

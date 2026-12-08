@@ -119,7 +119,7 @@ export default function CheckoutModal({ onClose }) {
         ) : (
           <div className="max-h-[72vh] overflow-y-auto">
             <div className="mx-4 mt-4 rounded-xl border border-navy/10 bg-white p-4">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-navy/50">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-navy/75">
                 {lang === "sw" ? "Muhtasari wa Oda" : "Order Summary"}
               </p>
               {cart.map((line, i) => {
@@ -128,7 +128,7 @@ export default function CheckoutModal({ onClose }) {
                   <div key={i} className="flex justify-between gap-2 text-sm">
                     <span className="text-navy">
                       {line.name[lang]}
-                      {sub && <span className="text-navy/50"> · {sub}</span>}
+                      {sub && <span className="text-navy/75"> · {sub}</span>}
                       {" "}×{line.qty}
                     </span>
                     <span className="font-semibold text-gold-deep whitespace-nowrap">
@@ -144,7 +144,7 @@ export default function CheckoutModal({ onClose }) {
             </div>
 
             <div className="mx-4 mt-3 rounded-xl border-2 border-gold/40 bg-gold/5 px-4 py-4 text-center">
-              <p className="text-xs font-bold uppercase tracking-wider text-navy/60 mb-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-navy/75 mb-3">
                 {lang === "sw" ? "Lipa kwa Scan au Namba" : "Pay by Scan or Number"}
               </p>
               <div className="flex justify-center mb-3">
@@ -162,19 +162,19 @@ export default function CheckoutModal({ onClose }) {
                   />
                 </div>
               </div>
-              <p className="text-[10px] text-navy/50 mb-1 font-medium uppercase tracking-wider">
+              <p className="text-[10px] text-navy/75 mb-1 font-medium uppercase tracking-wider">
                 {lang === "sw" ? "Au ingiza namba" : "Or enter number"}
               </p>
               <p className="font-display text-3xl font-black tracking-widest text-navy">
                 {business.lipaNamba}
               </p>
-              <p className="text-xs text-navy/60 mt-0.5">{business.lipaName}</p>
+              <p className="text-xs text-navy/75 mt-0.5">{business.lipaName}</p>
               <div className="mt-2 flex items-center justify-center gap-2 flex-wrap">
                 {["Mixx by Yas","Airtel Money","M-Pesa","Benki"].map((n,i) => (
                   <span key={i} style={{
                     background:"rgba(11,31,69,0.07)",
                     borderRadius:"99px", padding:"2px 10px",
-                    fontSize:"10px", color:"rgba(11,31,69,0.55)",
+                    fontSize:"10px", color:"rgba(11,31,69,0.72)",
                     fontFamily:"sans-serif", fontWeight:600,
                   }}>{n}</span>
                 ))}

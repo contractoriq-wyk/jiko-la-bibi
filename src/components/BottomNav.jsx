@@ -22,7 +22,7 @@ export default function BottomNav({ page, setPage, onCartClick, cartCount }) {
             flex:1, display:"flex", flexDirection:"column",
             alignItems:"center", justifyContent:"center", gap:"2px",
             background:"none", border:"none", cursor:"pointer",
-            color: active ? GOLD : "rgba(253,245,228,0.42)",
+            color: active ? GOLD : "rgba(253,245,228,0.74)",
             transition:"color 0.2s", position:"relative",
           }}>
             {active && (
@@ -45,7 +45,7 @@ export default function BottomNav({ page, setPage, onCartClick, cartCount }) {
         flex:1, display:"flex", flexDirection:"column",
         alignItems:"center", justifyContent:"center", gap:"2px",
         background:"none", border:"none", cursor:"pointer",
-        color:"rgba(253,245,228,0.42)", position:"relative",
+        color:"rgba(253,245,228,0.74)", position:"relative",
       }}>
         <i className="ti ti-shopping-bag" style={{ fontSize:"20px" }} aria-hidden="true" />
         <span style={{ fontSize:"10.5px", fontFamily:"sans-serif" }}>Oda / Bag</span>

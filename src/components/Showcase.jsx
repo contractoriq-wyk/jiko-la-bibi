@@ -105,7 +105,7 @@ export function OrderAgain() {
                 </div>
                 <div style={{ minWidth:0 }}>
                   <div style={{ fontFamily:"sans-serif", fontSize:12.5, fontWeight:700, color:NAVY, lineHeight:1.25, display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }}>{label}</div>
-                  {sub && <div style={{ fontFamily:"sans-serif", fontSize:10.5, color:"rgba(11,31,69,0.55)", marginTop:2 }}>{sub}</div>}
+                  {sub && <div style={{ fontFamily:"sans-serif", fontSize:10.5, color:"rgba(11,31,69,0.72)", marginTop:2 }}>{sub}</div>}
                 </div>
               </div>
               <div style={{ fontFamily:"sans-serif", fontSize:12, fontWeight:700, color:"#8B6209", margin:"8px 0" }}>{formatMoney(l.unitPrice)}</div>
@@ -298,7 +298,7 @@ export function Favorites({ onPick }) {
   return (
     <div style={{ padding:"10px 14px 4px" }}>
       <h3 style={{ margin:"0 0 2px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Vipendwa vya Wateja" : "Crowd Favorites"}</h3>
-      <p style={{ margin:"0 0 10px", fontFamily:"sans-serif", fontSize:11.5, color:"rgba(11,31,69,0.6)" }}>
+      <p style={{ margin:"0 0 10px", fontFamily:"sans-serif", fontSize:11.5, color:"rgba(11,31,69,0.72)" }}>
         {fromAkili ? (lang === "sw" ? "Vinavyonunuliwa zaidi wiki hizi" : "What our guests order most lately") : (lang === "sw" ? "Mapishi ya Bibi yanayopendwa" : "Bibi's most-loved plates")}
       </p>
       <Marquee count={food.length} cardW={156} speed={30} render={(i, dup) => { const f = food[i]; return (

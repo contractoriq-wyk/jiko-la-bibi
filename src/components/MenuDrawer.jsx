@@ -37,7 +37,7 @@ export default function MenuDrawer({ open, onClose, go }) {
             <div style={{ fontFamily:"Georgia,serif", fontWeight:700, color:GOLD, fontSize:16, lineHeight:1.2 }}>{business.shortName}</div>
             <div style={{ fontFamily:"sans-serif", fontSize:11, color:"rgba(253,245,228,0.6)", fontStyle:"italic" }}>Taste of Tanzania in DAR</div>
           </div>
-          <button onClick={onClose} aria-label="Close" style={{ background:"none", border:"none", color:"rgba(253,245,228,0.7)", fontSize:24, cursor:"pointer" }}>✕</button>
+          <button onClick={onClose} aria-label="Close" style={{ background:"none", border:"none", color:"rgba(253,245,228,0.85)", fontSize:24, cursor:"pointer", minWidth:44, minHeight:44 }}>✕</button>
         </div>
 
         <button style={row} onClick={() => go("home")}>🏠 {sw ? "Nyumbani" : "Home"}</button>
