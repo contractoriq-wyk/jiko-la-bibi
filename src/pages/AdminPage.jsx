@@ -34,7 +34,10 @@ const DARK = {
 };
 const ThemeCtx = createContext({t:LIGHT, dark:false, toggle:()=>{}});
 const useT = () => useContext(ThemeCtx);
-const fmt = n => "TZS " + Number(n||0).toLocaleString();
+// PRES mirrors Presenter Mode for every money formatter below (set on each render of the Msimamizi root)
+let PRES = false;
+const MASK = "•••,•••";
+const fmt = n => PRES ? "TZS "+MASK : "TZS " + Number(n||0).toLocaleString();
 // Presenter Mode: replaces real digits with bullets so demos never reveal actual business numbers
 const maskMoney = (n, presenterMode) => presenterMode ? "TZS •••,•••" : fmt(n);
 const goalColor = (current, goal, t) => {
@@ -52,7 +55,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-71 · 8 Dec 2026, Malipo: walioondoka na malipo mengine";
+const APP_VERSION = "V4.0-72 · 9 Dec 2026, Mchana: hesabu zote zimefichwa + mapambo ya sikukuu";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -755,7 +758,7 @@ function RunCostCard(){
     }catch(e){ if(!dead) setD(null); }
     if(!dead) setBusy(false);
   })(); return ()=>{dead=true}; },[mo]);
-  const money=n=>Math.round(Number(n)||0).toLocaleString("en-US")+" TZS";
+  const money=n=>PRES?MASK+" TZS":Math.round(Number(n)||0).toLocaleString("en-US")+" TZS";
   const pill=on=>({fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,padding:"7px 12px",borderRadius:99,cursor:"pointer",border:"1.5px solid "+(on?t.gold:t.border),background:on?t.gold+"22":"transparent",color:on?t.gold:t.dim});
   const row=(label,val,color,big,indent)=>(
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,padding:"6px 0 6px "+(indent?12:0)+"px",borderTop:"1px solid "+t.border}}>
@@ -1269,7 +1272,7 @@ function ComparisonRow({range, cStart, cEnd, currentGross}) {
     <Card style={{padding:"12px 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
       <div>
         <div style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"0.5px"}}>vs {period.label}</div>
-        <div style={{fontFamily:"sans-serif",fontSize:"11px",color:t.dim,marginTop:2}}>Previous: TZS {Number(prevGross).toLocaleString()}</div>
+        <div style={{fontFamily:"sans-serif",fontSize:"11px",color:t.dim,marginTop:2}}>Previous: {fmt(prevGross)}</div>
       </div>
       <div style={{display:"flex",alignItems:"center",gap:5}}>
         <span style={{fontSize:18,color:trendColor}}>{arrow}</span>
@@ -1765,7 +1768,7 @@ function PointsTab(){
   const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 10px",borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?c:t.dim,textAlign:"left"});
   const lbl={fontFamily:"sans-serif",fontSize:11,color:t.dim2,fontWeight:700};
   const head=(txt)=><div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>{txt}</div>;
-  const money=n=>Number(n||0).toLocaleString("en-US")+" TZS";
+  const money=n=>PRES?MASK+" TZS":Number(n||0).toLocaleString("en-US")+" TZS";
   async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
   const ymOf=off=>{ const [y,m]=dateStrET().slice(0,7).split("-").map(Number); const d=new Date(Date.UTC(y,m-1+off,1)); return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0"); };
   const ym=ymOf(mon);
@@ -1975,7 +1978,7 @@ function PayReportTab(){
   const [pct,setPct]=useState(10);
   const [err,setErr]=useState("");
   const [copied,setCopied]=useState(false);
-  const money=n=>Number(n||0).toLocaleString("en-US");
+  const money=n=>PRES?MASK:Number(n||0).toLocaleString("en-US");
   const lbl={fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,fontWeight:700};
   async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
   const ymOf=off=>{ const [y,m]=dateStrET().slice(0,7).split("-").map(Number); const d=new Date(Date.UTC(y,m-1+off,1)); return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0"); };
@@ -5710,7 +5713,7 @@ function Unicorn({size=20,style}){
 // Built-in analysis from the owner's own numbers — works with no AI key (plain rules, not AI).
 function localAdvice(ctx,q){
   if(!ctx||!ctx.dataCoverage||!ctx.dataCoverage.firstSale) return "Bado hakuna mauzo ya kutosha kuchambua. Ingiza mauzo kwa siku chache kisha uliza tena.\n\nNot enough sales yet to analyse. Record sales for a few days and ask again.";
-  const f=n=>"TZS "+Math.round(n).toLocaleString("en-US"); const ql=String(q||"").toLowerCase(); const R=ctx.revenue;
+  const f=n=>PRES?"TZS "+MASK:"TZS "+Math.round(n).toLocaleString("en-US"); const ql=String(q||"").toLowerCase(); const R=ctx.revenue;
   const trend=R.previous7Days>0?Math.round((R.last7Days-R.previous7Days)/R.previous7Days*100):null;
   const wd=Object.entries(ctx.salesByWeekdayAvg||{}).sort((a,b)=>b[1].avg-a[1].avg);
   const SW={Sun:"Jumapili",Mon:"Jumatatu",Tue:"Jumanne",Wed:"Jumatano",Thu:"Alhamisi",Fri:"Ijumaa",Sat:"Jumamosi"};
@@ -6266,6 +6269,7 @@ function ChuoTab() {
 
       <ChuoSection icon="🔑" color={t.gold} titleSw="Mambo ya Jumla / General Navigation" titleEn="PIN, theme, and the More menu" isOpen={open==="jumla"} onToggle={()=>toggle("jumla")}>
         <ChuoBullet title="PIN ya Kuingia / Login PIN" body="Msimamizi anahitaji PIN kuingia — usimpe mtu yeyote asiyeaminika. / Msimamizi requires a PIN to enter — never share it with anyone untrusted." />
+        <ChuoBullet title="🎉 Mapambo ya Sikukuu / Festival decoration" body="Siku 3 kabla ya sikukuu (mf. Uhuru, Eid, Krismasi) tovuti ya wateja inapambwa kwa rangi za sikukuu hiyo, na inaondoka yenyewe sikukuu ikiisha. Hakuna cha kufanya. / 3 days before a festival the customer site gets festival colors and removes itself afterwards. Nothing to do." />
         <ChuoBullet title="☀️/🌙 Theme Toggle" body="Ipo juu kulia — inabadilisha kati ya mandhari nyeupe (mchana) na nyeusi (usiku). Chaguo lako linahifadhiwa. / Top-right — switches between light (day) and dark (night) themes. Your choice is remembered." />
         <ChuoBullet title="✏️ Panga tabu / Arrange tabs" body="Bonyeza Zaidi, kisha 'Panga'. Bonyeza ⬇ kwenye tabu ya mstari mkuu kuiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ kuirudisha kwenye mstari mkuu (hadi tabu 12 — skrini pana inaonyesha nyingi zaidi; ◀ ▶ hubadilisha mpangilio; Leo hubaki kila mara). Mpangilio unahifadhiwa kwenye akaunti yako, kwa hiyo simu zote zinafanana. / Tap Zaidi, then 'Arrange'. Tap ⬇ on a main-bar tab to archive it in Zaidi. Tap a tile with ⬆ to bring it back to the main bar (up to 12 tabs — a wide screen shows more; ◀ ▶ changes the order; Leo always stays). The layout is saved to your account, so every phone matches." />
         <ChuoBullet title="Zaidi / More (nukta tatu)" body="Tabu za Malengo, Waajiriwa, Waombaji, Ajira, Mihuri, Tovuti, Hifadhi na Chuo ziko hapa ili menyu isijae. Bonyeza kufungua orodha kamili. / The Malengo, Waajiriwa (Staff), Waombaji, Ajira, Mihuri (Stamps), Tovuti (Website), Hifadhi and Chuo tabs live here to keep the main menu uncluttered. Tap to open the full list." />
@@ -6302,6 +6306,7 @@ export default function AdminPage({onExit}) {
   const [dark,setDark]=useState(()=>localStorage.getItem("jiko-theme")==="dark");
   function toggle(){const nd=!dark;setDark(nd);localStorage.setItem("jiko-theme",nd?"dark":"light");}
   const [presenterMode,setPresenterMode]=useState(false);
+  PRES=presenterMode;
   function togglePresenter(){setPresenterMode(p=>!p);}
   const t = dark ? DARK : LIGHT;
   const DEF_PRIMARY=[
