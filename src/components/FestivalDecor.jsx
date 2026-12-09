@@ -1,14 +1,6 @@
 import { useMemo } from "react";
 import { useLang } from "../lang/LanguageContext";
-import { festivalFor, festivalById, OFFER_LEAD_DAYS, OFFER_MAX_DAYS } from "../lib/festivals";
-
-// Today's date in Dar es Salaam, as a local Date at midnight (festivals.js reads local y/m/d).
-function darToday() {
-  try {
-    const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Dar_es_Salaam", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).split("-").map(Number);
-    return new Date(p[0], p[1] - 1, p[2]);
-  } catch { return new Date(); }
-}
+import { festivalFor, festivalById, darToday, OFFER_LEAD_DAYS, OFFER_MAX_DAYS } from "../lib/festivals";
 
 function pickFestival() {
   try {
