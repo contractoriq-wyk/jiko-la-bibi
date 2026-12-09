@@ -1,16 +1,17 @@
 import { useMemo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "../lang/LanguageContext";
-import { festivalFor, festivalById, darToday, OFFER_LEAD_DAYS, OFFER_MAX_DAYS } from "../lib/festivals";
+import { festivalById, darToday, decorFor } from "../lib/festivals";
+import { readCfg, loadFestivalCfg } from "../lib/festivalCfg";
 
-function pickFestival() {
+function pickFestival(cfg) {
   try {
     const q = new URLSearchParams(window.location.search);
     const id = q.get("festival");
     if (id === "none") return null;
     if (id) return festivalById(id, Number(q.get("days")) || 0);
   } catch { /* ignore */ }
-  return festivalFor(darToday(), { lead: OFFER_LEAD_DAYS, maxDays: OFFER_MAX_DAYS });
+  return decorFor(cfg);
 }
 
 
@@ -91,7 +92,9 @@ function PatrioticRails({ sw }) {
 // Festival ribbon: shows from 72 h before a short festival until it ends. Pure decoration, no tapping needed.
 export default function FestivalDecor() {
   const { lang } = useLang();
-  const fest = useMemo(pickFestival, []);
+  const [cfg, setCfg] = useState(readCfg);
+  useEffect(() => { let off = false; loadFestivalCfg().then(c => { if (!off) setCfg(c); }); return () => { off = true; }; }, []);
+  const fest = useMemo(() => pickFestival(cfg), [cfg]);
   const [host, setHost] = useState(null);
   const [artOk, setArtOk] = useState(true);
   useEffect(() => {
