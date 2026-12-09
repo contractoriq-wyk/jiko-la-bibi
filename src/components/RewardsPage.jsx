@@ -151,7 +151,7 @@ function FestivalOffer() {
     return () => { alive = false; };
   }, []);
   const items = flags && Array.isArray(flags.festival_free_items) ? flags.festival_free_items.filter(i => i && (i.sw || i.en)).slice(0, 8) : [];
-  const f = flags && flags.festival_offer_on && items.length ? offerFor(now) : null;
+  const f = flags && flags.festival_offer_on && items.length ? offerFor() : null;
   const key = f ? "jiko-fest-pick-" + f.id + "-" + f.endsAt : "";
   useEffect(() => {
     if (!f) return;
