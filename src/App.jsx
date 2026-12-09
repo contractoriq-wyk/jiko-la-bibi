@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useCart } from "./cart/CartContext";
 import { business } from "./data/businessConfig";
 import Header      from "./components/Header";
+import FestivalDecor from "./components/FestivalDecor";
 import Hero        from "./components/Hero";
 import ServiceBar  from "./components/ServiceBar";
 import BottomNav   from "./components/BottomNav";
@@ -83,6 +84,7 @@ function HomePage({ onPick, goMenu }) {
     <div className="page-enter">
       <h1 style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap" }}>Unyamwezini Jiko La Bibi JJJ — chakula halisi cha Tanzania, Goba Njia Nne, Dar es Salaam</h1>
       <OpenStrip />
+      <FestivalDecor />
       <Hero compact />
       <ServiceButtons goMenu={goMenu} />
       <OpenClockFront />
