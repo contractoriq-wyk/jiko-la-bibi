@@ -52,7 +52,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-69 · 8 Dec 2026, maelekezo ya kuleta kwenye Chuo";
+const APP_VERSION = "V4.0-70 · 8 Dec 2026, Malipo: kitufe cha kuweka malipo na kutambua majina";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1964,7 +1964,11 @@ function PointsTab(){
 // ═══ MALIPO / STAFF PAY REPORT — one card per person: days, hours, points, bonus winner, salary, paid so far, balance ═══
 function PayReportTab(){
   const {t}=useT();
-  const {staff,allCosts}=useAdmin();
+  const {staff,allCosts,fetchRange,recordCost}=useAdmin();
+  const [payFor,setPayFor]=useState(null);       // staff id whose "record payment" box is open
+  const [payAmt,setPayAmt]=useState("");
+  const [payBusy,setPayBusy]=useState(false);
+  const [payOk,setPayOk]=useState("");
   const [mon,setMon]=useState(0);                // 0 = this month, -1 = last month (ET)
   const [rows,setRows]=useState(null);           // attendance_log rows (null = loading)
   const [pts,setPts]=useState([]);               // staff_points rows
@@ -1977,6 +1981,11 @@ function PayReportTab(){
   const ymOf=off=>{ const [y,m]=dateStrET().slice(0,7).split("-").map(Number); const d=new Date(Date.UTC(y,m-1+off,1)); return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0"); };
   const ym=ymOf(mon);
   const monthName=new Date(ym+"-15T12:00:00Z").toLocaleDateString("en-US",{timeZone:"UTC",month:"long",year:"numeric"});
+  // The app only keeps the latest 300 expenses in memory, so load every expense of the chosen month (and the next one,
+  // because a November salary is often paid in early December) before working out who is paid.
+  useEffect(()=>{ (async()=>{
+    try{ const nx=ymOf(mon+1), nn=ymOf(mon+2); await fetchRange(ym+"-01",nx+"-01"); await fetchRange(nx+"-02",nn+"-01"); }catch(e){}
+  })(); },[mon]); // eslint-disable-line
   useEffect(()=>{ (async()=>{
     setErr(""); setRows(null);
     try{
@@ -1998,6 +2007,29 @@ function PayReportTab(){
 
   const people=(staff||[]).filter(s=>s.active!==false);
   const shifts=useMemo(()=>attShifts((rows||[]).filter(r=>r.status!=="rejected"),Date.now()),[rows]); // eslint-disable-line
+  // ── who does an expense belong to? Full name anywhere in the text wins; otherwise a first name that only one person has.
+  const norm=x=>String(x||"").toLowerCase().replace(/\s+/g," ").trim();
+  const wordsOf=x=>norm(x).split(/[^a-z0-9\u00c0-\u024f]+/).filter(Boolean);
+  const firstOf=p=>wordsOf(p.name)[0]||"";
+  const uniqueFirst=p=>{ const f=firstOf(p); return f.length>=3&&people.filter(q=>firstOf(q)===f).length===1; };
+  const ownersOf=desc=>{
+    const d=norm(desc);
+    const full=people.filter(p=>norm(p.name)&&d.includes(norm(p.name)));
+    if(full.length) return full.map(p=>String(p.id));
+    const dw=wordsOf(desc);
+    const one=people.filter(p=>uniqueFirst(p)&&dw.includes(firstOf(p)));
+    return one.length===1?[String(one[0].id)]:[];
+  };
+  const isSalaryCost=c=>c.category==="staff"||/mshahara|salary|wage/i.test(String(c.description||""));
+  const costPeriod=c=>{ const m=String(c.description||"").match(/\[(\d{4}-\d{2})\]/); return m?m[1]:String(c.cost_date||"").slice(0,7); };
+  const uniqCosts=(()=>{ const seen=new Set(); return (allCosts||[]).filter(c=>{ const k=c.id!=null?"i"+c.id:"n"+c.cost_date+c.amount+c.description; if(seen.has(k)) return false; seen.add(k); return true; }); })();
+  async function recordPay(c){
+    const amt=Math.round(Number(payAmt));
+    if(!(amt>0)||payBusy) return;
+    setPayBusy(true);
+    try{ await recordCost("staff",c.s.name+" — Mshahara "+monthName+" ["+ym+"]",amt,undefined,"daily"); setPayOk(c.s.name); setPayFor(null); setPayAmt(""); setTimeout(()=>setPayOk(""),4000); }catch(e){}
+    setPayBusy(false);
+  }
   const cards=people.map(s=>{
     const sid=String(s.id);
     const mine=shifts.filter(x=>String(x.staff_id)===sid&&x.inAt);
@@ -2008,7 +2040,7 @@ function PayReportTab(){
     const points=sp.reduce((a,x)=>a+(x.kind==="bonus_paid"?0:(x.points||0)),0);
     const bonusPaid=sp.filter(x=>x.kind==="bonus_paid").reduce((a,x)=>a+(x.amount_tzs||0),0);
     const salary=Number(s.monthly_salary)||0;
-    const paidSal=(allCosts||[]).filter(c=>c.category==="staff"&&String(c.cost_date||"").slice(0,7)===ym&&String(c.description||"").startsWith(s.name)).reduce((a,c)=>a+(Number(c.amount)||0),0);
+    const paidSal=uniqCosts.filter(c=>isSalaryCost(c)&&costPeriod(c)===ym&&ownersOf(c.description).includes(sid)).reduce((a,c)=>a+(Number(c.amount)||0),0);
     return {s,days,hours,open,points,bonusPaid,salary,paidSal,prize:Math.round(salary*pct/100)};
   }).sort((a,b)=>b.points-a.points||a.s.name.localeCompare(b.s.name));
   const top=cards.length?cards[0].points:0;
@@ -2061,7 +2093,14 @@ function PayReportTab(){
               <br/>Imelipwa / Paid: <b style={{color:t.gr}}>{money(c.paid)}</b>
               <br/>Baki / Left: <b style={{color:c.left>0?t.rd:t.gr}}>{c.left>0?money(c.left)+" TZS":"✓ Amelipwa yote / Fully paid"}</b>
             </div>
+            {c.left>0&&payFor!==String(c.s.id)&&<button onClick={()=>{setPayFor(String(c.s.id));setPayAmt(String(c.left));}} style={{marginTop:8,background:"transparent",border:"1px solid "+t.gold,color:t.gold,borderRadius:99,padding:"9px 14px",minHeight:40,fontFamily:"sans-serif",fontSize:12,fontWeight:800,cursor:"pointer"}}>💵 Weka malipo / Record payment</button>}
+            {payFor===String(c.s.id)&&<div style={{marginTop:8,display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
+              <input value={payAmt} inputMode="numeric" onChange={e=>setPayAmt(e.target.value.replace(/[^0-9]/g,""))} aria-label={"Kiasi kilicholipwa / Amount paid — "+c.s.name} style={{flex:"1 1 110px",minWidth:0,boxSizing:"border-box",padding:"10px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,fontFamily:"sans-serif",fontSize:14}}/>
+              <button disabled={payBusy||!(Number(payAmt)>0)} onClick={()=>recordPay(c)} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:99,padding:"10px 16px",minHeight:40,fontFamily:"sans-serif",fontSize:12.5,fontWeight:800,cursor:"pointer",opacity:payBusy||!(Number(payAmt)>0)?0.5:1}}>✓ Thibitisha / Confirm</button>
+              <button onClick={()=>{setPayFor(null);setPayAmt("");}} style={{background:"transparent",border:"1px solid "+t.border,color:t.dim,borderRadius:99,padding:"10px 14px",minHeight:40,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>Ghairi / Cancel</button>
+            </div>}
           </Card>))}
+        {payOk&&<div role="status" style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.gr,margin:"0 0 10px"}}>✓ Malipo ya {payOk} yamehifadhiwa / Payment saved</div>}
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
           <button onClick={copy} style={{...act,background:copied?t.gr:t.gold,color:copied?t.onGr:t.onGold}}>{copied?"✓ Imenakiliwa / Copied":"📋 Nakili ripoti / Copy report"}</button>
           <a href={"https://wa.me/?text="+encodeURIComponent(report())} target="_blank" rel="noreferrer" style={{...act,background:"#0F7A3F",textDecoration:"none",display:"inline-block"}}>💬 WhatsApp</a>
@@ -6142,6 +6181,7 @@ function ChuoTab() {
       <ChuoSection icon="💎" color={t.gold} titleSw="Pointi na Malipo / Points & Pay" titleEn="Bonus points and the pay report" isOpen={open==="pointi"} onToggle={()=>toggle("pointi")}>
         <ChuoBullet title="Pointi / Points" body="Wateja wakipima wafanyakazi kupitia QR ya Maoni, pointi zinaonekana kwenye tabu ya Pointi. Pointi zinaendelea kuongezeka mwezi mzima; mwisho wa mwezi mwenye pointi nyingi anapata bonasi (asilimia ya mshahara wake — unaiweka mwenyewe, kawaida 10%). / When customers rate staff through the Feedback QR, the points show in the Points tab. Points add up all month; at month end the top scorer gets a bonus (a % of their own salary — you set it, default 10%)." />
         <ChuoBullet title="Malipo / Pay report" body="Tabu ya Malipo inaonyesha ripoti ya mwezi: kila mfanyakazi, masaa, pointi, mshahara na bonasi, pamoja na jumla. Chagua mwezi; walio tayari kulipwa wanaonyesha 'Imelipwa' ukiandika malipo yao kwenye Ingiza (kwenye Ingiza, aina ya Wafanyakazi, maelezo yaanze na jina la mfanyakazi). Kuna kitufe cha 'Nakili ripoti' kutuma WhatsApp. Hakuna hesabu za mkono. / Pick the month; staff show 'Paid' once you log their pay in Ingiza (in Ingiza, category Staff, description starting with the person's name). A 'Copy report' button lets you paste it into WhatsApp. No hand math." />
+        <ChuoBullet title="💵 Weka malipo / Record payment" body="Kwenye kadi ya mfanyakazi ambaye bado ana Baki, bonyeza '💵 Weka malipo', hakiki kiasi (kinaanza na kiasi kilichobaki) kisha 'Thibitisha'. Inaandikwa kama gharama ya Wafanyakazi kwa mwezi wa ripoti, na kadi inageuka kijani. Ripoti pia inatambua malipo uliyoandika mwenyewe: jina kamili popote kwenye maelezo, au jina la kwanza lisilo na mwingine (mf. 'Mshahara Lucy'). Malipo ya mwezi uliopita yaliyofanywa mwanzoni mwa mwezi mpya yanahesabiwa ukiweka [2026-11] kwenye maelezo — kitufe kinafanya hivyo kiotomatiki. / On a card that still has a balance, tap '💵 Record payment', check the amount (it starts with the balance) and 'Confirm'. It is saved as a Staff expense for the report month and the card turns green. The report also recognises payments you typed yourself: the full name anywhere in the description, or a first name nobody else shares (e.g. 'Salary Lucy'). A payment for last month made early in the new month counts when the description has [2026-11] — the button adds it automatically." />
       </ChuoSection>
 
       <ChuoSection icon="🎁" color={t.pu} titleSw="Zawadi ya Sikukuu / Festival Gift" titleEn="Mshauri the unicorn & the free item" isOpen={open==="zawadi"} onToggle={()=>toggle("zawadi")}>
