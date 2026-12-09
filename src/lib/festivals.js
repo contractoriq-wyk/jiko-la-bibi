@@ -71,6 +71,11 @@ export function darToday() {
   } catch { return new Date(); }
 }
 
+export function darISO() {
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Dar_es_Salaam", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+  catch { return new Date().toISOString().slice(0, 10); }
+}
+
 export function festivalFor(date = darToday(), opts = {}) {
   const lead = opts.lead == null ? LEAD_DAYS : opts.lead;
   const y = date.getFullYear();
@@ -111,4 +116,15 @@ export const fmtDay = (t, lang = "sw") => new Date(t).toLocaleDateString(lang ==
 export function festivalById(id, daysLeft = 0) {
   const f = FESTIVALS.find(x => x.id === id);
   return f ? { ...f, onDay: !daysLeft, daysLeft } : null;
+}
+
+// What the customer site decorates right now, given the owner's setting (see festivalCfg.js).
+export function decorFor(cfg) {
+  const c = cfg || { mode: "auto" };
+  if (c.mode === "off") return null;
+  if (c.mode && c.mode !== "auto" && (!c.until || darISO() <= c.until)) {
+    const f = festivalById(c.mode, 0);
+    if (f) return { ...f, forced: true };
+  }
+  return offerFor();
 }
