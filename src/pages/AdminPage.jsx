@@ -55,7 +55,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-73 · 9 Dec 2026, Malipo ya walinzi/wasafishaji + muhtasari wa mwaka";
+const APP_VERSION = "V4.0-74 · 9 Dec 2026, Unicorn na mapambo: tarehe ya Dar es Salaam";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -918,7 +918,7 @@ function QuickLook({onGoTo}){
   },[]);
   const pending=(orders||[]).filter(o=>o.status==="pending").length;
   const soldOut=Object.values(stock||{}).filter(Boolean).length;
-  const fest=useMemo(()=>festivalFor(new Date()),[]);
+  const fest=useMemo(()=>festivalFor(),[]);
   const tile=(c,big,label,sub,go)=>(
     <button onClick={()=>onGoTo(go)} style={{textAlign:"left",cursor:"pointer",background:c+"14",border:"1.5px solid "+c+"66",borderRadius:14,padding:"12px 12px 10px",minHeight:86,fontFamily:"sans-serif",color:t.text}}>
       <div style={{fontSize:10,fontWeight:800,letterSpacing:".6px",color:c}}>{label}</div>
@@ -2348,7 +2348,7 @@ function FestivalOfferCard(){
   const [setup,setSetup]=useState(true);     // false = SQL not run yet
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState(null);
-  const nx=useMemo(()=>nextOffer(new Date()),[]);
+  const nx=useMemo(()=>nextOffer(),[]);
   // Free gifts must be food or soft drinks (no beer or spirits)
   const choices=useMemo(()=>{
     const cm={}; (customItems||[]).forEach(c=>{cm[c.id]=c.sectionName||"";});
