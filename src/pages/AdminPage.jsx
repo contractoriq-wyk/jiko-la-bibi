@@ -55,7 +55,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-72 · 9 Dec 2026, Mchana: hesabu zote zimefichwa + mapambo ya sikukuu";
+const APP_VERSION = "V4.0-73 · 9 Dec 2026, Malipo ya walinzi/wasafishaji + muhtasari wa mwaka";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -549,7 +549,7 @@ const COST_CAT_LABEL={
   gas:"Gas/Gesi",utilities:"Umeme-Maji/Utilities",staff:"Staff/Wafanyakazi",ingredients:"Ingredients/Malighafi",bulk_ingredients:"Bulk Ingredients",
   rent:"Rent/Pango",equipment:"Equipment/Vifaa",marketing:"Marketing",other:"Nyingine/Other",bulk_other:"Other Bulk",
   bulk_cold_drinks:"Cold Drinks/Vinywaji Baridi",bulk_beer:"Beer/Bia",bulk_spirits:"Gin & Spirits/Pombe Kali",
-  matengenezo:"Matengenezo/Maintenance",
+  matengenezo:"Matengenezo/Maintenance",walinzi:"Mlinzi-Usafi/Guard-Cleaner",
 };
 
 /* ═══ STAFF LOGIN (Supabase Auth) ═══ */
@@ -1149,7 +1149,7 @@ function IngizaTab() {
   secItems = secItems.map((x,i)=>({x,i})).sort((a,b)=>posOf(menuOrder,a.x.id,a.i)-posOf(menuOrder,b.x.id,b.i)||a.i-b.i).map(o=>o.x);
   const isToday=date===today();
   const recentCosts=allCosts.filter(c=>c.cost_date===date).slice(0,10);
-  const DCATS=[{k:"gas",l:"Gas/Gesi"},{k:"utilities",l:"Umeme-Maji-Intaneti/Utilities"},{k:"staff",l:"Staff/Wafanyakazi"},{k:"ingredients",l:"Ingredients/Malighafi"},{k:"rent",l:"Rent/Pango"},{k:"matengenezo",l:"Matengenezo/Maintenance"},{k:"vifaa",l:"Vifaa/Materials"},{k:"equipment",l:"🧰 TV-Kamera/Equipment"},{k:"contractor",l:"Mkandarasi/Contractor"},{k:"other",l:"Other/Nyingine"}];
+  const DCATS=[{k:"gas",l:"Gas/Gesi"},{k:"utilities",l:"Umeme-Maji-Intaneti/Utilities"},{k:"staff",l:"Staff/Wafanyakazi"},{k:"ingredients",l:"Ingredients/Malighafi"},{k:"rent",l:"Rent/Pango"},{k:"matengenezo",l:"Matengenezo/Maintenance"},{k:"vifaa",l:"Vifaa/Materials"},{k:"equipment",l:"🧰 TV-Kamera/Equipment"},{k:"contractor",l:"Mkandarasi/Contractor"},{k:"walinzi",l:"🛡️ Mlinzi-Usafi/Guard-Cleaner (si staff)"},{k:"other",l:"Other/Nyingine"}];
   const BCATS=[{k:"bulk_ingredients",l:"🍚 Bulk Ingredients"},...BEV_CATS,{k:"equipment",l:"🔧 Equipment/Vifaa"},{k:"marketing",l:"📣 Marketing"},{k:"bulk_other",l:"📦 Other Bulk"}];
   const inp = {width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
   async function doSale(){if(!item||saleBusy)return;setSaleBusy(true);await recordSale(item,qty,svc,date,(serve==="tot"&&item.tot>0)?item.tot:undefined);setItem(null);setQty(1);setSaleBusy(false);setSaleOk(true);setTimeout(()=>setSaleOk(false),2000);}
@@ -1214,7 +1214,7 @@ function IngizaTab() {
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginBottom:12}}>
             {(costType==="daily"?DCATS:BCATS).map(c=>{const isBev=c.k.startsWith("bulk_")&&BEV_CATS.some(x=>x.k===c.k);return <button key={c.k} onClick={()=>setCat(c.k)} style={{padding:"9px 8px",minHeight:42,borderRadius:10,border:"1.5px solid "+(cat===c.k?t.gold:t.border),background:cat===c.k?t.gold+"18":(isBev?t.pu+"0d":"transparent"),color:cat===c.k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",lineHeight:1.2,fontWeight:cat===c.k?700:500,cursor:"pointer",minWidth:0,overflowWrap:"anywhere"}}>{c.l}</button>;})}
           </div>
-          <input value={desc} onChange={e=>setDesc(e.target.value)} placeholder={BEV_CATS.some(x=>x.k===cat)?"Maelezo / Details (e.g. Kreti 5 Kilimanjaro, Soda kreti 3)":"Maelezo Kamili / Full description (e.g. Mkaa 10kg, Fundi Umeme - Switch)"} style={{...inp,marginBottom:8,minHeight:44,borderColor:!desc?t.gold+"55":t.border}}/>{!desc&&<p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.gold,margin:"-3px 0 8px",fontStyle:"italic"}}>💡 Andika maelezo kamili kwa ripoti bora / Write full description for clearer reports</p>}
+          <input value={desc} onChange={e=>setDesc(e.target.value)} placeholder={BEV_CATS.some(x=>x.k===cat)?"Maelezo / Details (e.g. Kreti 5 Kilimanjaro, Soda kreti 3)":cat==="walinzi"?"Jina na kazi / Name & job (e.g. Juma - Mlinzi, Desemba)":"Maelezo Kamili / Full description (e.g. Mkaa 10kg, Fundi Umeme - Switch)"} style={{...inp,marginBottom:8,minHeight:44,borderColor:!desc?t.gold+"55":t.border}}/>{!desc&&<p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.gold,margin:"-3px 0 8px",fontStyle:"italic"}}>💡 Andika maelezo kamili kwa ripoti bora / Write full description for clearer reports</p>}
           <input type="number" inputMode="numeric" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="Amount / Kiasi (TZS)" style={{...inp,marginBottom:6,minHeight:44}}/>
           <p style={{fontFamily:"Georgia,serif",fontSize:"15px",fontWeight:700,color:amount?t.rd:t.dim2,margin:"0 0 12px",minHeight:20}}>{amount?fmt(parseInt(amount)||0):"\u00a0"}</p>
           <button onClick={doCost} disabled={costBusy||!amount} style={{width:"100%",background:costOk?"linear-gradient(135deg,"+t.gr+",#009940)":!amount?t.bg4:"linear-gradient(135deg,"+t.rd+",#a80018)",color:!amount?t.dim2:t.onGr,border:"none",borderRadius:12,padding:14,minHeight:48,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:!amount?"default":"pointer",transition:"all 0.3s"}}>
@@ -1965,6 +1965,58 @@ function PointsTab(){
 }
 
 // ═══ MALIPO / STAFF PAY REPORT — one card per person: days, hours, points, bonus winner, salary, paid so far, balance ═══
+// Guards, cleaners and other non-staff payments: totals per person and per month for a whole year
+function OutsidersYear({refreshKey}){
+  const {t}=useT();
+  const [yr,setYr]=useState(()=>Number(new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Dar_es_Salaam"}).slice(0,4)));
+  const [rows,setRows]=useState(null);
+  const [open,setOpen]=useState("");
+  const MS=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Ago","Sep","Okt","Nov","Des"];
+  useEffect(()=>{ let off=false; (async()=>{
+    setRows(null);
+    try{
+      const {supabase}=await Promise.resolve(SUPA);
+      const r=await supabase.from("daily_costs").select("*").eq("category","walinzi").gte("cost_date",yr+"-01-01").lte("cost_date",yr+"-12-31").order("cost_date",{ascending:true}).limit(2000);
+      const seen=new Set(); const list=(r.data||[]).filter(c=>{ const k=c.id!=null?"i"+c.id:"n"+c.cost_date+c.amount+c.description; if(seen.has(k)) return false; seen.add(k); return true; });
+      if(!off) setRows(r.error?[]:list);
+    }catch(e){ if(!off) setRows([]); }
+  })(); return ()=>{off=true;}; },[yr,refreshKey]);
+  const nameOf=d=>{ const x=String(d||"").replace(/\[\d{4}-\d{2}\]/g,"").split(/\s[-–—]\s|,|\(/)[0].trim(); return x||"(bila jina)"; };
+  const monthOf=c=>{ const m=String(c.description||"").match(/\[(\d{4})-(\d{2})\]/); return m&&Number(m[1])===yr?Number(m[2])-1:Number(String(c.cost_date).slice(5,7))-1; };
+  const people={}; const byMonth=Array(12).fill(0); let total=0;
+  (rows||[]).forEach(c=>{ const a=Number(c.amount)||0; const k=nameOf(c.description); const key=k.toLowerCase(); const m=monthOf(c);
+    if(!people[key]) people[key]={name:k,total:0,months:Array(12).fill(0)};
+    people[key].total+=a; people[key].months[m]+=a; byMonth[m]+=a; total+=a; });
+  const list=Object.values(people).sort((a,b)=>b.total-a.total);
+  const money=n=>PRES?MASK+" TZS":Number(n||0).toLocaleString("en-US")+" TZS";
+  const nav={background:"none",border:"1px solid "+t.border,borderRadius:8,color:t.text,fontFamily:"sans-serif",fontSize:14,fontWeight:800,padding:"4px 12px",minHeight:36,cursor:"pointer"};
+  return (
+    <Card style={{padding:"12px 14px",marginBottom:12,borderLeft:"3px solid "+t.border}}>
+      <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,letterSpacing:"1.2px",color:t.gold}}>🛡️ MWAKA MZIMA: WALINZI NA WENGINE / YEAR VIEW: NON-STAFF</div>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:12,margin:"8px 0"}}>
+        <button aria-label="Mwaka uliopita / Previous year" onClick={()=>setYr(y=>y-1)} style={nav}>◀</button>
+        <span style={{fontFamily:"Georgia,serif",fontSize:18,fontWeight:800,color:t.text}}>{yr}</span>
+        <button aria-label="Mwaka ujao / Next year" onClick={()=>setYr(y=>y+1)} style={nav}>▶</button>
+      </div>
+      {rows===null?<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim}}>Inapakia… / Loading…</p>:rows.length===0?
+        <p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,lineHeight:1.5}}>Hakuna malipo ya {yr}. Yaweke Ingiza → Gharama → "Mlinzi-Usafi". / No payments for {yr}.</p>:<>
+        <div style={{fontFamily:"sans-serif",fontSize:13,color:t.text,marginBottom:6}}>Jumla ya {yr} / Year total: <b style={{color:t.gold}}>{money(total)}</b></div>
+        <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,color:t.dim2,letterSpacing:"1px",margin:"8px 0 2px"}}>KILA MTU / PER PERSON</div>
+        {list.map(p=>(
+          <div key={p.name} style={{borderTop:"1px solid "+t.border}}>
+            <button onClick={()=>setOpen(open===p.name?"":p.name)} aria-expanded={open===p.name} style={{width:"100%",display:"flex",justifyContent:"space-between",gap:8,background:"none",border:"none",padding:"9px 0",cursor:"pointer",fontFamily:"sans-serif",fontSize:13,color:t.text,textAlign:"left"}}>
+              <span style={{fontWeight:800,overflowWrap:"anywhere"}}>{open===p.name?"▼":"▶"} {p.name}</span><b style={{whiteSpace:"nowrap"}}>{money(p.total)}</b>
+            </button>
+            {open===p.name&&<div style={{paddingBottom:8}}>{p.months.map((v,i)=>v>0&&<div key={i} style={{display:"flex",justifyContent:"space-between",fontFamily:"sans-serif",fontSize:12,color:t.dim,padding:"2px 0 2px 16px"}}><span>{MS[i]} {yr}</span><b style={{color:t.text}}>{money(v)}</b></div>)}</div>}
+          </div>))}
+        <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,color:t.dim2,letterSpacing:"1px",margin:"10px 0 2px"}}>KILA MWEZI / PER MONTH</div>
+        {byMonth.map((v,i)=>(
+          <div key={i} style={{display:"flex",justifyContent:"space-between",borderTop:"1px solid "+t.border,padding:"6px 0",fontFamily:"sans-serif",fontSize:12.5,color:v>0?t.text:t.dim2}}><span>{MS[i]}</span><b>{v>0?money(v):"—"}</b></div>))}
+      </>}
+    </Card>
+  );
+}
+
 function PayReportTab(){
   const {t}=useT();
   const {staff,allCosts,fetchRange,recordCost}=useAdmin();
@@ -2074,6 +2126,8 @@ function PayReportTab(){
     const paid=pays.reduce((a,c)=>a+(Number(c.amount)||0),0);
     return {s,pays,days,hours,points,paid};
   }).filter(f=>f.paid>0||f.days>0||f.points>0).sort((a,b)=>b.paid-a.paid);
+  const outsiders=uniqCosts.filter(c=>c.category==="walinzi"&&costPeriod(c)===ym);
+  const outsidersTotal=outsiders.reduce((a,c)=>a+(Number(c.amount)||0),0);
   const otherPay=leftPay.filter(c=>formerOwners(c.description).length===0);   // matches nobody at all
   const formerPaid=formerCards.reduce((a,f)=>a+f.paid,0)+otherPay.reduce((a,c)=>a+(Number(c.amount)||0),0);
   const report=()=>{
@@ -2158,6 +2212,13 @@ function PayReportTab(){
             <br/>Gharama yote ya wafanyakazi / All staff spend: <b style={{color:t.gold}}>{money(sum("paid")+formerPaid)} TZS</b>
           </div>
         </Card>}
+        {outsiders.length>0&&<Card style={{padding:"12px 14px",marginBottom:12,borderLeft:"3px solid "+t.border}}>
+          <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,letterSpacing:"1.2px",color:t.gold}}>🛡️ WALINZI NA WENGINE (SI WAFANYAKAZI) / GUARDS &amp; OTHER NON-STAFF</div>
+          <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"4px 0 6px",lineHeight:1.5}}>Malipo ya {monthName} yaliyowekwa kwenye Ingiza → Gharama → "Mlinzi-Usafi". / {monthName} payments recorded in Ingiza → Expenses → "Guard-Cleaner".</p>
+          {outsiders.map(c=><div key={c.id||c.description+c.amount+c.cost_date} style={{display:"flex",justifyContent:"space-between",gap:8,borderTop:"1px solid "+t.border,padding:"6px 0",fontFamily:"sans-serif",fontSize:12,color:t.text}}><span style={{overflowWrap:"anywhere"}}>{String(c.cost_date||"").slice(0,10)} · {c.description}</span><b style={{whiteSpace:"nowrap"}}>{money(c.amount)}</b></div>)}
+          <div style={{borderTop:"1px solid "+t.border,paddingTop:8,fontFamily:"sans-serif",fontSize:12.5,color:t.text}}>Jumla / Total: <b style={{color:t.gold}}>{money(outsidersTotal)} TZS</b></div>
+        </Card>}
+        <OutsidersYear refreshKey={outsiders.length}/>
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
           <button onClick={copy} style={{...act,background:copied?t.gr:t.gold,color:copied?t.onGr:t.onGold}}>{copied?"✓ Imenakiliwa / Copied":"📋 Nakili ripoti / Copy report"}</button>
           <a href={"https://wa.me/?text="+encodeURIComponent(report())} target="_blank" rel="noreferrer" style={{...act,background:"#0F7A3F",textDecoration:"none",display:"inline-block"}}>💬 WhatsApp</a>
@@ -6269,6 +6330,7 @@ function ChuoTab() {
 
       <ChuoSection icon="🔑" color={t.gold} titleSw="Mambo ya Jumla / General Navigation" titleEn="PIN, theme, and the More menu" isOpen={open==="jumla"} onToggle={()=>toggle("jumla")}>
         <ChuoBullet title="PIN ya Kuingia / Login PIN" body="Msimamizi anahitaji PIN kuingia — usimpe mtu yeyote asiyeaminika. / Msimamizi requires a PIN to enter — never share it with anyone untrusted." />
+        <ChuoBullet title="🛡️ Walinzi / wasafishaji (si staff)" body="Ingiza → Gharama → chagua 'Mlinzi-Usafi', andika jina na kazi (mf. Juma - Mlinzi, Desemba), weka kiasi. Malipo yanaonekana kwenye Malipo chini ya 'Walinzi na wengine', na jumla ya mwaka kwa kila mtu na kila mwezi. / Ingiza → Expenses → 'Guard-Cleaner', type name & job, enter amount. They show in Malipo under 'Guards & other non-staff', plus year totals per person and per month." />
         <ChuoBullet title="🎉 Mapambo ya Sikukuu / Festival decoration" body="Siku 3 kabla ya sikukuu (mf. Uhuru, Eid, Krismasi) tovuti ya wateja inapambwa kwa rangi za sikukuu hiyo, na inaondoka yenyewe sikukuu ikiisha. Hakuna cha kufanya. / 3 days before a festival the customer site gets festival colors and removes itself afterwards. Nothing to do." />
         <ChuoBullet title="☀️/🌙 Theme Toggle" body="Ipo juu kulia — inabadilisha kati ya mandhari nyeupe (mchana) na nyeusi (usiku). Chaguo lako linahifadhiwa. / Top-right — switches between light (day) and dark (night) themes. Your choice is remembered." />
         <ChuoBullet title="✏️ Panga tabu / Arrange tabs" body="Bonyeza Zaidi, kisha 'Panga'. Bonyeza ⬇ kwenye tabu ya mstari mkuu kuiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ kuirudisha kwenye mstari mkuu (hadi tabu 12 — skrini pana inaonyesha nyingi zaidi; ◀ ▶ hubadilisha mpangilio; Leo hubaki kila mara). Mpangilio unahifadhiwa kwenye akaunti yako, kwa hiyo simu zote zinafanana. / Tap Zaidi, then 'Arrange'. Tap ⬇ on a main-bar tab to archive it in Zaidi. Tap a tile with ⬆ to bring it back to the main bar (up to 12 tabs — a wide screen shows more; ◀ ▶ changes the order; Leo always stays). The layout is saved to your account, so every phone matches." />
