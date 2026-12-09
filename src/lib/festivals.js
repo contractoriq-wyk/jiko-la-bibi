@@ -63,7 +63,15 @@ export const FESTIVALS = [
 // Which event is on stage on a given day? Returns {...event, daysLeft, onDay, endsAt} or null (normal unicorn).
 // Window = `lead` days before the first day through the last day. Higher priority wins, then the soonest.
 // opts.maxDays skips long events (used for discounts, so a month-long Ramadan never runs a month-long offer).
-export function festivalFor(date = new Date(), opts = {}) {
+// Today's calendar date in Dar es Salaam (the business day), as a local-midnight Date. Every festival check uses this, never the phone's own date.
+export function darToday() {
+  try {
+    const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Dar_es_Salaam", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).split("-").map(Number);
+    return new Date(p[0], p[1] - 1, p[2]);
+  } catch { return new Date(); }
+}
+
+export function festivalFor(date = darToday(), opts = {}) {
   const lead = opts.lead == null ? LEAD_DAYS : opts.lead;
   const y = date.getFullYear();
   const today = D(y, date.getMonth() + 1, date.getDate());
@@ -86,10 +94,10 @@ export function festivalFor(date = new Date(), opts = {}) {
 // Festival discount window: 72 hours (3 days) before the event through its last day, short events only.
 export const OFFER_LEAD_DAYS = 3;
 export const OFFER_MAX_DAYS = 4;
-export const offerFor = (date = new Date()) => festivalFor(date, { lead: OFFER_LEAD_DAYS, maxDays: OFFER_MAX_DAYS });
+export const offerFor = (date = darToday()) => festivalFor(date, { lead: OFFER_LEAD_DAYS, maxDays: OFFER_MAX_DAYS });
 
 // The next (or current) discount window, for the owner's screen: {f, from, to} as UTC day numbers.
-export function nextOffer(date = new Date()) {
+export function nextOffer(date = darToday()) {
   const base = D(date.getFullYear(), date.getMonth() + 1, date.getDate());
   for (let i = 0; i < 400; i++) {
     const t = base + i * DAY, d = new Date(t);
