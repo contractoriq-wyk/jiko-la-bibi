@@ -85,7 +85,7 @@ function HomePage({ onPick, goMenu }) {
       <h1 style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap" }}>Unyamwezini Jiko La Bibi JJJ — chakula halisi cha Tanzania, Goba Njia Nne, Dar es Salaam</h1>
       <OpenStrip />
       <FestivalDecor />
-      <Hero compact />
+      <div className="fd-hero"><Hero compact /></div>
       <ServiceButtons goMenu={goMenu} />
       <OpenClockFront />
       <OrderAgain />
