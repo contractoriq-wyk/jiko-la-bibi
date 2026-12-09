@@ -17,6 +17,8 @@ function pickFestival() {
 // National days (Tanzania colours): vertical "Wazalendo wa dhati" rails. Left = founders' photos (public/founders/1.jpg … 6.jpg, shown only if the file exists), right = flowing flag.
 const NATIONAL = ["uhuru", "union", "zanzibar", "karume", "nyerere", "sabasaba"];
 const FOUNDERS = [1, 2, 3, 4, 5, 6];
+// Anniversary badges: year each national day began
+const ANNIV = { uhuru: 1961, union: 1964, zanzibar: 1964 };
 
 function useFounders() {
   const [ok, setOk] = useState([]);
@@ -90,7 +92,32 @@ function PatrioticRails({ sw }) {
 export default function FestivalDecor() {
   const { lang } = useLang();
   const fest = useMemo(pickFestival, []);
+  const [host, setHost] = useState(null);
+  const [artOk, setArtOk] = useState(true);
+  useEffect(() => {
+    if (!fest) return undefined;
+    const el = document.querySelector(".fd-hero");
+    if (el) {
+      const c = fest.colors;
+      const f = c.length >= 3 ? c : [...c, ...c, ...c].slice(0, 3);
+      // flat bands: Tanzania = green | yellow | black | yellow | blue, others = equal bands of the festival colours
+      const bands = fest.colors === undefined ? "" : (NATIONAL.includes(fest.id)
+        ? "linear-gradient(90deg,#1EB53A 0 31%,#FCD116 31% 39%,#000 39% 61%,#FCD116 61% 69%,#00A3DD 69% 100%)"
+        : "linear-gradient(90deg," + f.map((x, i) => x + " " + (i * 100 / f.length) + "% " + ((i + 1) * 100 / f.length) + "%").join(",") + ")");
+      el.style.setProperty("--fd-bands", bands);
+      el.classList.add("fd-framed");
+      if (fest.id === "uhuru") el.classList.add("fd-swap");
+      setHost(el);
+    }
+    return () => { if (el) { el.classList.remove("fd-framed"); el.classList.remove("fd-swap"); el.style.removeProperty("--fd-bands"); } };
+  }, [fest]);
   if (!fest) return null;
+  const national = NATIONAL.includes(fest.id);
+  const uhuruArt = fest.id === "uhuru" && artOk;
+  const startYear = ANNIV[fest.id];
+  const years = startYear ? darToday().getFullYear() - startYear : 0;
+  const orbCols = [...fest.colors, "#FFD66B", fest.colors[0]];
+  const orbs = Array.from({ length: 16 }, (_, i) => ({ col: orbCols[i % orbCols.length], size: 12 + ((i * 11) % 24), left: (i * 6.4 + 2) % 96, top: (i * 23) % 80, dur: 5 + (i % 5), delay: -(i * 0.7) }));
   const sw = lang !== "en";
   const c = fest.colors;
   const flags = c.length >= 3 ? c : [...c, ...c, ...c].slice(0, 3);
@@ -102,25 +129,39 @@ export default function FestivalDecor() {
   const bunting = Array.from({ length: 14 }, (_, i) => flags[i % flags.length]);
   const dots = Array.from({ length: 14 }, (_, i) => i);
   return (
-    <><section aria-label={name} data-festival={fest.id} style={{ position: "relative", overflow: "hidden", background: "#06132E", textAlign: "center", padding: "0 0 12px" }}>
+    <><section aria-label={name} data-festival={fest.id} style={{ position: "relative", overflow: "hidden", background: "#06132E", textAlign: "center", padding: national ? "0 0 12px" : "4px 0 18px" }}>
       <style>{`
         @keyframes fdSway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
         @keyframes fdFall{0%{transform:translateY(-14px) rotate(0);opacity:0}15%{opacity:.9}100%{transform:translateY(120px) rotate(300deg);opacity:0}}
         .fd-flag{transform-origin:50% 0;animation:fdSway 3.4s ease-in-out infinite}
         .fd-bit{position:absolute;top:0;width:7px;height:11px;border-radius:2px;animation:fdFall 5s linear infinite;pointer-events:none}
-        @media (prefers-reduced-motion:reduce){.fd-flag,.fd-bit{animation:none}.fd-bit{display:none}}
+        @keyframes fdOrb{0%,100%{transform:translate(0,0) scale(1);opacity:.55}50%{transform:translate(8px,-10px) scale(1.18);opacity:.95}}
+        .fd-orb{position:absolute;border-radius:50%;pointer-events:none;filter:blur(.6px);animation:fdOrb 6s ease-in-out infinite}
+        .fd-hero{position:relative}
+        .fd-hero.fd-swap>*:not(.fd-art):not(.fd-badge){display:none!important}
+        .fd-hero:not(.fd-swap) .fd-art{display:none}
+        .fd-art{display:block;width:100%;height:auto}
+        .fd-fcard{display:flex;align-items:center;gap:10px;background:#FFFDF6;border-top:3px solid #FCD116;padding:8px 10px}
+        .fd-fcard img{width:88px;flex:none;mix-blend-mode:multiply}
+        .fd-hero.fd-framed::before,.fd-hero.fd-framed::after{content:"";display:block;height:9px;background:var(--fd-bands)}
+        @keyframes fdPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+        .fd-badge{position:absolute;right:10px;top:20px;z-index:5;width:58px;height:58px;border-radius:50%;background:#FCD116;border:3px solid #06132E;box-shadow:0 0 0 3px #1EB53A,0 4px 10px #0007;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:fdPulse 2.6s ease-in-out infinite;pointer-events:none}
+        @media (prefers-reduced-motion:reduce){.fd-flag,.fd-bit,.fd-orb,.fd-badge{animation:none}.fd-bit{display:none}}
       `}</style>
       <div aria-hidden="true" style={{ height: 6, background: flagsCss }} />
-      <div aria-hidden="true" style={{ display: "flex", justifyContent: "space-between", padding: "0 6px" }}>
+      {!national && orbs.map((o, i) => (
+        <span key={"o" + i} aria-hidden="true" className="fd-orb" style={{ width: o.size, height: o.size, left: o.left + "%", top: o.top + "%", background: "radial-gradient(circle at 35% 35%," + o.col + "ee," + o.col + "88 55%,transparent 72%)", animationDuration: o.dur + "s", animationDelay: o.delay + "s" }} />
+      ))}
+      {national && <div aria-hidden="true" style={{ display: "flex", justifyContent: "space-between", padding: "0 6px" }}>
         {bunting.map((b, i) => (
           <span key={i} className="fd-flag" style={{ width: 0, height: 0, borderLeft: "9px solid transparent", borderRight: "9px solid transparent", borderTop: "18px solid " + b, animationDelay: (i % 5) * 0.3 + "s" }} />
         ))}
-      </div>
-      {dots.map(i => (
+      </div>}
+      {national && dots.map(i => (
         <span key={i} aria-hidden="true" className="fd-bit" style={{ left: (i * 7.3 + 3) + "%", background: flags[i % flags.length], animationDelay: (i * 0.37) + "s", animationDuration: (4 + (i % 4)) + "s" }} />
       ))}
       <div style={{ position: "relative", padding: "6px 14px 0" }}>
-        <div style={{ fontFamily: "Georgia,serif", fontWeight: 900, fontSize: "clamp(18px,5.4vw,24px)", color: "#FFFFFF", lineHeight: 1.25 }}>
+        <div style={{ fontFamily: "Georgia,serif", fontWeight: 900, fontSize: "clamp(18px,5.4vw,24px)", color: "#FFFFFF", lineHeight: 1.25, ...(national ? {} : { color: "rgba(255,255,255,.94)", WebkitTextStroke: "1px rgba(190,225,255,.45)", textShadow: "0 0 12px rgba(150,210,255,.75),0 1px 0 rgba(255,255,255,.5)", letterSpacing: "0.5px" }) }}>
           <span aria-hidden="true">{fest.hat} </span>{greet}<span aria-hidden="true"> {trail[0] || fest.hat}</span>
         </div>
         <div style={{ fontFamily: "sans-serif", fontSize: "13px", color: "#F7E8A0", marginTop: 3, fontWeight: 700 }}>
@@ -130,7 +171,17 @@ export default function FestivalDecor() {
       </div>
       <div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 4, background: flagsCss }} />
     </section>
-    {NATIONAL.includes(fest.id) && createPortal(<PatrioticRails sw={sw} />, document.body)}
+    {national && createPortal(<PatrioticRails sw={sw} />, document.body)}
+    {host && uhuruArt && createPortal(
+      <>
+        <img className="fd-art" src="/festival/uhuru-banner.jpg" onError={() => setArtOk(false)} alt={sw ? "Jiko La Bibi JJJ: Heri ya Siku ya Uhuru ya Tanzania, miaka 65 ya uhuru, 9 Desemba" : "Jiko La Bibi JJJ: Happy Tanzania Uhuru Day, 65 years of freedom, 9 December"} />
+        <img className="fd-art" src="/festival/uhuru-bottom.jpg" alt={sw ? "Hongera Siku ya Uhuru Tanzania: miaka 65 ya uhuru 1961 hadi 2026. Mwalimu Julius K. Nyerere, Baba wa Taifa" : "Congratulations on Tanzania Uhuru Day: 65 years of freedom, 1961 to 2026. Mwalimu Julius K. Nyerere, Father of the Nation"} />
+      </>, host)}
+    {host && years > 0 && !uhuruArt && createPortal(
+      <div className="fd-badge" role="img" aria-label={sw ? "Miaka " + years + " ya " + name : years + " years of " + name}>
+        <span style={{ font: "900 24px/1 Georgia,serif", color: "#06132E" }}>{years}</span>
+        <span style={{ font: "800 8px/1.1 sans-serif", letterSpacing: "1px", color: "#06132E" }}>{sw ? "MIAKA" : "YEARS"}</span>
+      </div>, host)}
     </>
   );
 }
