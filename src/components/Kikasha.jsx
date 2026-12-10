@@ -181,6 +181,7 @@ export default function Kikasha({ t, fmt, dark }) {
           {rev.type === "sales" && <div style={{ fontSize: 14, marginBottom: 8 }}>
             Jumla ya mistari / Lines total: <b>{fmt(tot)}</b>
             {rev.writtenTotal > 0 && <div style={{ color: bad ? "#B42318" : "#067647", fontWeight: 700 }}>{bad ? "⚠️ Ukurasa unasema " + fmt(rev.writtenTotal) + " — tofauti " + fmt(Math.abs(tot - rev.writtenTotal)) : "✓ Inalingana na jumla ya ukurasa " + fmt(rev.writtenTotal)}</div>}
+            {rev.type === "sales" && (rev.lipa > 0 || rev.mkononi > 0) && (() => { const pay = rev.lipa + rev.mkononi, ok2 = Math.round(pay) === Math.round(tot); return <div style={{ marginTop: 4, fontSize: 13 }}>📱 Lipa {fmt(rev.lipa)} + 💵 Mkononi {fmt(rev.mkononi)} = <b>{fmt(pay)}</b><div style={{ color: ok2 ? "#067647" : "#B42318", fontWeight: 700 }}>{ok2 ? "✓ Malipo yanalingana na mauzo" : "⚠️ Malipo na mauzo vinatofautiana kwa " + fmt(Math.abs(pay - tot)) + " / payments differ from sales"}</div></div>; })()}
             {rev.lines.some((l) => !l.itemId) && <div style={{ color: "#B42318" }}>Mistari nyekundu haitahifadhiwa hadi uchague bidhaa. / Red lines are skipped.</div>}
           </div>}
           <div style={{ display: "flex", gap: 8 }}>
