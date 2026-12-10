@@ -152,7 +152,7 @@ export default function Kikasha({ t, fmt, dark }) {
         ) : (
           <>
             {rev.type === "sales" && <div style={card}>
-              {rev.lines.length === 0 && <div style={{ fontSize: 13, opacity: .75 }}>Hakuna mistari iliyosomwa. / No lines read.</div>}
+              {rev.lines.length === 0 && <div style={{ fontSize: 13, opacity: .85, marginBottom: 8 }}>Hakuna mistari iliyosomwa. {rev.writtenTotal > 0 ? "Picha ni ndogo au haijakaa vizuri — piga tena ukurasa ujaze picha nzima, karibu na kwa mwanga. / Photo too small or unclear — retake with the page filling the picture." : "/ No lines read."}</div>}
               {rev.lines.map((l, i) => {
                 const col = l.itemId ? (l.why === "guess" ? "#B54708" : "#067647") : "#B42318";
                 return (
@@ -173,6 +173,7 @@ export default function Kikasha({ t, fmt, dark }) {
                     {l.mathBad && <div style={{ fontSize: 11, color: "#B42318", marginTop: 3 }}>Hesabu ya mstari haikubaliani / line maths does not add up</div>}
                   </div>);
               })}
+              <button onClick={() => setRev((v) => ({ ...v, lines: [...v.lines, { k: Date.now(), raw: "(mstari mpya / new line)", qty: 1, unit: 0, amount: 0, section: "", itemId: "", serve: "bottle", score: 0, why: "none", menuPrice: 0, off: false, mathBad: false }] }))} style={{ ...btn(t.gold || "#B8860B"), padding: "9px 12px" }}>+ Ongeza mstari / Add line</button>
             </div>}
             <div style={card}>
               <div style={{ fontWeight: 800, marginBottom: 6 }}>Matumizi / Spending</div>
@@ -197,7 +198,7 @@ export default function Kikasha({ t, fmt, dark }) {
           </div>}
           <div style={{ display: "flex", gap: 8 }}>
             <button disabled={!!busy} onClick={saveAll} style={{ ...btn("#067647"), flex: 1, opacity: busy ? .6 : 1 }}>{busy || "✓ Hifadhi yote / Save all"}</button>
-            <button disabled={!!busy} onClick={() => setRev(null)} style={btn("#667085")}>Ghairi</button>
+            <button disabled={!!busy} onClick={() => setRev(null)} style={btn("#667085")}>{rev.from ? "Funga" : "Piga tena"}</button>
           </div>
         </div>
         {msg && <div role="status" style={{ ...card, color: msg[0] === "ok" ? "#067647" : "#B42318", fontWeight: 700 }}>{msg[1]}</div>}
