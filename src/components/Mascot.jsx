@@ -1,5 +1,6 @@
 import { createElement, Fragment, useEffect, useRef } from "react";
-import { festivalFor, festivalById } from "../lib/festivals";
+import { festivalById, decorList } from "../lib/festivals";
+import { readCfg } from "../lib/festivalCfg";
 
 // The parent owns home-page and modal visibility.
 // Mshauri runs, zooms, moonwalks, hops or dances, in either direction.
@@ -185,7 +186,7 @@ export default function Mascot({ onTap }) {
       try {
         if (!await load() || disposed || ticket !== generation || motion.matches || document.hidden || running) return;
         const pv = { ...previewParams(), ...(forced || {}) };
-        fest = pv.festival === "none" ? null : (pv.festival ? festivalById(pv.festival, Number(pv.days) || 0) : festivalFor());
+        fest = pv.festival === "none" ? null : (pv.festival ? festivalById(pv.festival, Number(pv.days) || 0) : (decorList(readCfg())[0] || null));
         hues = fest ? maneHues(fest.colors) : null;
         glyphs = fest ? ["✦", "✧", ...fest.trail, ...fest.trail] : ["✦", "✧", "✦"];
         colors = fest ? fest.colors : COLORS;
@@ -218,7 +219,7 @@ export default function Mascot({ onTap }) {
                 if (fest) {
           bubble = document.createElement("div");
           const en = Math.random() < .35;
-          bubble.textContent = fest.onDay
+          bubble.textContent = fest.onDay || fest.season
             ? `${fest.hat} ${en ? fest.greetEn : fest.greetSw}`
             : (en ? `${fest.en} in ${fest.daysLeft} day${fest.daysLeft > 1 ? "s" : ""}` : `${fest.sw}: siku ${fest.daysLeft}`);
           const c = fest.colors, band = c.length > 1 ? `linear-gradient(90deg,${c.join(",")})` : c[0];
