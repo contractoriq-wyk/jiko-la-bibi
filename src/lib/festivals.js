@@ -113,6 +113,26 @@ export function nextOffer(date = darToday()) {
 }
 export const fmtDay = (t, lang = "sw") => new Date(t).toLocaleDateString(lang === "sw" ? "sw-TZ" : "en-US", { day: "numeric", month: "short", timeZone: "UTC" });
 // Owner preview: ?festival=uhuru shows it as "on the day"; ?festival=uhuru&days=5 shows the countdown.
+// Real timing of a festival, for ones the owner switched on by hand: happening today, coming within a month, or just "season" (already past / far away)
+export function festivalNow(id) {
+  const f = FESTIVALS.find(x => x.id === id);
+  if (!f) return null;
+  const d = darToday();
+  const y = d.getFullYear();
+  const today = D(y, d.getMonth() + 1, d.getDate());
+  let upcoming = null;
+  for (const yy of [y - 1, y, y + 1]) {
+    let st; try { st = f.start(yy); } catch { st = null; }
+    if (!st) continue;
+    const e = st + (f.days - 1) * DAY;
+    if (today >= st && today <= e) return { ...f, onDay: true, daysLeft: 0 };
+    if (st > today && (upcoming === null || st < upcoming)) upcoming = st;
+  }
+  const left = upcoming === null ? null : Math.round((upcoming - today) / DAY);
+  if (left !== null && left <= 30) return { ...f, onDay: false, daysLeft: left };
+  return { ...f, onDay: false, daysLeft: 0, season: true };
+}
+
 export function festivalById(id, daysLeft = 0) {
   const f = FESTIVALS.find(x => x.id === id);
   return f ? { ...f, onDay: !daysLeft, daysLeft } : null;
@@ -129,7 +149,7 @@ export function decorList(cfg) {
   if (c.mode !== "auto") {
     for (const it of list) {
       if (!it || !it.id || (it.until && today > it.until) || out.some(x => x.id === it.id)) continue;
-      const f = festivalById(it.id, 0);
+      const f = festivalNow(it.id);
       if (f) out.push({ ...f, forced: true });
     }
   }
