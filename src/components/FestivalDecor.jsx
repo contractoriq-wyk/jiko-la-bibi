@@ -1,18 +1,9 @@
 import { useMemo, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "../lang/LanguageContext";
-import { festivalById, darToday, decorFor } from "../lib/festivals";
+import { festivalById, darToday, decorList } from "../lib/festivals";
 import { readCfg, loadFestivalCfg } from "../lib/festivalCfg";
 
-function pickFestival(cfg) {
-  try {
-    const q = new URLSearchParams(window.location.search);
-    const id = q.get("festival");
-    if (id === "none") return null;
-    if (id) return festivalById(id, Number(q.get("days")) || 0);
-  } catch { /* ignore */ }
-  return decorFor(cfg);
-}
 
 
 // National days (Tanzania colours): vertical "Wazalendo wa dhati" rails. Left = founders' photos (public/founders/1.jpg … 6.jpg, shown only if the file exists), right = flowing flag.
@@ -89,39 +80,11 @@ function PatrioticRails({ sw }) {
   );
 }
 
-// Festival ribbon: shows from 72 h before a short festival until it ends. Pure decoration, no tapping needed.
-export default function FestivalDecor() {
-  const { lang } = useLang();
-  const [cfg, setCfg] = useState(readCfg);
-  useEffect(() => { let off = false; loadFestivalCfg().then(c => { if (!off) setCfg(c); }); return () => { off = true; }; }, []);
-  const fest = useMemo(() => pickFestival(cfg), [cfg]);
-  const [host, setHost] = useState(null);
-  const [artOk, setArtOk] = useState(true);
-  useEffect(() => {
-    if (!fest) return undefined;
-    const el = document.querySelector(".fd-hero");
-    if (el) {
-      const c = fest.colors;
-      const f = c.length >= 3 ? c : [...c, ...c, ...c].slice(0, 3);
-      // flat bands: Tanzania = green | yellow | black | yellow | blue, others = equal bands of the festival colours
-      const bands = fest.colors === undefined ? "" : (NATIONAL.includes(fest.id)
-        ? "linear-gradient(90deg,#1EB53A 0 31%,#FCD116 31% 39%,#000 39% 61%,#FCD116 61% 69%,#00A3DD 69% 100%)"
-        : "linear-gradient(90deg," + f.map((x, i) => x + " " + (i * 100 / f.length) + "% " + ((i + 1) * 100 / f.length) + "%").join(",") + ")");
-      el.style.setProperty("--fd-bands", bands);
-      el.classList.add("fd-framed");
-      if (fest.id === "uhuru") el.classList.add("fd-swap");
-      setHost(el);
-    }
-    return () => { if (el) { el.classList.remove("fd-framed"); el.classList.remove("fd-swap"); el.style.removeProperty("--fd-bands"); } };
-  }, [fest]);
-  if (!fest) return null;
+// One festival ribbon (several can be stacked when more than one festival is active)
+function Ribbon({ fest, sw }) {
   const national = NATIONAL.includes(fest.id);
-  const uhuruArt = fest.id === "uhuru" && artOk;
-  const startYear = ANNIV[fest.id];
-  const years = startYear ? darToday().getFullYear() - startYear : 0;
   const orbCols = [...fest.colors, "#FFD66B", fest.colors[0]];
   const orbs = Array.from({ length: 16 }, (_, i) => ({ col: orbCols[i % orbCols.length], size: 12 + ((i * 11) % 24), left: (i * 6.4 + 2) % 96, top: (i * 23) % 80, dur: 5 + (i % 5), delay: -(i * 0.7) }));
-  const sw = lang !== "en";
   const c = fest.colors;
   const flags = c.length >= 3 ? c : [...c, ...c, ...c].slice(0, 3);
   const name = sw ? fest.sw : fest.en;
@@ -132,7 +95,7 @@ export default function FestivalDecor() {
   const bunting = Array.from({ length: 14 }, (_, i) => flags[i % flags.length]);
   const dots = Array.from({ length: 14 }, (_, i) => i);
   return (
-    <><section aria-label={name} data-festival={fest.id} style={{ position: "relative", overflow: "hidden", background: "#06132E", textAlign: "center", padding: national ? "0 0 12px" : "4px 0 18px" }}>
+    <section aria-label={name} data-festival={fest.id} style={{ position: "relative", overflow: "hidden", background: "#06132E", textAlign: "center", padding: national ? "0 0 12px" : "4px 0 18px" }}>
       <style>{`
         @keyframes fdSway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
         @keyframes fdFall{0%{transform:translateY(-14px) rotate(0);opacity:0}15%{opacity:.9}100%{transform:translateY(120px) rotate(300deg);opacity:0}}
@@ -174,17 +137,69 @@ export default function FestivalDecor() {
       </div>
       <div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 4, background: flagsCss }} />
     </section>
-    {national && createPortal(<PatrioticRails sw={sw} />, document.body)}
-    {host && uhuruArt && createPortal(
-      <>
-        <img className="fd-art" src="/festival/uhuru-banner.jpg" onError={() => setArtOk(false)} alt={sw ? "Jiko La Bibi JJJ: Heri ya Siku ya Uhuru ya Tanzania, miaka 65 ya uhuru, 9 Desemba" : "Jiko La Bibi JJJ: Happy Tanzania Uhuru Day, 65 years of freedom, 9 December"} />
-        <img className="fd-art" src="/festival/uhuru-bottom.jpg" alt={sw ? "Hongera Siku ya Uhuru Tanzania: miaka 65 ya uhuru 1961 hadi 2026. Mwalimu Julius K. Nyerere, Baba wa Taifa" : "Congratulations on Tanzania Uhuru Day: 65 years of freedom, 1961 to 2026. Mwalimu Julius K. Nyerere, Father of the Nation"} />
-      </>, host)}
-    {host && years > 0 && !uhuruArt && createPortal(
-      <div className="fd-badge" role="img" aria-label={sw ? "Miaka " + years + " ya " + name : years + " years of " + name}>
-        <span style={{ font: "900 24px/1 Georgia,serif", color: "#06132E" }}>{years}</span>
-        <span style={{ font: "800 8px/1.1 sans-serif", letterSpacing: "1px", color: "#06132E" }}>{sw ? "MIAKA" : "YEARS"}</span>
-      </div>, host)}
+  );
+}
+
+function pickList(cfg) {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get("festival");
+    if (id === "none") return [];
+    if (id) { const f = festivalById(id, Number(q.get("days")) || 0); return f ? [f] : []; }
+  } catch { /* ignore */ }
+  return decorList(cfg);
+}
+
+// Which festivals are decorated right now (owner setting + calendar). Used by the ribbon, the top banner and the bottom banner.
+export function useFestivalList() {
+  const [cfg, setCfg] = useState(readCfg);
+  useEffect(() => { let off = false; loadFestivalCfg().then(c => { if (!off) setCfg(c); }); return () => { off = true; }; }, []);
+  return useMemo(() => pickList(cfg), [cfg]);
+}
+
+// Festival decorations: ribbon(s) under the header, framed top banner, side rails on national days. Pure decoration, no tapping needed.
+export default function FestivalDecor() {
+  const { lang } = useLang();
+  const list = useFestivalList();
+  const key = list.map(f => f.id).join(",");
+  const first = list[0] || null;
+  const hasUhuru = list.some(f => f.id === "uhuru");
+  const national = list.some(f => NATIONAL.includes(f.id));
+  const [host, setHost] = useState(null);
+  const [artOk, setArtOk] = useState(true);
+  useEffect(() => {
+    if (!first) return undefined;
+    const el = document.querySelector(".fd-hero");
+    if (el) {
+      const c = first.colors;
+      const f = c.length >= 3 ? c : [...c, ...c, ...c].slice(0, 3);
+      // flat bands: Tanzania = green | yellow | black | yellow | blue, others = equal bands of the festival colours
+      const bands = national
+        ? "linear-gradient(90deg,#1EB53A 0 31%,#FCD116 31% 39%,#000 39% 61%,#FCD116 61% 69%,#00A3DD 69% 100%)"
+        : "linear-gradient(90deg," + f.map((x, i) => x + " " + (i * 100 / f.length) + "% " + ((i + 1) * 100 / f.length) + "%").join(",") + ")";
+      el.style.setProperty("--fd-bands", bands);
+      el.classList.add("fd-framed");
+      if (hasUhuru) el.classList.add("fd-swap");
+      setHost(el);
+    }
+    return () => { if (el) { el.classList.remove("fd-framed"); el.classList.remove("fd-swap"); el.style.removeProperty("--fd-bands"); } };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!first) return null;
+  const sw = lang !== "en";
+  const uhuruArt = hasUhuru && artOk;
+  const badge = list.find(f => ANNIV[f.id] && f.id !== "uhuru");
+  const years = badge ? darToday().getFullYear() - ANNIV[badge.id] : 0;
+  return (
+    <>
+      {list.map(f => <Ribbon key={f.id} fest={f} sw={sw} />)}
+      {national && createPortal(<PatrioticRails sw={sw} />, document.body)}
+      {host && uhuruArt && createPortal(
+        <img className="fd-art" src="/festival/uhuru-banner.jpg" onError={() => setArtOk(false)} alt={sw ? "Jiko La Bibi JJJ: Heri ya Siku ya Uhuru ya Tanzania, miaka 65 ya uhuru, 9 Desemba" : "Jiko La Bibi JJJ: Happy Tanzania Uhuru Day, 65 years of freedom, 9 December"} />, host)}
+      {host && years > 0 && !hasUhuru && createPortal(
+        <div className="fd-badge" role="img" aria-label={sw ? "Miaka " + years + " ya " + (badge.sw) : years + " years of " + badge.en}>
+          <span style={{ font: "900 24px/1 Georgia,serif", color: "#06132E" }}>{years}</span>
+          <span style={{ font: "800 8px/1.1 sans-serif", letterSpacing: "1px", color: "#06132E" }}>{sw ? "MIAKA" : "YEARS"}</span>
+        </div>, host)}
     </>
   );
 }
