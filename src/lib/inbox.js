@@ -34,7 +34,8 @@ function tokens(s) {
 // 1 edit apart (insert / delete / replace) for tokens of 5+ letters
 function near(a, b) {
   if (a === b) return true;
-  if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+  if (a.length === 4 && b.length === 4) { let d = 0, ok = true; for (let i = 0; i < 4; i++) if (a[i] !== b[i]) { d++; if (!("aeiou".includes(a[i]) && "aeiou".includes(b[i])) || i === 0) ok = false; } return d === 1 && ok; }
+  if (a.length < 4 || b.length < 4 || Math.abs(a.length - b.length) > 1 || (a.length < 5 && a[0] !== b[0])) return false;
   let i = 0, j = 0, miss = 0;
   while (i < a.length && j < b.length) {
     if (a[i] === b[j]) { i++; j++; continue; }
@@ -63,12 +64,12 @@ export function matchLine(rawName, items, aliases = {}) {
     const it = items.find((x) => x.id === aliases[key]);
     if (it) return { item: it, score: 1, serve: serveOf(it), why: "alias" };
   }
-  const a = [...new Set(tokens(text).filter((t) => !STOP.has(t)))];
+  const a = [...new Set(tokens(text).filter((t) => !STOP.has(t) && t.length >= 3))];
   if (!a.length) return { item: null, score: 0, serve: isTot ? "tot" : "bottle", why: "none" };
   let best = null, bestScore = 0;
   for (const it of items) {
-    const b = [...new Set(tokens((it.sw || "") + " " + (it.en || "")).filter((t) => !STOP.has(t)))];
-    const bs = tokens(it.sw || "").filter((t) => !STOP.has(t));
+    const b = [...new Set(tokens((it.sw || "") + " " + (it.en || "")).filter((t) => !STOP.has(t) && t.length >= 3))];
+    const bs = tokens(it.sw || "").filter((t) => !STOP.has(t) && t.length >= 3);
     if (!b.length) continue;
     let hit = 0, sizeBad = false;
     for (const t of a) if (b.some((u) => same(t, u))) hit++;
@@ -122,7 +123,7 @@ export function guessCostCat(desc) {
   return "other";
 }
 
-export const sumLines = (lines) => lines.reduce((a, l) => a + (Number(l.amount) || 0), 0);
+export const sumLines = (lines) => lines.reduce((a, l) => a + Math.round((Number(l.qty) || 0) * (Number(l.unit) || 0)), 0);
 
 // Shrink a phone photo so it uploads fast on mobile data (about 150–400 KB). Returns a data URL.
 export async function compressImage(file, maxSide = 2200, quality = 0.8) {
