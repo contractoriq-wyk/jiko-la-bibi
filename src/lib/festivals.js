@@ -118,13 +118,23 @@ export function festivalById(id, daysLeft = 0) {
   return f ? { ...f, onDay: !daysLeft, daysLeft } : null;
 }
 
-// What the customer site decorates right now, given the owner's setting (see festivalCfg.js).
-export function decorFor(cfg) {
+// Festivals the customer site decorates right now: those the owner switched on (until their date) plus whatever the calendar says (3 days before).
+export function decorList(cfg) {
   const c = cfg || { mode: "auto" };
-  if (c.mode === "off") return null;
-  if (c.mode && c.mode !== "auto" && (!c.until || darISO() <= c.until)) {
-    const f = festivalById(c.mode, 0);
-    if (f) return { ...f, forced: true };
+  if (c.mode === "off") return [];
+  const out = [];
+  const today = darISO();
+  let list = Array.isArray(c.list) ? c.list : [];
+  if (c.mode && c.mode !== "auto" && c.mode !== "on") list = [{ id: c.mode, until: c.until || null }, ...list]; // older single-festival setting
+  if (c.mode !== "auto") {
+    for (const it of list) {
+      if (!it || !it.id || (it.until && today > it.until) || out.some(x => x.id === it.id)) continue;
+      const f = festivalById(it.id, 0);
+      if (f) out.push({ ...f, forced: true });
+    }
   }
-  return offerFor();
+  const a = offerFor();
+  if (a && !out.some(x => x.id === a.id)) out.push(a);
+  return out.slice(0, 3);
 }
+export const decorFor = (cfg) => decorList(cfg)[0] || null;
