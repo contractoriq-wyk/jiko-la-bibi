@@ -51,7 +51,7 @@ export default function Kikasha({ t, fmt, dark }) {
         try { if (!body && error && error.context && typeof error.context.json === "function") body = await error.context.json(); } catch { /* not json */ }
         const code = body && body.error;
         const status = (error && error.context && error.context.status) || (body && body.status) || "";
-        const why = code === "no_key" ? "Funguo ya AI haijawekwa (ANTHROPIC_API_KEY) / AI key missing"
+        const why = code === "no_key" ? "Hakuna funguo ya AI Supabase (OPENAI_API_KEY au GEMINI_API_KEY) / No AI key set"
           : code === "cap" ? "Kikomo cha leo kimefika / Daily limit reached"
           : code === "not_admin" || status === 401 || status === 403 ? "Huruhusiwi — toka kisha ingia tena / Not allowed — sign out and back in"
           : status === 404 || (error && /not found|Failed to send|fetch/i.test(String(error.message))) && !code ? "Kitendakazi cha read-notes hakijawekwa Supabase / read-notes function not deployed"
