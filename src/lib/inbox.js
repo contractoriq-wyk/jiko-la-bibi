@@ -1,0 +1,143 @@
+// ============================================================
+//  KIKASHA CHA MAUZO — helpers (no screen code here, so it can be tested alone)
+//  1) turn a handwritten note's lines into menu items (matchLine)
+//  2) page total check
+//  3) shrink a phone photo before sending (compressImage)
+// ============================================================
+
+const STOP = new Set(["na", "ya", "wa", "la", "ni", "kwa", "za", "cha", "vya", "a", "the", "of", "and", "pc", "pcs", "moja"]);
+const SIZE = new Set(["ndogo", "kubwa", "kubwg", "lite", "large", "lemon", "lager"]);
+
+export const norm = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// Spellings staff really use → the spelling the menu uses
+const FIX = {
+  gian: "gin", gen: "gin", jin: "gin", kenyagi: "konyagi", konyaji: "konyagi", konyagy: "konyagi", "k-vant": "kvant", kvant: "kvant",
+  pepsi: "pepsi", coca: "coca", coka: "coca", cola: "coca", koka: "coca",
+  kilimanjaro: "kilimanjaro", kilimanjaru: "kilimanjaro", kilimanjalo: "kilimanjaro", kili: "kilimanjaro",
+  serengeti: "serengeti", serengeti_: "serengeti", castle: "castle", kasri: "castle", safari: "safari", safar: "safari",
+  mboga: "mboga", mbogamboga: "mboga", maharagwe: "maharage", chapatti: "chapati", chapat: "chapati", chapa: "chapati",
+  wali: "wali", ugali: "ugali", samaki: "samaki", nyama: "nyama", kuku: "kuku",
+  lita: "lita", utu: "lite", lute: "lite", litte: "lite", lete: "lite",
+};
+
+function tokens(s) {
+  return norm(s).split(" ").filter(Boolean).map((t) => FIX[t] || t);
+}
+
+// 1 edit apart (insert / delete / replace) for tokens of 5+ letters
+function near(a, b) {
+  if (a === b) return true;
+  if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, miss = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++miss > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return miss + (a.length - i) + (b.length - j) <= 1;
+}
+const same = (a, b) => a === b || near(a, b) || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
+
+// Is the note line a toti (shot)? "konyagi toti", "tot konyagi", "toti K-vant"
+export function stripToti(name) {
+  const t = tokens(name);
+  const hasTot = t.some((x) => x === "toti" || x === "tot" || x === "totti");
+  return { isTot: hasTot, text: t.filter((x) => x !== "toti" && x !== "tot" && x !== "totti").join(" ") };
+}
+
+// items: [{id, sw, en, section, price, tot, sectionName}]
+// aliases: { "wali nyama": "plate-wali" }
+// returns { item|null, score, serve: "bottle"|"tot", why: "alias"|"name"|"guess"|"none" }
+export function matchLine(rawName, items, aliases = {}) {
+  const { isTot, text } = stripToti(rawName);
+  const key = norm(rawName);
+  const serveOf = (item) => (isTot && item && Number(item.tot) !== 0 && /pombe|gin|spirit|konyagi|vodka|whisky|brandy/i.test((item.sectionName || "") + " " + (item.sw || "") + " " + (item.en || "")) ? "tot" : (isTot ? "tot" : "bottle"));
+  if (aliases[key]) {
+    const it = items.find((x) => x.id === aliases[key]);
+    if (it) return { item: it, score: 1, serve: serveOf(it), why: "alias" };
+  }
+  const a = [...new Set(tokens(text).filter((t) => !STOP.has(t)))];
+  if (!a.length) return { item: null, score: 0, serve: isTot ? "tot" : "bottle", why: "none" };
+  let best = null, bestScore = 0;
+  for (const it of items) {
+    const b = [...new Set(tokens((it.sw || "") + " " + (it.en || "")).filter((t) => !STOP.has(t)))];
+    const bs = tokens(it.sw || "").filter((t) => !STOP.has(t));
+    if (!b.length) continue;
+    let hit = 0, sizeBad = false;
+    for (const t of a) if (b.some((u) => same(t, u))) hit++;
+    // size words must agree when the item has one (ndogo vs kubwa)
+    const sa = a.filter((t) => t === "ndogo" || t === "kubwa" || t === "kubwg").map((t) => (t === "kubwg" ? "kubwa" : t));
+    const sb = b.filter((t) => t === "ndogo" || t === "kubwa");
+    if (sa.length && sb.length && !sa.some((t) => sb.includes(t))) sizeBad = true;
+    const cover = hit / a.length;                 // how much of the written name is explained
+    const extra = bs.length ? Math.min(1, hit / bs.length) : 0; // how much of the item name is used
+    let score = cover * 0.75 + extra * 0.25;
+    if (sizeBad) score -= 0.35;
+    if (score > bestScore) { bestScore = score; best = it; }
+  }
+  if (!best || bestScore < 0.45) return { item: null, score: bestScore, serve: isTot ? "tot" : "bottle", why: "none" };
+  return { item: best, score: bestScore, serve: serveOf(best), why: bestScore >= 0.8 ? "name" : "guess" };
+}
+
+// Turn what the reader returned into review rows the owner can fix
+export function buildReview(read, items, aliases = {}, getPrice = (it) => it.price || 0) {
+  const lines = (Array.isArray(read && read.lines) ? read.lines : []).map((l, i) => {
+    const qty = toNum(l.qty);
+    const m = matchLine(l.name, items, aliases);
+    const menuPrice = m.item ? (m.serve === "tot" && Number(m.item.tot) > 0 ? Number(m.item.tot) : getPrice(m.item)) : 0;
+    const unit = toNum(l.unit_price) || (qty && toNum(l.amount) ? Math.round(toNum(l.amount) / qty) : menuPrice);
+    const amount = toNum(l.amount) || Math.round(qty * unit);
+    return {
+      k: i, raw: String(l.name || "").trim(), qty: qty || 1, unit, amount, section: l.section || "",
+      itemId: m.item ? m.item.id : "", serve: m.serve, score: m.score, why: m.why, menuPrice,
+      off: m.item && menuPrice && unit && menuPrice !== unit,
+      mathBad: qty && unit && toNum(l.amount) && Math.abs(qty * unit - toNum(l.amount)) > Math.max(5, unit * 0.02),
+    };
+  });
+  const spending = (Array.isArray(read && read.spending) ? read.spending : []).map((s, i) => ({ k: i, desc: String(s.desc || "").trim(), amount: toNum(s.amount), cat: guessCostCat(s.desc) })).filter((s) => s.desc || s.amount);
+  return { date: read && read.date || "", lines, spending, writtenTotal: toNum(read && read.written_total), lipa: toNum(read && read.lipa), mkononi: toNum(read && read.mkononi), notes: String(read && read.notes || "") };
+}
+
+export function toNum(v) {
+  if (v == null || v === "") return 0;
+  if (typeof v === "number") return isFinite(v) ? v : 0;
+  const s = String(v).replace(/½/g, ".5").replace(/[, ]/g, "");
+  if (/^\d+\/\d+$/.test(s)) { const [a, b] = s.split("/").map(Number); return b ? a / b : 0; }
+  const n = parseFloat(s);
+  return isFinite(n) ? n : 0;
+}
+
+export function guessCostCat(desc) {
+  const d = norm(desc);
+  if (/sukari|sabuni|unga|mafuta|nyama|mboga|nyanya|vitunguu|chumvi|mchele|samaki|kuku|mayai|maziwa|chai|hamira|ndizi|viazi/.test(d)) return "ingredients";
+  if (/gesi|mkaa|kuni|gas/.test(d)) return "gas";
+  if (/usafi|ufagio|jiki|dawa|mop/.test(d)) return "other";
+  return "other";
+}
+
+export const sumLines = (lines) => lines.reduce((a, l) => a + (Number(l.amount) || 0), 0);
+
+// Shrink a phone photo so it uploads fast on mobile data (about 150–400 KB). Returns a data URL.
+export async function compressImage(file, maxSide = 1600, quality = 0.72) {
+  const bmp = await (typeof createImageBitmap === "function" ? createImageBitmap(file).catch(() => null) : null);
+  let w, h, draw;
+  if (bmp) { w = bmp.width; h = bmp.height; draw = (ctx, cw, ch) => ctx.drawImage(bmp, 0, 0, cw, ch); }
+  else {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    w = img.naturalWidth; h = img.naturalHeight; draw = (ctx, cw, ch) => ctx.drawImage(img, 0, 0, cw, ch);
+  }
+  const sc = Math.min(1, maxSide / Math.max(w, h));
+  const cw = Math.round(w * sc), ch = Math.round(h * sc);
+  const c = document.createElement("canvas");
+  c.width = cw; c.height = ch;
+  draw(c.getContext("2d"), cw, ch);
+  return c.toDataURL("image/jpeg", quality);
+}
