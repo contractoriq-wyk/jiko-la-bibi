@@ -56,7 +56,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-81 · 10 Dec 2026, Kikasha cha Mauzo: wafanyakazi wanatuma picha/mauzo, wewe unakagua na kuhifadhi";
+const APP_VERSION = "V4.0-82 · 10 Dec 2026, Mpangilio wa vitufe unafanana kwenye simu zote; Kikasha cha Mauzo";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -6487,7 +6487,17 @@ export default function AdminPage({onExit}) {
   const MAX_MAIN=12;
   const BASE_TABS=[...DEF_PRIMARY,...DEF_MORE];
   const [mainKeys,setMainKeys]=useState(()=>{ try{ const v=JSON.parse(localStorage.getItem("jiko-tab-main")||"null"); return Array.isArray(v)?v:null; }catch{ return null; } });
-  useEffect(()=>{ const m=session&&session.user&&session.user.user_metadata&&session.user.user_metadata.tab_main; if(Array.isArray(m)){ setMainKeys(m); try{ localStorage.setItem("jiko-tab-main",JSON.stringify(m)); }catch{} } },[session&&session.user&&session.user.id]);
+  useEffect(()=>{
+    // The saved copy inside the phone's sign-in can be days old, so ask the server for the latest layout (on open, and whenever the app comes back to the screen).
+    const apply=m=>{ if(Array.isArray(m)){ setMainKeys(m); try{ localStorage.setItem("jiko-tab-main",JSON.stringify(m)); }catch{} } };
+    apply(session&&session.user&&session.user.user_metadata&&session.user.user_metadata.tab_main);
+    let alive=true;
+    const pull=async()=>{ try{ const {supabase}=await Promise.resolve(SUPA); if(!supabase||!authEnabled) return; const r=await supabase.auth.getUser(); if(alive&&r&&r.data&&r.data.user) apply(r.data.user.user_metadata&&r.data.user.user_metadata.tab_main); }catch{} };
+    pull();
+    const vis=()=>{ if(document.visibilityState==="visible") pull(); };
+    document.addEventListener("visibilitychange",vis);
+    return ()=>{ alive=false; document.removeEventListener("visibilitychange",vis); };
+  },[session&&session.user&&session.user.id]);
   const mainList=(()=>{ const known=new Set(BASE_TABS.map(x=>x.key)); const base=Array.isArray(mainKeys)?mainKeys.filter(k=>known.has(k)):DEF_PRIMARY.map(x=>x.key); const uniq=[...new Set(base)]; if(!uniq.includes("leo")) uniq.unshift("leo"); return uniq.slice(0,MAX_MAIN); })();
   const PRIMARY_TABS=mainList.map(k=>BASE_TABS.find(x=>x.key===k));
   const MORE_TABS=BASE_TABS.filter(x=>!mainList.includes(x.key));
