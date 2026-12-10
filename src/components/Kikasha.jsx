@@ -47,8 +47,19 @@ export default function Kikasha({ t, fmt, dark }) {
     try {
       const { data, error } = await supabase.functions.invoke("read-notes", { body: { kind: k === "photo" ? "sales" : k, image: dataUrl, date: d } });
       if (error || !data || !data.ok) {
-        const code = data && data.error;
-        setMsg(["bad", code === "no_key" ? "Funguo ya AI haijawekwa (ANTHROPIC_API_KEY) / AI key missing" : code === "cap" ? "Kikomo cha leo kimefika / Daily limit reached" : "Haikusoma picha. Jaribu tena au ingiza kwa mkono / Could not read — retry or type it"]);
+        let body = data;
+        try { if (!body && error && error.context && typeof error.context.json === "function") body = await error.context.json(); } catch { /* not json */ }
+        const code = body && body.error;
+        const status = (error && error.context && error.context.status) || (body && body.status) || "";
+        const why = code === "no_key" ? "Funguo ya AI haijawekwa (ANTHROPIC_API_KEY) / AI key missing"
+          : code === "cap" ? "Kikomo cha leo kimefika / Daily limit reached"
+          : code === "not_admin" || status === 401 || status === 403 ? "Huruhusiwi — toka kisha ingia tena / Not allowed — sign out and back in"
+          : status === 404 || (error && /not found|Failed to send|fetch/i.test(String(error.message))) && !code ? "Kitendakazi cha read-notes hakijawekwa Supabase / read-notes function not deployed"
+          : code === "reader_failed" ? "Msomaji wa AI alikataa" + (status ? " (" + status + ")" : "") + (body && body.detail ? ": " + body.detail : "") + " / AI reader refused"
+          : code === "unreadable" ? "Picha haisomeki vizuri — piga tena karibu na yenye mwanga / Photo unclear — retake closer, with light"
+          : code === "too_big" ? "Picha ni kubwa sana / Photo too big"
+          : "Haikusoma picha (" + (code || status || "hitilafu") + "). Jaribu tena / Could not read";
+        setMsg(["bad", why]);
         return;
       }
       openReview(data.result, k, d, from, dataUrl);
