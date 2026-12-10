@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0B1F45">
+<title>Mauzo — Jiko La Bibi JJJ</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#F0F4F8;color:#0B1F45;padding-bottom:90px;min-height:100vh}
+.hdr{background:linear-gradient(135deg,#0B1F45,#1a3a6e);color:#fff;text-align:center;padding:16px 14px}
+.hdr h1{font-family:Georgia,serif;font-size:20px;color:#D4AF37}
+.hdr p{font-size:12px;opacity:.8;margin-top:3px}
+.wrap{max-width:480px;margin:0 auto;padding:14px}
+.card{background:#fff;border:1px solid rgba(11,31,69,.1);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 2px 12px rgba(11,31,69,.06)}
+label{display:block;font-size:12px;font-weight:700;color:rgba(11,31,69,.78);margin:12px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+input{width:100%;padding:13px 12px;border:1px solid rgba(11,31,69,.25);border-radius:10px;font-size:17px;color:#0B1F45;background:#fff}
+input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
+button{font-family:Arial,sans-serif;cursor:pointer}
+.go{width:100%;margin-top:14px;padding:17px 10px;border:none;border-radius:14px;font-size:18px;font-weight:800;color:#fff;background:#0F766E}
+.go:disabled{opacity:.5}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;padding:13px 4px;border-radius:12px;border:1px solid rgba(11,31,69,.2);background:#fff;font-size:14px;font-weight:700;color:#0B1F45}
+.tabs button.on{background:#0B1F45;color:#fff}
+.big{display:block;width:100%;padding:20px 10px;border-radius:14px;border:2px dashed #0F766E;background:#ECFDF3;color:#05603A;font-size:17px;font-weight:800;text-align:center}
+.msg{margin-top:12px;padding:12px;border-radius:10px;font-size:14px;line-height:1.5}
+.bad{background:#FEE4E2;color:#7A271A;border:1px solid #FDA29B}
+.ok2{background:#D1FADF;color:#05603A;border:1px solid #6CE9A6}
+.kinds{display:grid;gap:8px;margin:8px 0}
+.kinds label{display:flex;align-items:center;gap:10px;margin:0;padding:12px;border:1px solid rgba(11,31,69,.2);border-radius:12px;font-size:15px;text-transform:none;letter-spacing:0;color:#0B1F45}
+.kinds input{width:20px;height:20px;padding:0}
+.prev{width:100%;border-radius:12px;margin-top:10px;max-height:300px;object-fit:contain;background:#eee}
+.row{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid rgba(11,31,69,.08)}
+.row .nm{flex:1;font-size:15px;line-height:1.25}
+.row .pr{font-size:12px;opacity:.7}
+.row button{width:44px;height:44px;border-radius:12px;border:1px solid rgba(11,31,69,.25);background:#fff;font-size:22px;font-weight:800;color:#0B1F45}
+.row .q{width:30px;text-align:center;font-size:18px;font-weight:800}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid rgba(11,31,69,.15);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center}
+.bar b{font-size:16px}
+.bar .go{margin:0;padding:14px;flex:1}
+.small{font-size:12px;opacity:.75;margin-top:6px}
+</style>
+</head>
+<body>
+<header class="hdr"><h1>Mauzo ya Siku</h1><p>Jiko La Bibi JJJ · Tuma kwa Bosi / Send to the boss</p></header>
+<main class="wrap" id="app"></main>
+<script>
+var SB_URL="https://dodnrnefvtbkzusquubu.supabase.co";
+var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
+var $=function(s){return document.querySelector(s)};
+function rpc(fn,body){return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify(body)}).then(function(r){return r.json()})}
+function darDate(){var d=new Date(Date.now()+3*3600*1000);return d.toISOString().slice(0,10)}
+var S={pin:sessionStorage.getItem("mz-pin")||"",tab:"photo",date:darDate(),kind:"photo",img:"",items:[],cart:{},busy:false,msg:null};
+var ERR={bad_pin:"PIN si sahihi / Wrong PIN",locked:"Umejaribu mara nyingi. Subiri dakika 10 / Too many tries, wait 10 min",inactive:"Akaunti haifanyi kazi / Account not active",bad_date:"Tarehe si sahihi / Wrong date",too_big:"Picha ni kubwa sana, piga tena / Photo too big, retake",slow_down:"Umetuma mara nyingi, subiri kidogo / Too many sends, wait a little",rate_limited:"Umejaribu mara nyingi. Subiri dakika 10 / Too many tries, wait 10 min"};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function fmt(n){return "TSh "+Number(n||0).toLocaleString("en-US")}
+function loadItems(){
+  var a=fetch("/menu-lite.json").then(function(r){return r.json()}).catch(function(){return []});
+  var b=fetch(SB_URL+"/rest/v1/custom_menu_items?select=id,sw,pr,section_name&active=eq.true&order=sort_order",{headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY}}).then(function(r){return r.json()}).then(function(j){return Array.isArray(j)?j:[]}).catch(function(){return []});
+  return Promise.all([a,b]).then(function(x){
+    var out=x[0].map(function(m){return {key:m.id+"|"+(m.sz||""),id:m.id,n:m.n,p:m.p,sz:m.sz||""}});
+    x[1].forEach(function(c){var p=parseInt(String(c.pr).replace(/[^0-9]/g,""),10)||0;out.push({key:"c:"+c.id,id:"c:"+c.id,n:c.sw,p:p,sz:"",sec:c.section_name||""})});
+    S.items=out;
+  });
+}
+
+function view(){
+  var h='';
+  h+='<div class="card"><b>Karibu, '+esc(S.name)+'</b><div class="small">Siku ya mauzo / Sales day</div><input type="date" id="dt" aria-label="Tarehe / Date" value="'+S.date+'" max="'+darDate()+'"></div>';
+  h+='<div class="tabs"><button id="t1" class="'+(S.tab==="photo"?"on":"")+'">📷 Piga picha</button><button id="t2" class="'+(S.tab==="tap"?"on":"")+'">👆 Gusa mauzo</button></div>';
+  if(S.tab==="photo"){
+    h+='<div class="card"><div class="kinds">'
+      +'<label><input type="radio" name="k" value="photo"'+(S.kind==="photo"?" checked":"")+'> 📒 Ukurasa wa mauzo / Sales page</label>'
+      +'<label><input type="radio" name="k" value="buying"'+(S.kind==="buying"?" checked":"")+'> 🛒 Orodha ya manunuzi / Buying note</label>'
+      +'<label><input type="radio" name="k" value="receipt"'+(S.kind==="receipt"?" checked":"")+'> 🏦 Risiti ya benki / Bank slip</label></div>'
+      +'<label class="big" for="ph">📷 Piga picha / Take photo</label><input type="file" id="ph" accept="image/*" capture="environment" style="display:none">'
+      +(S.img?'<img class="prev" src="'+S.img+'" alt="">':'')
+      +'<button class="go" id="send"'+(S.img&&!S.busy?"":" disabled")+'>'+(S.busy?"Inatuma…":"✓ Tuma / Send")+'</button></div>';
+  }else{
+    var n=0,tot=0;S.items.forEach(function(it){var q=S.cart[it.key]||0;n+=q;tot+=q*it.p});
+    h+='<div class="card"><input id="q" aria-label="Tafuta / Search" placeholder="🔍 Tafuta / Search" value="'+esc(S.q||"")+'">';
+    var term=(S.q||"").toLowerCase();
+    S.items.filter(function(it){return !term||it.n.toLowerCase().indexOf(term)>=0}).forEach(function(it){
+      var q=S.cart[it.key]||0;
+      h+='<div class="row"><div class="nm">'+esc(it.n)+'<div class="pr">'+fmt(it.p)+'</div></div><button data-m="'+esc(it.key)+'" aria-label="toa">−</button><div class="q">'+q+'</div><button data-p="'+esc(it.key)+'" aria-label="ongeza">+</button></div>';
+    });
+    h+='</div><div class="bar"><b>'+n+' · '+fmt(tot)+'</b><button class="go" id="send"'+(n&&!S.busy?"":" disabled")+'>'+(S.busy?"Inatuma…":"✓ Tuma / Send")+'</button></div>';
+  }
+  if(S.msg)h+='<div class="msg '+S.msg[0]+'">'+esc(S.msg[1])+'</div>';
+  var keep=S.q&&document.activeElement&&document.activeElement.id==="q";
+  $("#app").innerHTML=h;
+  $("#dt").onchange=function(e){S.date=e.target.value||darDate()};
+  $("#t1").onclick=function(){S.tab="photo";S.msg=null;view()};
+  $("#t2").onclick=function(){S.tab="tap";S.msg=null;view()};
+  var ph=$("#ph");if(ph){
+    document.querySelectorAll("input[name=k]").forEach(function(r){r.onchange=function(){S.kind=r.value}});
+    ph.onchange=function(){var f=ph.files&&ph.files[0];if(!f)return;shrink(f).then(function(u){S.img=u;S.msg=null;view()}).catch(function(){S.msg=["bad","Picha haikufunguka, jaribu tena / Photo failed, try again"];view()})};
+  }
+  var q=$("#q");if(q){q.oninput=function(){S.q=q.value;var p=q.selectionStart;view();var q2=$("#q");q2.focus();q2.setSelectionRange(p,p)};if(keep){q.focus()}}
+  document.querySelectorAll("[data-p]").forEach(function(b){b.onclick=function(){var k=b.getAttribute("data-p");S.cart[k]=(S.cart[k]||0)+1;var y=window.scrollY;view();window.scrollTo(0,y)}});
+  document.querySelectorAll("[data-m]").forEach(function(b){b.onclick=function(){var k=b.getAttribute("data-m");S.cart[k]=Math.max(0,(S.cart[k]||0)-1);var y=window.scrollY;view();window.scrollTo(0,y)}});
+  $("#send").onclick=send;
+}
+function shrink(file){
+  return new Promise(function(res,rej){
+    var url=URL.createObjectURL(file),img=new Image();
+    img.onload=function(){var sc=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*sc);c.height=Math.round(img.naturalHeight*sc);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",0.72))};
+    img.onerror=rej;img.src=url;
+  });
+}
+function send(){
+  if(S.busy)return;S.busy=true;S.msg=null;view();
+  var p;
+  if(S.tab==="photo"){p=rpc("inbox_submit",{p_pin:S.pin,p_kind:S.kind==="photo"?"photo":(S.kind==="buying"?"photo":"receipt"),p_date:S.date,p_payload:{kind:S.kind},p_image:S.img})}
+  else{
+    var lines=[];S.items.forEach(function(it){var q=S.cart[it.key]||0;if(q)lines.push({id:it.id,name:it.n,sz:it.sz,qty:q,unit:it.p})});
+    p=rpc("inbox_submit",{p_pin:S.pin,p_kind:"tap",p_date:S.date,p_payload:{lines:lines},p_image:null});
+  }
+  p.then(function(r){
+    S.busy=false;
+    if(r&&r.ok){S.img="";S.cart={};S.msg=["ok2","✓ Imetumwa! Asante. / Sent! Thank you."]}
+    else S.msg=["bad",ERR[r&&r.code]||"Haikutumwa. Jaribu tena / Not sent, try again"];
+    view();
+  }).catch(function(){S.busy=false;S.msg=["bad","Hakuna mtandao. Jaribu tena / No internet, try again"];view()});
+}
+function login(msg){
+  $("#app").innerHTML='<div class="card"><label for="pin">PIN yako / Your PIN</label><input class="pin" id="pin" inputmode="numeric" maxlength="8" autocomplete="off" type="password"><button class="go" id="in">Ingia / Enter</button>'+(msg?'<div class="msg bad">'+esc(msg)+'</div>':'')+'</div>';
+  $("#in").onclick=function(){
+    var p=$("#pin").value.trim();if(!p)return;
+    $("#in").disabled=true;
+    rpc("inbox_check",{p_pin:p}).then(function(r){
+      if(r&&r.ok){S.pin=p;S.name=r.name;sessionStorage.setItem("mz-pin",p);start()}
+      else login(ERR[r&&r.code]||"PIN si sahihi / Wrong PIN");
+    }).catch(function(){login("Hakuna mtandao / No internet")});
+  };
+}
+function start(){loadItems().then(view)}
+if(S.pin){rpc("inbox_check",{p_pin:S.pin}).then(function(r){if(r&&r.ok){S.name=r.name;start()}else{sessionStorage.removeItem("mz-pin");login()}}).catch(function(){login()})}else login();
+</script>
+</body></html>
