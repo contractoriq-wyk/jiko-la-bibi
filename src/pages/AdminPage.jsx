@@ -3,7 +3,7 @@ import { menu, sections } from "../data/menu";
 import { business } from "../data/businessConfig";
 import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code-split, a dynamic import of the shared client breaks in production builds
 import { useAdmin } from "../admin/AdminContext";
-import { nextOffer, fmtDay, festivalFor, FESTIVALS, decorFor, darISO } from "../lib/festivals";
+import { nextOffer, fmtDay, festivalFor, FESTIVALS, decorList, darISO } from "../lib/festivals";
 import { parseDelivery } from "../lib/delivery";
 import OpenClockCard, { OC_CSS } from "../components/OpenClockCard";
 
@@ -55,7 +55,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-78 · 9 Dec 2026, Udhibiti wa mapambo ya sikukuu (Tovuti)";
+const APP_VERSION = "V4.0-79 · 10 Dec 2026, Sikukuu zaidi ya moja + bango la chini la Uhuru";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -2420,49 +2420,53 @@ function FestivalOfferCard(){
 
 /* ═══ DELIVERY (boda boda) — zones + fixed fees + rider list ═══ */
 const RIDERS_KEY="jiko-riders";
-// Owner control of customer-site festival decorations: automatic by calendar, forced off, or forced on for a chosen festival until a date
+// Owner control of customer-site festival decorations: automatic by calendar, off, or a list of festivals kept on (each with its own end date) on top of the automatic ones
 function FestivalDecorCard(){
   const {t}=useT();
   const [mode,setMode]=useState("auto");
-  const [fid,setFid]=useState("uhuru");
+  const [list,setList]=useState([]);
+  const [addId,setAddId]=useState("uhuru");
   const [until,setUntil]=useState("");
-  const [saved,setSaved]=useState({mode:"auto",until:null});
+  const [saved,setSaved]=useState({mode:"auto",list:[]});
   const [setup,setSetup]=useState(true);
   const [busy,setBusy]=useState(false);
   const [msg,setMsg]=useState(null);
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   useEffect(()=>{ (async()=>{
     try{
       const {supabase}=await Promise.resolve(SUPA);
       const q=await supabase.from("site_flags").select("*").eq("id","main").maybeSingle();
-      if(q.error||(q.data&&!("festival_mode" in q.data))){ setSetup(false); return; }
-      const m=(q.data&&q.data.festival_mode)||"auto"; const u=(q.data&&q.data.festival_until)||"";
-      setSaved({mode:m,until:u||null}); setUntil(u);
-      if(m==="off") setMode("off"); else if(m!=="auto"){ setMode("on"); setFid(m); } else setMode("auto");
+      if(q.error||(q.data&&!("festival_list" in q.data))){ setSetup(false); return; }
+      const d=q.data||{};
+      let m=d.festival_mode||"auto"; let l=Array.isArray(d.festival_list)?d.festival_list.filter(x=>x&&x.id):[];
+      if(m!=="auto"&&m!=="off"&&m!=="on"){ l=[{id:m,until:d.festival_until||null},...l]; m="on"; }
+      setMode(m); setList(l); setSaved({mode:m,list:l});
     }catch(e){ setSetup(false); }
   })(); },[]);
   function flash(ok,m){ setMsg({ok,m}); setTimeout(()=>setMsg(null),5000); }
   async function save(){
-    const next=mode==="on"?fid:mode; const nu=mode==="on"&&until?until:null;
     setBusy(true);
     try{
       const {supabase}=await Promise.resolve(SUPA);
-      const {error}=await supabase.from("site_flags").upsert({id:"main",festival_mode:next,festival_until:nu,updated_at:new Date().toISOString()});
+      const {error}=await supabase.from("site_flags").upsert({id:"main",festival_mode:mode,festival_list:list,festival_until:null,updated_at:new Date().toISOString()});
       if(error) throw error;
-      setSaved({mode:next,until:nu}); setSetup(true); flash(true,"✓ Imehifadhiwa / Saved");
+      setSaved({mode,list}); setSetup(true); flash(true,"✓ Imehifadhiwa / Saved");
     }catch(e){ setSetup(false); flash(false,"✗ Endesha SQL ya sikukuu kwanza / Run the festival SQL first"); }
     setBusy(false);
   }
   function plus(days){ const d=new Date(darISO()+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+days); setUntil(d.toISOString().slice(0,10)); }
-  const now=decorFor(saved);
-  const nowTxt=now?((now.hat||"🎉")+" "+now.sw+" / "+now.en+(saved.mode!=="auto"&&saved.mode!=="off"?(saved.until?" — mpaka / until "+saved.until:" — mpaka uzime / until switched off"):" (otomatiki / automatic)")):(saved.mode==="off"?"Hakuna mapambo (umezima) / No decorations (switched off)":"Hakuna mapambo sasa (hakuna sikukuu karibu) / None right now (no festival near)");
+  function add(){ if(list.length>=4||list.some(x=>x.id===addId)) return; setList([...list,{id:addId,until:until||null}]); setUntil(""); }
+  const nameOf=id=>{ const f=FESTIVALS.find(x=>x.id===id); return f?f.hat+" "+f.sw+" / "+f.en:id; };
+  const nowList=decorList(saved);
+  const nowTxt=nowList.length?nowList.map(f=>(f.hat||"🎉")+" "+f.sw+" / "+f.en).join("  +  "):(saved.mode==="off"?"Hakuna mapambo (umezima) / No decorations (switched off)":"Hakuna mapambo sasa (hakuna sikukuu karibu) / None right now (no festival near)");
   const lab={fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold};
   const inp={width:"100%",boxSizing:"border-box",padding:"9px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,fontFamily:"sans-serif",fontSize:13};
   const pill=(act,c)=>({fontFamily:"sans-serif",fontSize:12,fontWeight:700,padding:"9px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(act?c:t.border),background:act?c+"22":"transparent",color:act?t.text:t.dim2});
-  const dirty=(mode==="on"?fid:mode)!==saved.mode||(mode==="on"&&(until||null)!==(saved.until||null));
+  const dirty=!(mode===saved.mode&&same(list,saved.list));
   return (
     <Card style={{padding:"12px 14px",marginBottom:12}}>
       <div style={lab}>🎉 MAPAMBO YA SIKUKUU / FESTIVAL DECORATIONS</div>
-      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 8px",lineHeight:1.5}}>Chagua mwenyewe nini kionekane kwenye tovuti ya wateja, au iache iwe <b>otomatiki</b> (siku 3 kabla ya sikukuu). / Choose what customers see, or leave it <b>automatic</b> (3 days before a festival).</p>
+      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 8px",lineHeight:1.5}}>Kawaida ni <b>otomatiki</b> (siku 3 kabla ya sikukuu). Unaweza pia kuwasha sikukuu <b>zaidi ya moja</b> kwa wakati mmoja, kila moja na tarehe yake ya mwisho. / Normally <b>automatic</b> (3 days before a festival). You can also keep <b>more than one</b> festival on at once, each with its own end date.</p>
       <div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,background:t.inputBg,border:"1px solid "+t.border,borderRadius:8,padding:"8px 10px",marginBottom:8,overflowWrap:"anywhere"}}><b>Sasa tovuti inaonyesha / Site shows now:</b><br/>{nowTxt}</div>
       <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>
         <button onClick={()=>setMode("auto")} aria-pressed={mode==="auto"} style={pill(mode==="auto","#1EB53A")}>🔄 Otomatiki / Auto</button>
@@ -2470,15 +2474,24 @@ function FestivalDecorCard(){
         <button onClick={()=>setMode("on")} aria-pressed={mode==="on"} style={pill(mode==="on","#B8860B")}>✨ Washa / On</button>
       </div>
       {mode==="on"&&<div style={{marginBottom:8}}>
-        <label htmlFor="fd-pick" style={{...lab,display:"block",marginBottom:4}}>SIKUKUU / FESTIVAL</label>
-        <select id="fd-pick" value={fid} onChange={e=>setFid(e.target.value)} style={inp}>{FESTIVALS.map(f=><option key={f.id} value={f.id}>{f.hat} {f.sw} / {f.en}</option>)}</select>
-        <label htmlFor="fd-until" style={{...lab,display:"block",margin:"8px 0 4px"}}>MPAKA TAREHE (si lazima) / UNTIL (optional)</label>
-        <input id="fd-until" type="date" value={until} onChange={e=>setUntil(e.target.value)} style={inp}/>
-        <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>
-          {[[1,"Kesho / Tomorrow"],[3,"Siku 3 / 3 days"],[7,"Wiki 1 / 1 week"],[14,"Wiki 2 / 2 weeks"]].map(([d,l])=><button key={d} onClick={()=>plus(d)} style={pill(false,t.gold)}>{l}</button>)}
-          <button onClick={()=>setUntil("")} style={pill(!until,t.gold)}>Mpaka nizime / Until I switch off</button>
-        </div>
-        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,margin:"6px 0 0",lineHeight:1.5}}>Tarehe ikifika, tovuti inarudi otomatiki yenyewe. / When the date passes, the site returns to automatic by itself.</p>
+        <div style={{...lab,marginBottom:4}}>ZILIZOWASHWA / SWITCHED ON</div>
+        {list.length===0&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"0 0 6px"}}>Hakuna bado. Ongeza hapa chini. / None yet. Add one below.</p>}
+        {list.map(x=><div key={x.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,border:"1px solid "+t.border,borderRadius:8,padding:"7px 10px",marginBottom:6,fontFamily:"sans-serif",fontSize:12,color:t.text}}>
+          <span style={{overflowWrap:"anywhere"}}>{nameOf(x.id)}<br/><span style={{color:t.dim,fontSize:11}}>{x.until?"mpaka / until "+x.until:"mpaka uzime / until switched off"}</span></span>
+          <button aria-label={"Ondoa / Remove "+x.id} onClick={()=>setList(list.filter(y=>y.id!==x.id))} style={{background:"none",border:"1px solid "+t.border,borderRadius:8,color:t.text,fontSize:14,cursor:"pointer",padding:"4px 10px"}}>✕</button>
+        </div>)}
+        {list.length<4&&<div style={{marginTop:8,paddingTop:8,borderTop:"1px solid "+t.border}}>
+          <label htmlFor="fd-pick" style={{...lab,display:"block",marginBottom:4}}>ONGEZA SIKUKUU / ADD FESTIVAL</label>
+          <select id="fd-pick" value={addId} onChange={e=>setAddId(e.target.value)} style={inp}>{FESTIVALS.filter(f=>!list.some(x=>x.id===f.id)).map(f=><option key={f.id} value={f.id}>{f.hat} {f.sw} / {f.en}</option>)}</select>
+          <label htmlFor="fd-until" style={{...lab,display:"block",margin:"8px 0 4px"}}>MPAKA TAREHE (si lazima) / UNTIL (optional)</label>
+          <input id="fd-until" type="date" value={until} onChange={e=>setUntil(e.target.value)} style={inp}/>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>
+            {[[1,"Kesho / Tomorrow"],[3,"Siku 3 / 3 days"],[7,"Wiki 1 / 1 week"],[14,"Wiki 2 / 2 weeks"],[21,"Wiki 3 / 3 weeks"]].map(([d,l])=><button key={d} onClick={()=>plus(d)} style={pill(false,t.gold)}>{l}</button>)}
+            <button onClick={()=>setUntil("")} style={pill(!until,t.gold)}>Mpaka nizime / Until I switch off</button>
+          </div>
+          <button onClick={add} style={{...pill(true,"#1EB53A"),width:"100%",marginTop:8}}>➕ Ongeza / Add</button>
+          <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,margin:"6px 0 0",lineHeight:1.5}}>Hadi 4. Tarehe ikipita, sikukuu hiyo inaondoka yenyewe. Sikukuu zinazokaribia kwa kalenda (siku 3 kabla) zinaongezeka zenyewe. Hadi 3 zinaonyeshwa pamoja. / Up to 4. After its date a festival leaves by itself. Festivals coming up on the calendar are added automatically. Up to 3 show together.</p>
+        </div>}
       </div>}
       <button onClick={save} disabled={busy||!dirty} style={{width:"100%",padding:"11px",borderRadius:10,border:"none",background:dirty?t.gold:t.border,color:dirty?t.onGold:t.dim2,fontFamily:"sans-serif",fontWeight:800,fontSize:13,cursor:dirty?"pointer":"default"}}>{busy?"…":dirty?"💾 Hifadhi / Save":"✓ Imehifadhiwa / Saved"}</button>
       {msg&&<div role="status" style={{marginTop:8,fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:msg.ok?"#1EB53A":"#C0392B"}}>{msg.m}</div>}
@@ -6399,7 +6412,7 @@ function ChuoTab() {
       <ChuoSection icon="🔑" color={t.gold} titleSw="Mambo ya Jumla / General Navigation" titleEn="PIN, theme, and the More menu" isOpen={open==="jumla"} onToggle={()=>toggle("jumla")}>
         <ChuoBullet title="PIN ya Kuingia / Login PIN" body="Msimamizi anahitaji PIN kuingia — usimpe mtu yeyote asiyeaminika. / Msimamizi requires a PIN to enter — never share it with anyone untrusted." />
         <ChuoBullet title="🛡️ Walinzi / wasafishaji (si staff)" body="Ingiza → Gharama → chagua 'Mlinzi-Usafi', andika jina na kazi (mf. Juma - Mlinzi, Desemba), weka kiasi. Malipo yanaonekana kwenye Malipo chini ya 'Walinzi na wengine', na jumla ya mwaka kwa kila mtu na kila mwezi. / Ingiza → Expenses → 'Guard-Cleaner', type name & job, enter amount. They show in Malipo under 'Guards & other non-staff', plus year totals per person and per month." />
-        <ChuoBullet title="🎉 Mapambo ya Sikukuu / Festival decoration" body="Kawaida ni otomatiki: siku 3 kabla ya sikukuu tovuti inapambwa na inaondoka sikukuu ikiisha. Unataka kudhibiti? Tovuti → Mapambo ya Sikukuu: 🔄 Otomatiki, 🚫 Zima, au ✨ Washa sikukuu uliyochagua mpaka tarehe unayoweka (mf. Krismasi mpaka 2 Januari). Tarehe ikipita inarudi otomatiki. / Normally automatic: 3 days before a festival the site is decorated and it clears itself after. To control it: Tovuti → Festival Decorations: Auto, Off, or On for a festival you pick until a date you set. After that date it returns to automatic." />
+        <ChuoBullet title="🎉 Mapambo ya Sikukuu / Festival decoration" body="Kawaida ni otomatiki: siku 3 kabla ya sikukuu tovuti inapambwa na inaondoka sikukuu ikiisha. Unataka kudhibiti? Tovuti → Mapambo ya Sikukuu: 🔄 Otomatiki, 🚫 Zima, au ✨ Washa sikukuu moja au zaidi, kila moja na tarehe yake ya mwisho (mf. Uhuru mpaka 31 Desemba na Krismasi mpaka 2 Januari). Tarehe ikipita sikukuu hiyo inaondoka yenyewe. / Normally automatic: 3 days before a festival the site is decorated and it clears itself after. To control it: Tovuti → Festival Decorations: Auto, Off, or On for one or more festivals, each with its own end date (e.g. Uhuru until 31 Dec and Christmas until 2 Jan). After its date a festival leaves by itself." />
         <ChuoBullet title="☀️/🌙 Theme Toggle" body="Ipo juu kulia — inabadilisha kati ya mandhari nyeupe (mchana) na nyeusi (usiku). Chaguo lako linahifadhiwa. / Top-right — switches between light (day) and dark (night) themes. Your choice is remembered." />
         <ChuoBullet title="✏️ Panga tabu / Arrange tabs" body="Bonyeza Zaidi, kisha 'Panga'. Bonyeza ⬇ kwenye tabu ya mstari mkuu kuiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ kuirudisha kwenye mstari mkuu (hadi tabu 12 — skrini pana inaonyesha nyingi zaidi; ◀ ▶ hubadilisha mpangilio; Leo hubaki kila mara). Mpangilio unahifadhiwa kwenye akaunti yako, kwa hiyo simu zote zinafanana. / Tap Zaidi, then 'Arrange'. Tap ⬇ on a main-bar tab to archive it in Zaidi. Tap a tile with ⬆ to bring it back to the main bar (up to 12 tabs — a wide screen shows more; ◀ ▶ changes the order; Leo always stays). The layout is saved to your account, so every phone matches." />
         <ChuoBullet title="Zaidi / More (nukta tatu)" body="Tabu za Malengo, Waajiriwa, Waombaji, Ajira, Mihuri, Tovuti, Hifadhi na Chuo ziko hapa ili menyu isijae. Bonyeza kufungua orodha kamili. / The Malengo, Waajiriwa (Staff), Waombaji, Ajira, Mihuri (Stamps), Tovuti (Website), Hifadhi and Chuo tabs live here to keep the main menu uncluttered. Tap to open the full list." />
