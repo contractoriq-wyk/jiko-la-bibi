@@ -125,7 +125,7 @@ export function guessCostCat(desc) {
 export const sumLines = (lines) => lines.reduce((a, l) => a + (Number(l.amount) || 0), 0);
 
 // Shrink a phone photo so it uploads fast on mobile data (about 150–400 KB). Returns a data URL.
-export async function compressImage(file, maxSide = 1600, quality = 0.72) {
+export async function compressImage(file, maxSide = 2200, quality = 0.8) {
   const bmp = await (typeof createImageBitmap === "function" ? createImageBitmap(file).catch(() => null) : null);
   let w, h, draw;
   if (bmp) { w = bmp.width; h = bmp.height; draw = (ctx, cw, ch) => ctx.drawImage(bmp, 0, 0, cw, ch); }
