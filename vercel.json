@@ -5,6 +5,10 @@
       "destination": "/ajira.html"
     },
     {
+      "source": "/mauzo",
+      "destination": "/mauzo.html"
+    },
+    {
       "source": "/kazi",
       "destination": "/kazi.html"
     },
