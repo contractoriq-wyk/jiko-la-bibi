@@ -5,6 +5,7 @@ import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code
 import { useAdmin } from "../admin/AdminContext";
 import { nextOffer, fmtDay, festivalFor, FESTIVALS, decorList, darISO } from "../lib/festivals";
 import { parseDelivery } from "../lib/delivery";
+import Kikasha from "../components/Kikasha";
 import OpenClockCard, { OC_CSS } from "../components/OpenClockCard";
 
 /* ═══ THEME SYSTEM ═══ */
@@ -55,7 +56,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-80 · 10 Dec 2026, Mapambo yaliyong'arishwa: bendera pande zote mbili, nyati anafuata udhibiti";
+const APP_VERSION = "V4.0-81 · 10 Dec 2026, Kikasha cha Mauzo: wafanyakazi wanatuma picha/mauzo, wewe unakagua na kuhifadhi";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1088,6 +1089,7 @@ function LeoTab({onGoTo,flags=[]}) {
 }
 
 /* ═══ TAB 2: INGIZA ═══ */
+function KikashaWrap(){const {t,dark}=useT();return <Kikasha t={t} fmt={fmt} dark={dark}/>;}
 function IngizaTab() {
   const {t} = useT();
   const {prices,recordSale,recordCost,allCosts,deleteCost,updateCost,customItems,menuEdits={},menuSections={},menuOrder={}} = useAdmin();
@@ -6257,6 +6259,12 @@ function ChuoTab() {
         <ChuoBullet title="Kwa nini maelezo ni muhimu? / Why description matters" body="Maelezo kamili (mfano 'Mkaa 10kg' badala ya 'other') yanaonekana kwenye chati za Akili kama sehemu yake — hivyo ripoti zinaeleweka. / A full description (e.g. 'Charcoal 10kg' instead of 'other') shows up as its own labeled slice in Akili's charts — this is what makes reports actually readable." />
       </ChuoSection>
 
+      <ChuoSection icon="📥" color={t.gr} titleSw="Kikasha / Sales Inbox" titleEn="Staff send, you review and save" isOpen={open==="kikasha"} onToggle={()=>toggle("kikasha")}>
+        <ChuoBullet title="Wafanyakazi wanatuma / Staff send" body="Wafanyakazi wanafungua jikolabibijjj.com/mauzo, wanaingia kwa PIN yao, kisha wanapiga picha ya ukurasa wa mauzo, orodha ya manunuzi au risiti ya benki, AU wanagusa bidhaa zilizouzwa. / Staff open jikolabibijjj.com/mauzo, sign in with their PIN, then photograph the sales page, buying note or bank slip, OR tap the items sold." />
+        <ChuoBullet title="Wewe unakagua / You review" body="Kikasha (ndani ya Zaidi) kinaonyesha kilichotumwa. Bonyeza Kagua: kijani = imetambulika, njano = angalia, nyekundu = chagua bidhaa. Jumla ya mistari inalinganishwa na jumla iliyoandikwa ukurasani. / Open Kikasha (under More) and tap Kagua. Green = matched, yellow = check, red = pick the item. The lines total is compared with the total written on the page." />
+        <ChuoBullet title="Hifadhi yote / Save all" body="Mistari nyekundu haihifadhiwi. Ukichagua bidhaa mara moja, jina hilo litakumbukwa na kesho litatambulika lenyewe. Risiti za benki zinahifadhiwa kama amana na jumla ya mwezi inaonekana. / Red lines are not saved. Once you pick an item, that spelling is remembered for next time. Bank slips are stored as deposits with a monthly total." />
+      </ChuoSection>
+
       <ChuoSection icon="📊" color={t.bl} titleSw="Ripoti / Reports" titleEn="Custom date-range reports" isOpen={open==="ripoti"} onToggle={()=>toggle("ripoti")}>
         <ChuoBullet title="Period Pills / Vitufe vya Kipindi" body="Leo, Jana, Wiki 7, Mwezi, au Chagua (tarehe zako mwenyewe). Bonyeza 'Get Report' baada ya kuchagua. / Today, Yesterday, Last 7 days, Month, or Custom dates. Tap 'Get Report' after choosing." />
         <ChuoBullet title="Search Box / Sanduku la Kutafuta" body="Andika jina la bidhaa au gharama kutafuta ndani ya mauzo/gharama za kipindi hicho. / Type an item name or expense description to filter within that period's sales/costs." />
@@ -6468,6 +6476,7 @@ export default function AdminPage({onExit}) {
     {key:"ajira", icon:"ti-signature", label:"Ajira", sub:"Contracts"},
     {key:"mahudhurio", icon:"ti-clock-check", label:"Mahudhurio", sub:"Attendance"},
     {key:"pointi", icon:"ti-trophy", label:"Pointi", sub:"Points & Bonus"},
+    {key:"kikasha", icon:"ti-inbox", label:"Kikasha", sub:"Sales Inbox"},
     {key:"malipo", icon:"ti-cash", label:"Malipo", sub:"Staff Pay"},
     {key:"mihuri", icon:"ti-star", label:"Mihuri", sub:"Stamps"},
     {key:"tovuti", icon:"ti-world", label:"Tovuti", sub:"Website"},
@@ -6602,6 +6611,7 @@ export default function AdminPage({onExit}) {
         {uid&&<OrderAlert orders={rootOrders} onOpen={()=>setTab("maagizo")}/>}
         {tab==="leo"    &&<LeoTab onGoTo={setTab} flags={mixFlags}/>}
         {tab==="ingiza" &&<IngizaTab/>}
+        {tab==="kikasha" &&<KikashaWrap/>}
         {tab==="ripoti" &&<RipodiTab/>}
         {tab==="malengo"&&<MalengoTab/>}
         {tab==="akili"  &&<AkiliTab/>}
