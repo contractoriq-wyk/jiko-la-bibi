@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useCart } from "./cart/CartContext";
 import { business } from "./data/businessConfig";
 import Header      from "./components/Header";
-import FestivalDecor from "./components/FestivalDecor";
+import FestivalDecor, { useFestivalList } from "./components/FestivalDecor";
 import Hero        from "./components/Hero";
 import ServiceBar  from "./components/ServiceBar";
 import BottomNav   from "./components/BottomNav";
@@ -46,11 +46,13 @@ const GLOBAL_CSS = `
 `;
 
 function BottomBanner() {
+  const fl = useFestivalList();
+  const uhuru = fl.some(f => f.id === "uhuru");
   // Just the picture — the name, tagline and contact details are already in the picture and in the footer right below.
   return (
     <div style={{ position:"relative", overflow:"hidden", marginTop:"0.5rem", background:NAVY2 }}>
       <div style={{ height:"2px", background:"linear-gradient(to right,transparent,#6b4e0a,#D4AF37,#f7e8a0,#D4AF37,#6b4e0a,transparent)" }} />
-      <img src="/banner.jpg" alt="Unyamwezini Jiko La Bibi JJJ — Taste of Tanzania in DAR" style={{ display:"block", width:"100%", height:"auto" }} />
+      <img src={uhuru ? "/festival/uhuru-bottom.jpg" : "/banner.jpg"} alt={uhuru ? "Hongera Siku ya Uhuru Tanzania: miaka 65 ya uhuru 1961 hadi 2026. Mwalimu Julius K. Nyerere, Baba wa Taifa. Jiko La Bibi JJJ" : "Unyamwezini Jiko La Bibi JJJ — Taste of Tanzania in DAR"} style={{ display:"block", width:"100%", height:"auto" }} />
       <div style={{ height:"2px", background:"linear-gradient(to right,transparent,#6b4e0a,#D4AF37,#6b4e0a,transparent)" }} />
     </div>
   );
