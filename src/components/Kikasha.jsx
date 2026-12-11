@@ -3,10 +3,21 @@ import { menu, sections } from "../data/menu";
 import { supabase } from "../lib/supabase";
 import { useAdmin } from "../admin/AdminContext";
 import { darISO } from "../lib/festivals";
-import { buildReview, norm, sumLines, compressImage, toNum } from "../lib/inbox";
+import { buildReview, buildPurchases, sumPurchases, norm, sumLines, toNum } from "../lib/inbox";
 
 const COSTS = [["ingredients", "Malighafi / Ingredients"], ["gas", "Gesi / Gas"], ["walinzi", "Mlinzi-Usafi / Guard-Cleaner"], ["matengenezo", "Matengenezo / Repairs"], ["other", "Nyingine / Other"]];
-const KIND = { sales: "📒 Mauzo / Sales page", buying: "🛒 Manunuzi / Buying", receipt: "🏦 Risiti ya benki / Bank slip" };
+const KIND = { auto: "🤖 Acha AI ijue / Let AI decide", sales: "📒 Mauzo / Sales page", buying: "🛒 Manunuzi / Buying", receipt: "🏦 Risiti ya benki / Bank slip" };
+
+// The shared trim-to-page tool lives in /cropper.js (also used by the staff page)
+function loadCropper() {
+  return new Promise((res) => {
+    if (window.JLBCrop) return res(window.JLBCrop);
+    const sc = document.createElement("script"); sc.src = "/cropper.js";
+    sc.onload = () => res(window.JLBCrop || null); sc.onerror = () => res(null);
+    document.head.appendChild(sc);
+  });
+}
+const PURCHASE_CATS = [["bulk_beer", "🍺 Bia / Beer"], ["bulk_spirits", "🥃 Pombe kali / Spirits"], ["bulk_cold_drinks", "🥤 Vinywaji baridi / Soft drinks"], ["bulk_ingredients", "🍛 Malighafi / Ingredients"], ["bulk_other", "📦 Nyingine / Other"]];
 
 // Kikasha: staff send photos / taps from Tanzania, the owner reviews here and saves in one tap.
 export default function Kikasha({ t, fmt, dark }) {
@@ -18,18 +29,19 @@ export default function Kikasha({ t, fmt, dark }) {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState(null);
   const [rev, setRev] = useState(null);      // review in progress
-  const [kind, setKind] = useState("sales");
+  const [kind, setKind] = useState("auto");
   const [date, setDate] = useState(darISO());
   const [pickI, setPickI] = useState(null);
   const [pq, setPq] = useState("");
   const [open, setOpen] = useState({});
 
+  const [extra, setExtra] = useState([]);   // items saved "as written" (not on the menu)
   const items = useMemo(() => {
     const secName = (id) => { const s = sections.find((x) => x.id === id); return s ? s.name.sw : ""; };
-    const base = menu.filter((m) => !menuEdits[m.id]?.hidden).map((m) => ({ id: m.id, sw: m.name.sw, en: m.name.en, section: m.section, sectionName: secName(m.section), price: prices[m.id] ?? m.price ?? (m.sizes ? m.sizes[0].price : 0), sizes: m.sizes, tot: 0, ref: m }));
+    const base = menu.filter((m) => !menuEdits[m.id]?.hidden).map((m) => ({ id: m.id, sw: m.name.sw, en: m.name.en, section: m.section, sectionName: secName(m.section), price: prices[m.id] ?? m.price ?? (m.sizes ? m.sizes[0].price : 0), prices: [prices[m.id] ?? m.price, ...(m.sizes ? m.sizes.map((z) => z.price) : [])].filter((x) => x != null), sizes: m.sizes, tot: 0, ref: m }));
     const cust = customItems.map((c) => ({ id: "c:" + c.id, sw: c.sw, en: c.en || "", section: "custom", sectionName: c.sectionName || "", price: parseInt(String(c.pr).replace(/\D/g, ""), 10) || 0, tot: c.tot, ref: { id: c.id, section: "custom", name: { sw: c.sw, en: c.en || c.sw }, price: parseInt(String(c.pr).replace(/\D/g, ""), 10) || 0 } }));
-    return [...base, ...cust];
-  }, [prices, customItems, menuEdits]);
+    return [...base, ...cust, ...extra];
+  }, [prices, customItems, menuEdits, extra]);
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -74,13 +86,19 @@ export default function Kikasha({ t, fmt, dark }) {
     const rk = read.kind || (k === "photo" ? "sales" : k);
     const date2 = /^\d{4}-\d\d-\d\d$/.test(read.date || "") ? read.date : d;
     if (rk === "receipt") { setRev({ type: "receipt", from, image, date: date2, amount: toNum(read.amount), bank: read.bank || "", depositor: read.depositor || "", reference: read.reference || "", notes: read.notes || "" }); return; }
-    const r = buildReview(rk === "buying" ? { ...read, lines: [] } : read, items.map((i) => ({ ...i })), aliases, (it) => it.price);
-    setRev({ type: rk === "buying" ? "buying" : "sales", from, image, date: date2, ...r });
+    if (rk === "buying") { setRev({ type: "buying", from, image, date: date2, ...buildPurchases(read) }); return; }
+    const r = buildReview(read, items.map((i) => ({ ...i })), aliases, (it) => it.price);
+    setRev({ type: "sales", from, image, date: date2, ...r });
   }
 
   async function pick(file) {
     if (!file) return;
-    try { const u = await compressImage(file); await readPhoto(u, kind, date, null); } catch { setMsg(["bad", "Picha haikufunguka / Photo failed to open"]); }
+    try {
+      const C = await loadCropper();
+      if (!C) { setMsg(["bad", "Zana ya kupunguza picha haikupakia — onyesha upya ukurasa / Crop tool did not load — reload the page"]); return; }
+      const u = await C.open(file, { maxSide: 2200, quality: 0.85, maxChars: 1900000 });
+      if (u) await readPhoto(u, kind, date, null);
+    } catch { setMsg(["bad", "Picha haikufunguka / Photo failed to open"]); }
   }
 
   async function openRow(r) {
@@ -112,13 +130,16 @@ export default function Kikasha({ t, fmt, dark }) {
         if (!rev.amount) { setMsg(["bad", "Weka kiasi / Enter the amount"]); return; }
         const { error } = await supabase.from("bank_deposits").insert({ dep_date: rev.date, amount: Math.round(rev.amount), bank: rev.bank, depositor: rev.depositor, reference: rev.reference, note: rev.notes });
         if (error) { setMsg(["bad", "Haikuhifadhiwa: " + error.message]); return; }
+      } else if (rev.type === "buying") {
+        for (const l of rev.purchases.filter((x) => x.amount > 0 || (x.qty > 0 && x.unit > 0))) await recordCost(l.cat, l.raw + (l.qty > 1 ? " x" + l.qty : "") + (l.unit ? " @" + l.unit : ""), Math.round(l.qty * l.unit) || l.amount, rev.date, "bulk");
+        for (const s2 of rev.spending.filter((x) => x.amount > 0)) await recordCost(s2.cat, s2.desc || s2.cat, s2.amount, rev.date, "daily");
       } else {
         const good = rev.lines.filter((l) => l.itemId && l.qty > 0 && l.unit > 0);
         for (const l of good) {
           const it = items.find((x) => x.id === l.itemId);
           await recordSale(it.ref, l.qty, l.svc || "pickup", rev.date, l.unit);
           const key = norm(l.raw);
-          if (key && l.why !== "tap" && l.why !== "alias" && supabase) supabase.from("inbox_aliases").upsert({ alias: key, item_id: l.itemId, updated_at: new Date().toISOString() }).then(() => {});
+          if (key && l.why !== "tap" && l.why !== "alias" && l.why !== "written" && supabase) supabase.from("inbox_aliases").upsert({ alias: key, item_id: l.itemId, updated_at: new Date().toISOString() }).then(() => {});
         }
         for (const s of rev.spending.filter((x) => x.amount > 0)) await recordCost(s.cat, s.desc || s.cat, s.amount, rev.date, "daily");
       }
@@ -135,8 +156,8 @@ export default function Kikasha({ t, fmt, dark }) {
   const depMonth = deps.filter((d) => d.dep_date.slice(0, 7) === month).reduce((a, d) => a + Number(d.amount), 0);
 
   if (rev) {
-    const tot = rev.type === "receipt" ? rev.amount : sumLines(rev.lines);
-    const bad = rev.type === "sales" && rev.writtenTotal && Math.round(tot) !== Math.round(rev.writtenTotal);
+    const tot = rev.type === "receipt" ? rev.amount : rev.type === "buying" ? sumPurchases(rev.purchases) : sumLines(rev.lines);
+    const bad = (rev.type === "sales" || rev.type === "buying") && rev.writtenTotal && Math.round(tot) !== Math.round(rev.writtenTotal);
     return (
       <div style={{ fontFamily: "sans-serif", color: t.text }}>
         <div style={{ ...card }}>
@@ -178,6 +199,7 @@ export default function Kikasha({ t, fmt, dark }) {
                       <div key={l.k} style={{ borderLeft: "4px solid " + col, padding: "6px 0 10px 10px", marginBottom: 8, borderBottom: "1px solid " + t.border }}>
                         <div style={{ fontSize: 12, opacity: .75 }}>Imeandikwa: <b>{l.raw}</b>{l.svc ? " · " + l.svc : ""}</div>
                         <button onClick={() => { setPickI(pickI === i ? null : i); setPq(""); }} aria-label={"Bidhaa " + l.raw} style={{ ...inp, width: "100%", margin: "4px 0", textAlign: "left", fontWeight: 700, cursor: "pointer" }}>{l.itemId ? itemName(l.itemId) : "🔍 Tafuta bidhaa / Search item"} ▾</button>
+                        {!l.itemId && pickI !== i && l.raw && <button onClick={() => { const id = "w:" + norm(l.raw).replace(/\s+/g, "-").slice(0, 40); setExtra((x) => x.some((e) => e.id === id) ? x : [...x, { id, sw: l.raw, en: l.raw, section: "kikasha", sectionName: "Kikasha", price: l.unit || 0, prices: [l.unit || 0], tot: 0, ref: { id, section: "kikasha", name: { sw: l.raw, en: l.raw }, price: l.unit || 0 } }]); upd(i, { itemId: id, why: "written" }); setOpen((o) => ({ ...o, [i]: false })); }} style={{ ...btn("#667085"), padding: "8px 10px", fontSize: 12, marginBottom: 6 }}>💾 Hifadhi kama ilivyoandikwa / Save as written</button>}
                         {pickI !== i && (l.sugg || []).length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "2px 0 6px" }}>
                           <span style={{ fontSize: 12, opacity: .7, alignSelf: "center" }}>Labda:</span>
                           {l.sugg.map((id) => <button key={id} onClick={() => chose(i, id)} style={{ ...btn("#0F766E"), padding: "8px 10px", fontSize: 13 }}>{itemName(id)}</button>)}
@@ -204,6 +226,28 @@ export default function Kikasha({ t, fmt, dark }) {
                   <button onClick={() => setRev((v) => ({ ...v, lines: [...v.lines, { k: Date.now(), raw: "(mstari mpya / new line)", svc: "", sugg: [], qty: 1, unit: 0, amount: 0, section: "", itemId: "", serve: "bottle", score: 0, why: "none", menuPrice: 0, off: false, mathBad: false }] }))} style={{ ...btn(t.gold || "#B8860B"), padding: "9px 12px" }}>+ Ongeza mstari / Add line</button>
                 </div>);
             })()}
+            {rev.type === "buying" && <div style={card}>
+              <div style={{ fontWeight: 800, marginBottom: 4 }}>🛒 Manunuzi ya akiba / Stock purchases</div>
+              <div style={{ fontSize: 12, opacity: .8, marginBottom: 8 }}>Yanahifadhiwa kama manunuzi ya jumla (bulk) kwenye ripoti. / Saved as bulk purchases in reports.</div>
+              {rev.purchases.length === 0 && <div style={{ fontSize: 13, opacity: .85 }}>Hakuna manunuzi yaliyosomwa. / No purchases read.</div>}
+              {rev.purchases.map((l, i) => {
+                const up = (p2) => setRev((v) => ({ ...v, purchases: v.purchases.map((x, k) => (k === i ? { ...x, ...p2 } : x)) }));
+                return (
+                  <div key={l.k} style={{ borderLeft: "4px solid " + (l.mathBad ? "#B54708" : "#067647"), padding: "6px 0 10px 10px", marginBottom: 8, borderBottom: "1px solid " + t.border }}>
+                    <input aria-label="Jina la bidhaa" value={l.raw} onChange={(e) => up({ raw: e.target.value })} style={{ ...inp, width: "100%", fontWeight: 700, marginBottom: 6 }} />
+                    <select aria-label={"Aina ya " + l.raw} value={l.cat} onChange={(e) => up({ cat: e.target.value })} style={{ ...inp, width: "100%", marginBottom: 6 }}>{PURCHASE_CATS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <input aria-label="Idadi" type="number" inputMode="decimal" step="any" value={l.qty} onChange={(e) => { const q = toNum(e.target.value); up({ qty: q, amount: q * l.unit }); }} style={{ ...inp, width: 64 }} />
+                      <span>×</span>
+                      <input aria-label="Bei" type="number" inputMode="numeric" value={l.unit} onChange={(e) => { const u = toNum(e.target.value); up({ unit: u, amount: u * l.qty, mathBad: false }); }} style={{ ...inp, width: 100 }} />
+                      <b style={{ marginLeft: "auto" }}>{fmt(l.qty * l.unit)}</b>
+                      <button aria-label="Ondoa manunuzi" onClick={() => setRev((v) => ({ ...v, purchases: v.purchases.filter((_, k) => k !== i) }))} style={{ ...btn("#98A2B3"), padding: "8px 11px" }}>✕</button>
+                    </div>
+                    {l.mathBad && <div style={{ fontSize: 11, color: "#B54708", marginTop: 3 }}>Hesabu ya mstari haikubaliani / line maths differs from the page.</div>}
+                  </div>);
+              })}
+              <button onClick={() => setRev((v) => ({ ...v, purchases: [...v.purchases, { k: Date.now(), raw: "", qty: 1, unit: 0, amount: 0, cat: "bulk_other", mathBad: false }] }))} style={{ ...btn(t.gold || "#B8860B"), padding: "9px 12px" }}>+ Ongeza / Add</button>
+            </div>}
             <div style={card}>
               <div style={{ fontWeight: 800, marginBottom: 6 }}>Matumizi / Spending</div>
               {rev.spending.length === 0 && <div style={{ fontSize: 12, opacity: .7 }}>Hakuna. / None.</div>}
@@ -219,11 +263,11 @@ export default function Kikasha({ t, fmt, dark }) {
           </>
         )}
         <div style={{ ...card, position: "sticky", bottom: 8 }}>
-          {rev.type === "sales" && <div style={{ fontSize: 14, marginBottom: 8 }}>
+          {(rev.type === "sales" || rev.type === "buying") && <div style={{ fontSize: 14, marginBottom: 8 }}>
             Jumla ya mistari / Lines total: <b>{fmt(tot)}</b>
             {rev.writtenTotal > 0 && <div style={{ color: bad ? "#B42318" : "#067647", fontWeight: 700 }}>{bad ? "⚠️ Ukurasa unasema " + fmt(rev.writtenTotal) + " — tofauti " + fmt(Math.abs(tot - rev.writtenTotal)) : "✓ Inalingana na jumla ya ukurasa " + fmt(rev.writtenTotal)}</div>}
             {rev.type === "sales" && (rev.lipa > 0 || rev.mkononi > 0) && (() => { const pay = rev.lipa + rev.mkononi, ok2 = Math.round(pay) === Math.round(tot); return <div style={{ marginTop: 4, fontSize: 13 }}>📱 Lipa {fmt(rev.lipa)} + 💵 Mkononi {fmt(rev.mkononi)} = <b>{fmt(pay)}</b><div style={{ color: ok2 ? "#067647" : "#B42318", fontWeight: 700 }}>{ok2 ? "✓ Malipo yanalingana na mauzo" : "⚠️ Malipo na mauzo vinatofautiana kwa " + fmt(Math.abs(pay - tot)) + " / payments differ from sales"}</div></div>; })()}
-            {rev.lines.some((l) => !l.itemId) && <div style={{ color: "#B42318" }}>Mistari nyekundu haitahifadhiwa hadi uchague bidhaa. / Red lines are skipped.</div>}
+            {rev.type === "sales" && rev.lines.some((l) => !l.itemId) && <div style={{ color: "#B42318" }}>Mistari nyekundu haitahifadhiwa hadi uchague bidhaa. / Red lines are skipped.</div>}
           </div>}
           <div style={{ display: "flex", gap: 8 }}>
             <button disabled={!!busy} onClick={saveAll} style={{ ...btn("#067647"), flex: 1, opacity: busy ? .6 : 1 }}>{busy || "✓ Hifadhi yote / Save all"}</button>
