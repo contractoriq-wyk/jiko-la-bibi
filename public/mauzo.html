@@ -46,6 +46,7 @@ button{font-family:Arial,sans-serif;cursor:pointer}
 <body>
 <header class="hdr"><h1>Mauzo ya Siku</h1><p>Jiko La Bibi JJJ · Tuma kwa Bosi / Send to the boss</p></header>
 <main class="wrap" id="app"></main>
+<script src="/cropper.js"></script>
 <script>
 var SB_URL="https://dodnrnefvtbkzusquubu.supabase.co";
 var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
@@ -75,7 +76,7 @@ function view(){
       +'<label><input type="radio" name="k" value="photo"'+(S.kind==="photo"?" checked":"")+'> 📒 Ukurasa wa mauzo / Sales page</label>'
       +'<label><input type="radio" name="k" value="buying"'+(S.kind==="buying"?" checked":"")+'> 🛒 Orodha ya manunuzi / Buying note</label>'
       +'<label><input type="radio" name="k" value="receipt"'+(S.kind==="receipt"?" checked":"")+'> 🏦 Risiti ya benki / Bank slip</label></div>'
-      +'<label class="big" for="ph">📷 Piga picha / Take photo</label><input type="file" id="ph" accept="image/*" capture="environment" style="display:none">'
+      +'<div class="small" style="margin:0 0 8px">Weka ukurasa mzima kwenye picha, karibu, mwanga mzuri. / Fill the picture with the page, close, good light.</div><label class="big" for="ph">📷 Piga picha / Take photo</label><input type="file" id="ph" accept="image/*" capture="environment" style="display:none">'
       +(S.img?'<img class="prev" src="'+S.img+'" alt="">':'')
       +'<button class="go" id="send"'+(S.img&&!S.busy?"":" disabled")+'>'+(S.busy?"Inatuma…":"✓ Tuma / Send")+'</button></div>';
   }else{
@@ -96,7 +97,7 @@ function view(){
   $("#t2").onclick=function(){S.tab="tap";S.msg=null;view()};
   var ph=$("#ph");if(ph){
     document.querySelectorAll("input[name=k]").forEach(function(r){r.onchange=function(){S.kind=r.value}});
-    ph.onchange=function(){var f=ph.files&&ph.files[0];if(!f)return;shrink(f).then(function(u){S.img=u;S.msg=null;view()}).catch(function(){S.msg=["bad","Picha haikufunguka, jaribu tena / Photo failed, try again"];view()})};
+    ph.onchange=function(){var f=ph.files&&ph.files[0];if(!f)return;var run=window.JLBCrop?JLBCrop.open(f,{maxSide:1800,quality:0.8,maxChars:1400000}):shrink(f);run.then(function(u){if(u){S.img=u;S.msg=null}view()}).catch(function(){S.msg=["bad","Picha haikufunguka, jaribu tena / Photo failed, try again"];view()})};
   }
   var q=$("#q");if(q){q.oninput=function(){S.q=q.value;var p=q.selectionStart;view();var q2=$("#q");q2.focus();q2.setSelectionRange(p,p)};if(keep){q.focus()}}
   document.querySelectorAll("[data-p]").forEach(function(b){b.onclick=function(){var k=b.getAttribute("data-p");S.cart[k]=(S.cart[k]||0)+1;var y=window.scrollY;view();window.scrollTo(0,y)}});
