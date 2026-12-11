@@ -20,6 +20,9 @@ export default function Kikasha({ t, fmt, dark }) {
   const [rev, setRev] = useState(null);      // review in progress
   const [kind, setKind] = useState("sales");
   const [date, setDate] = useState(darISO());
+  const [pickI, setPickI] = useState(null);
+  const [pq, setPq] = useState("");
+  const [open, setOpen] = useState({});
 
   const items = useMemo(() => {
     const secName = (id) => { const s = sections.find((x) => x.id === id); return s ? s.name.sw : ""; };
@@ -67,6 +70,7 @@ export default function Kikasha({ t, fmt, dark }) {
   }
 
   function openReview(read, k, d, from, image) {
+    setPickI(null); setPq(""); setOpen({});
     const rk = read.kind || (k === "photo" ? "sales" : k);
     const date2 = /^\d{4}-\d\d-\d\d$/.test(read.date || "") ? read.date : d;
     if (rk === "receipt") { setRev({ type: "receipt", from, image, date: date2, amount: toNum(read.amount), bank: read.bank || "", depositor: read.depositor || "", reference: read.reference || "", notes: read.notes || "" }); return; }
@@ -112,7 +116,7 @@ export default function Kikasha({ t, fmt, dark }) {
         const good = rev.lines.filter((l) => l.itemId && l.qty > 0 && l.unit > 0);
         for (const l of good) {
           const it = items.find((x) => x.id === l.itemId);
-          await recordSale(it.ref, l.qty, "pickup", rev.date, l.unit);
+          await recordSale(it.ref, l.qty, l.svc || "pickup", rev.date, l.unit);
           const key = norm(l.raw);
           if (key && l.why !== "tap" && l.why !== "alias" && supabase) supabase.from("inbox_aliases").upsert({ alias: key, item_id: l.itemId, updated_at: new Date().toISOString() }).then(() => {});
         }
@@ -151,30 +155,55 @@ export default function Kikasha({ t, fmt, dark }) {
           </div>
         ) : (
           <>
-            {rev.type === "sales" && <div style={card}>
-              {rev.lines.length === 0 && <div style={{ fontSize: 13, opacity: .85, marginBottom: 8 }}>Hakuna mistari iliyosomwa. {rev.writtenTotal > 0 ? "Picha ni ndogo au haijakaa vizuri — piga tena ukurasa ujaze picha nzima, karibu na kwa mwanga. / Photo too small or unclear — retake with the page filling the picture." : "/ No lines read."}</div>}
-              {rev.lines.map((l, i) => {
-                const col = l.itemId ? (l.why === "guess" ? "#B54708" : "#067647") : "#B42318";
-                return (
-                  <div key={i} style={{ borderLeft: "4px solid " + col, padding: "6px 0 10px 10px", marginBottom: 8, borderBottom: "1px solid " + t.border }}>
-                    <div style={{ fontSize: 12, opacity: .75 }}>Imeandikwa: <b>{l.raw}</b></div>
-                    <select aria-label={"Bidhaa " + l.raw} value={l.itemId} onChange={(e) => { const it = items.find((x) => x.id === e.target.value); upd(i, { itemId: e.target.value, why: "pick", unit: l.unit || (it ? it.price : 0), amount: (l.qty || 1) * (l.unit || (it ? it.price : 0)) }); }} style={{ ...inp, width: "100%", margin: "4px 0" }}>
-                      <option value="">— Chagua bidhaa / Pick item —</option>
-                      {items.map((it) => <option key={it.id} value={it.id}>{it.sw}</option>)}
-                    </select>
-                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                      <input aria-label="Idadi" type="number" inputMode="numeric" value={l.qty} min="0" onChange={(e) => { const q = toNum(e.target.value); upd(i, { qty: q, amount: q * l.unit }); }} style={{ ...inp, width: 64 }} />
-                      <span>×</span>
-                      <input aria-label="Bei" type="number" inputMode="numeric" value={l.unit} onChange={(e) => { const u = toNum(e.target.value); upd(i, { unit: u, amount: u * l.qty }); }} style={{ ...inp, width: 92 }} />
-                      <b style={{ marginLeft: "auto" }}>{fmt(l.qty * l.unit)}</b>
-                      <button aria-label="Ondoa mstari" onClick={() => setRev((v) => ({ ...v, lines: v.lines.filter((_, k) => k !== i) }))} style={{ ...btn("#98A2B3"), padding: "8px 11px" }}>✕</button>
-                    </div>
-                    {l.off && <div style={{ fontSize: 11, color: "#B54708", marginTop: 3 }}>Bei ya menyu ni {fmt(l.menuPrice)} — umeandika {fmt(l.unit)} / menu price differs</div>}
-                    {l.mathBad && <div style={{ fontSize: 11, color: "#B42318", marginTop: 3 }}>Hesabu ya mstari haikubaliani / line maths does not add up</div>}
-                  </div>);
-              })}
-              <button onClick={() => setRev((v) => ({ ...v, lines: [...v.lines, { k: Date.now(), raw: "(mstari mpya / new line)", qty: 1, unit: 0, amount: 0, section: "", itemId: "", serve: "bottle", score: 0, why: "none", menuPrice: 0, off: false, mathBad: false }] }))} style={{ ...btn(t.gold || "#B8860B"), padding: "9px 12px" }}>+ Ongeza mstari / Add line</button>
-            </div>}
+            {rev.type === "sales" && (() => {
+              const itemName = (id) => { const it = items.find((x) => x.id === id); return it ? it.sw : ""; };
+              const chose = (i, id) => { const it = items.find((x) => x.id === id); const l = rev.lines[i]; const unit = l.unit || (it ? it.price : 0); upd(i, { itemId: id, why: "pick", unit, amount: (l.qty || 1) * unit, sugg: (l.sugg || []).filter((x) => x !== id) }); setPickI(null); setPq(""); setOpen((o) => ({ ...o, [i]: false })); };
+              const needs = (l) => !l.itemId || l.why === "guess" || l.off || l.mathBad;
+              const nRed = rev.lines.filter((l) => !l.itemId).length, nYel = rev.lines.filter((l) => l.itemId && needs(l)).length, nOk = rev.lines.length - nRed - nYel;
+              const words = norm(pq).split(" ").filter(Boolean);
+              const hits = pickI === null ? [] : items.filter((it) => { const h = norm(it.sw + " " + it.en + " " + it.sectionName); return words.every((w) => h.includes(w)); }).slice(0, 30);
+              return (
+                <div style={card}>
+                  {rev.lines.length === 0 && <div style={{ fontSize: 13, opacity: .85, marginBottom: 8 }}>Hakuna mistari iliyosomwa. {rev.writtenTotal > 0 ? "Picha ni ndogo au haijakaa vizuri — piga tena ukurasa ujaze picha nzima, karibu na kwa mwanga. / Photo too small or unclear — retake with the page filling the picture." : "/ No lines read."}</div>}
+                  {rev.lines.length > 0 && <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 8 }}>✅ {nOk} sawa · 🟠 {nYel} angalia · 🔴 {nRed} chagua <span style={{ fontWeight: 400, opacity: .7 }}>(kijani kinaweza kuachwa / green can be left)</span></div>}
+                  {rev.lines.map((l, i) => {
+                    const expanded = needs(l) || open[i];
+                    const col = l.itemId ? (l.why === "guess" ? "#B54708" : "#067647") : "#B42318";
+                    if (!expanded) return (
+                      <button key={l.k} onClick={() => setOpen((o) => ({ ...o, [i]: true }))} aria-label={"Badilisha " + l.raw} style={{ display: "flex", width: "100%", textAlign: "left", alignItems: "center", gap: 8, padding: "8px 0 8px 10px", borderLeft: "4px solid " + col, borderTop: 0, borderRight: 0, borderBottom: "1px solid " + t.border, background: "transparent", color: t.text, fontFamily: "sans-serif", fontSize: 13, cursor: "pointer" }}>
+                        <span style={{ flex: 1, minWidth: 0 }}><b>{l.qty}×</b> {itemName(l.itemId)}{l.svc ? " · " + l.svc : ""}<span style={{ opacity: .85 }}> ← {l.raw}</span></span>
+                        <b>{fmt(l.qty * l.unit)}</b>
+                      </button>);
+                    return (
+                      <div key={l.k} style={{ borderLeft: "4px solid " + col, padding: "6px 0 10px 10px", marginBottom: 8, borderBottom: "1px solid " + t.border }}>
+                        <div style={{ fontSize: 12, opacity: .75 }}>Imeandikwa: <b>{l.raw}</b>{l.svc ? " · " + l.svc : ""}</div>
+                        <button onClick={() => { setPickI(pickI === i ? null : i); setPq(""); }} aria-label={"Bidhaa " + l.raw} style={{ ...inp, width: "100%", margin: "4px 0", textAlign: "left", fontWeight: 700, cursor: "pointer" }}>{l.itemId ? itemName(l.itemId) : "🔍 Tafuta bidhaa / Search item"} ▾</button>
+                        {pickI !== i && (l.sugg || []).length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "2px 0 6px" }}>
+                          <span style={{ fontSize: 12, opacity: .7, alignSelf: "center" }}>Labda:</span>
+                          {l.sugg.map((id) => <button key={id} onClick={() => chose(i, id)} style={{ ...btn("#0F766E"), padding: "8px 10px", fontSize: 13 }}>{itemName(id)}</button>)}
+                        </div>}
+                        {pickI === i && <div style={{ border: "1px solid " + t.border, borderRadius: 10, padding: 8, margin: "4px 0 8px" }}>
+                          <input aria-label="Tafuta bidhaa" autoFocus value={pq} onChange={(e) => setPq(e.target.value)} placeholder="andika herufi chache… / type a few letters" style={{ ...inp, width: "100%" }} />
+                          <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 6 }}>
+                            {hits.length === 0 && <div style={{ fontSize: 12, opacity: .7, padding: 6 }}>Hakuna. / None.</div>}
+                            {hits.map((it) => <button key={it.id} onClick={() => chose(i, it.id)} style={{ display: "block", width: "100%", textAlign: "left", padding: "11px 8px", border: 0, borderBottom: "1px solid " + t.border, background: "transparent", color: t.text, fontFamily: "sans-serif", fontSize: 14, cursor: "pointer" }}>{it.sw} <span style={{ opacity: .6 }}>· {fmt(it.price)}</span></button>)}
+                          </div>
+                        </div>}
+                        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                          <input aria-label="Idadi" type="number" inputMode="decimal" value={l.qty} min="0" step="any" onChange={(e) => { const q = toNum(e.target.value); upd(i, { qty: q, amount: q * l.unit }); }} style={{ ...inp, width: 64 }} />
+                          <span>×</span>
+                          <input aria-label="Bei" type="number" inputMode="numeric" value={l.unit} onChange={(e) => { const u = toNum(e.target.value); upd(i, { unit: u, amount: u * l.qty }); }} style={{ ...inp, width: 92 }} />
+                          <b style={{ marginLeft: "auto" }}>{fmt(l.qty * l.unit)}</b>
+                          <button aria-label="Ondoa mstari" onClick={() => setRev((v) => ({ ...v, lines: v.lines.filter((_, k) => k !== i) }))} style={{ ...btn("#98A2B3"), padding: "8px 11px" }}>✕</button>
+                        </div>
+                        {l.off && <div style={{ fontSize: 11, color: "#B54708", marginTop: 3 }}>Bei ya menyu ni {fmt(l.menuPrice)} — umeandika {fmt(l.unit)}. <button onClick={() => upd(i, { off: false })} style={{ border: 0, background: "transparent", color: "#067647", fontWeight: 800, textDecoration: "underline", fontSize: 11, cursor: "pointer", padding: 0 }}>Sawa, tumia {fmt(l.unit)}</button></div>}
+                        {l.mathBad && <div style={{ fontSize: 11, color: "#B42318", marginTop: 3 }}>Hesabu ya mstari haikubaliani / line maths does not add up. <button onClick={() => upd(i, { mathBad: false })} style={{ border: 0, background: "transparent", color: "#067647", fontWeight: 800, textDecoration: "underline", fontSize: 11, cursor: "pointer", padding: 0 }}>Nimekagua</button></div>}
+                        {l.itemId && !needs(l) && <button onClick={() => setOpen((o) => ({ ...o, [i]: false }))} style={{ marginTop: 6, border: 0, background: "transparent", color: "#067647", fontWeight: 800, fontSize: 12, cursor: "pointer", padding: 0 }}>✓ Maliza / Done</button>}
+                      </div>);
+                  })}
+                  <button onClick={() => setRev((v) => ({ ...v, lines: [...v.lines, { k: Date.now(), raw: "(mstari mpya / new line)", svc: "", sugg: [], qty: 1, unit: 0, amount: 0, section: "", itemId: "", serve: "bottle", score: 0, why: "none", menuPrice: 0, off: false, mathBad: false }] }))} style={{ ...btn(t.gold || "#B8860B"), padding: "9px 12px" }}>+ Ongeza mstari / Add line</button>
+                </div>);
+            })()}
             <div style={card}>
               <div style={{ fontWeight: 800, marginBottom: 6 }}>Matumizi / Spending</div>
               {rev.spending.length === 0 && <div style={{ fontSize: 12, opacity: .7 }}>Hakuna. / None.</div>}
