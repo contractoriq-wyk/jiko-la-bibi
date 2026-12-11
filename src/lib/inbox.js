@@ -67,7 +67,7 @@ export function splitQual(name) {
 }
 
 // score every menu item against a handwritten name; best first
-function scoreAll(text, items) {
+function scoreAll(text, items, price) {
   const a = [...new Set(tokens(text).filter((t) => !STOP.has(t) && t.length >= 3))];
   if (!a.length) return [];
   const out = [];
@@ -84,16 +84,17 @@ function scoreAll(text, items) {
     const extra = bs.length ? Math.min(1, hit / bs.length) : 0;
     let score = cover * 0.75 + extra * 0.25;
     if (sizeBad) score -= 0.35;
+    if (price && hit > 0 && (it.prices || [it.price]).some((x) => Number(x) === Number(price))) score += 0.12;   // the written price agrees with the menu price
     if (hit > 0 && score > 0) out.push({ item: it, score });
   }
   return out.sort((x, y) => y.score - x.score);
 }
 
 // The few most likely items for a written name (for one-tap buttons)
-export function suggest(rawName, items, aliases = {}, n = 4) {
+export function suggest(rawName, items, aliases = {}, n = 4, price = 0) {
   const { name } = splitQual(rawName);
   const { text } = stripToti(name);
-  const list = scoreAll(text, items).filter((x) => x.score >= 0.2).slice(0, n).map((x) => x.item);
+  const list = scoreAll(text, items, price).filter((x) => x.score >= 0.2).slice(0, n).map((x) => x.item);
   const al = aliases[norm(rawName)] || aliases[norm(name)];
   const pre = al ? items.find((x) => x.id === al) : null;
   return pre ? [pre, ...list.filter((x) => x.id !== pre.id)].slice(0, n) : list;
@@ -102,7 +103,7 @@ export function suggest(rawName, items, aliases = {}, n = 4) {
 // items: [{id, sw, en, section, price, tot, sectionName}]
 // aliases: { "wali nyama": "plate-wali" }
 // returns { item|null, score, serve: "bottle"|"tot", why: "alias"|"name"|"guess"|"none" }
-export function matchLine(rawName, items, aliases = {}) {
+export function matchLine(rawName, items, aliases = {}, price = 0) {
   const q = splitQual(rawName);
   const { isTot, text } = stripToti(q.name);
   const key = norm(rawName), key2 = norm(q.name);
@@ -112,7 +113,7 @@ export function matchLine(rawName, items, aliases = {}) {
     const it = items.find((x) => x.id === al);
     if (it) return { item: it, score: 1, serve: serveOf(it), why: "alias" };
   }
-  const ranked = scoreAll(text, items);
+  const ranked = scoreAll(text, items, price);
   const best = ranked[0];
   if (!best || best.score < 0.45) return { item: null, score: best ? best.score : 0, serve: isTot ? "tot" : "bottle", why: "none" };
   // two different items tie for the top spot: we are only guessing
@@ -124,9 +125,10 @@ export function matchLine(rawName, items, aliases = {}) {
 export function buildReview(read, items, aliases = {}, getPrice = (it) => it.price || 0) {
   const lines = (Array.isArray(read && read.lines) ? read.lines : []).map((l, i) => {
     const qty = toNum(l.qty);
-    const m = matchLine(l.name, items, aliases);
+    const unitW = toNum(l.unit_price) || (toNum(l.qty) && toNum(l.amount) ? Math.round(toNum(l.amount) / toNum(l.qty)) : 0);
+    const m = matchLine(l.name, items, aliases, unitW);
     const q = splitQual(l.name);
-    const sugg = suggest(l.name, items, aliases, 4).filter((x) => !m.item || x.id !== m.item.id).map((x) => x.id);
+    const sugg = suggest(l.name, items, aliases, 4, unitW).filter((x) => !m.item || x.id !== m.item.id).map((x) => x.id);
     const menuPrice = m.item ? (m.serve === "tot" && Number(m.item.tot) > 0 ? Number(m.item.tot) : getPrice(m.item)) : 0;
     const unit = toNum(l.unit_price) || (qty && toNum(l.amount) ? Math.round(toNum(l.amount) / qty) : menuPrice);
     const amount = toNum(l.amount) || Math.round(qty * unit);
@@ -177,3 +179,24 @@ export async function compressImage(file, maxSide = 2200, quality = 0.8) {
   draw(c.getContext("2d"), cw, ch);
   return c.toDataURL("image/jpeg", quality);
 }
+
+// Stock the restaurant BOUGHT (manunuzi): drinks go to the bulk drink categories the reports already use
+export function guessBulkCat(name) {
+  const d = norm(name);
+  if (/konyagi|k vant|kvant|smart|gin|vodka|whisky|whiskey|brandy|rum|valeur|chubby|amarula|pombe kali|spirit/.test(d)) return "bulk_spirits";
+  if (/serengeti|castle|safari|kilimanjaro|tusker|heineken|windhoek|bia|lager|lite|kubwa|crate/.test(d)) return "bulk_beer";
+  if (/soda|maji|coca|pepsi|fanta|sprite|malta|juice|mazoezi|energy|azam|mirinda|novida/.test(d)) return "bulk_cold_drinks";
+  if (/mchele|unga|mafuta|sukari|nyama|samaki|kuku|mboga|nyanya|vitunguu|chumvi|maharage|mayai|viazi|ndizi|ngano/.test(d)) return "bulk_ingredients";
+  return "bulk_other";
+}
+export function buildPurchases(read) {
+  const rows = (Array.isArray(read && read.purchases) ? read.purchases : []).map((l, i) => {
+    const qty = toNum(l.qty) || 1;
+    const amount = toNum(l.amount) || Math.round(qty * toNum(l.unit_price));
+    const unit = toNum(l.unit_price) || (qty ? Math.round(amount / qty) : 0);
+    return { k: i, raw: String(l.name || "").trim(), qty, unit, amount: Math.round(qty * unit) || amount, cat: guessBulkCat(l.name), mathBad: !!(toNum(l.amount) && toNum(l.unit_price) && Math.abs(qty * toNum(l.unit_price) - toNum(l.amount)) > Math.max(5, toNum(l.unit_price) * 0.02)) };
+  });
+  const spending = (Array.isArray(read && read.spending) ? read.spending : []).map((s, i) => ({ k: i, desc: String(s.desc || "").trim(), amount: toNum(s.amount), cat: guessCostCat(s.desc) })).filter((x) => x.desc || x.amount);
+  return { purchases: rows, spending, writtenTotal: toNum(read && read.written_total), notes: String(read && read.notes || "") };
+}
+export const sumPurchases = (rows) => rows.reduce((a, l) => a + Math.round((Number(l.qty) || 0) * (Number(l.unit) || 0)), 0);
