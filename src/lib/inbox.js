@@ -18,7 +18,7 @@ export const norm = (s) =>
 
 // Spellings staff really use → the spelling the menu uses
 const FIX = {
-  gian: "gin", gen: "gin", jin: "gin", kenyagi: "konyagi", konyaji: "konyagi", konyagy: "konyagi", "k-vant": "kvant", kvant: "kvant",
+  gian: "gin", gen: "gin", jin: "gin", kenyagi: "konyagi", makongoro: "kongoro", kongoro: "kongoro", makange: "makange", konyaji: "konyagi", konyagy: "konyagi", "k-vant": "kvant", kvant: "kvant",
   pepsi: "pepsi", coca: "coca", coka: "coca", cola: "coca", koka: "coca",
   kilimanjaro: "kilimanjaro", kilimanjaru: "kilimanjaro", kilimanjalo: "kilimanjaro", kili: "kilimanjaro",
   serengeti: "serengeti", serengeti_: "serengeti", castle: "castle", kasri: "castle", safari: "safari", safar: "safari",
@@ -53,38 +53,71 @@ export function stripToti(name) {
   return { isTot: hasTot, text: t.filter((x) => x !== "toti" && x !== "tot" && x !== "totti").join(" ") };
 }
 
-// items: [{id, sw, en, section, price, tot, sectionName}]
-// aliases: { "wali nyama": "plate-wali" }
-// returns { item|null, score, serve: "bottle"|"tot", why: "alias"|"name"|"guess"|"none" }
-export function matchLine(rawName, items, aliases = {}) {
-  const { isTot, text } = stripToti(rawName);
-  const key = norm(rawName);
-  const serveOf = (item) => (isTot && item && Number(item.tot) !== 0 && /pombe|gin|spirit|konyagi|vodka|whisky|brandy/i.test((item.sectionName || "") + " " + (item.sw || "") + " " + (item.en || "")) ? "tot" : (isTot ? "tot" : "bottle"));
-  if (aliases[key]) {
-    const it = items.find((x) => x.id === aliases[key]);
-    if (it) return { item: it, score: 1, serve: serveOf(it), why: "alias" };
-  }
+// "(Deliver)", "delivery", "dine in" written next to a name = how it was sold, not part of the item name
+export function splitQual(name) {
+  let svc = "";
+  const clean = String(name || "").replace(/\(([^)]*)\)/g, (_, inner) => {
+    const t = norm(inner);
+    if (/^(deliver|delivery|deli)/.test(t)) { svc = "delivery"; return " "; }
+    if (/^(pickup|pick up|kuchukua|take ?away)/.test(t)) { svc = "pickup"; return " "; }
+    if (/^(dine|kula hapa|hapa)/.test(t)) { svc = "dinein"; return " "; }
+    return " " + inner + " ";
+  }).replace(/\s+/g, " ").trim();
+  return { name: clean, svc };
+}
+
+// score every menu item against a handwritten name; best first
+function scoreAll(text, items) {
   const a = [...new Set(tokens(text).filter((t) => !STOP.has(t) && t.length >= 3))];
-  if (!a.length) return { item: null, score: 0, serve: isTot ? "tot" : "bottle", why: "none" };
-  let best = null, bestScore = 0;
+  if (!a.length) return [];
+  const out = [];
   for (const it of items) {
     const b = [...new Set(tokens((it.sw || "") + " " + (it.en || "")).filter((t) => !STOP.has(t) && t.length >= 3))];
     const bs = tokens(it.sw || "").filter((t) => !STOP.has(t) && t.length >= 3);
     if (!b.length) continue;
-    let hit = 0, sizeBad = false;
+    let hit = 0;
     for (const t of a) if (b.some((u) => same(t, u))) hit++;
-    // size words must agree when the item has one (ndogo vs kubwa)
     const sa = a.filter((t) => t === "ndogo" || t === "kubwa" || t === "kubwg").map((t) => (t === "kubwg" ? "kubwa" : t));
     const sb = b.filter((t) => t === "ndogo" || t === "kubwa");
-    if (sa.length && sb.length && !sa.some((t) => sb.includes(t))) sizeBad = true;
-    const cover = hit / a.length;                 // how much of the written name is explained
-    const extra = bs.length ? Math.min(1, hit / bs.length) : 0; // how much of the item name is used
+    const sizeBad = sa.length && sb.length && !sa.some((t) => sb.includes(t));
+    const cover = hit / a.length;
+    const extra = bs.length ? Math.min(1, hit / bs.length) : 0;
     let score = cover * 0.75 + extra * 0.25;
     if (sizeBad) score -= 0.35;
-    if (score > bestScore) { bestScore = score; best = it; }
+    if (hit > 0 && score > 0) out.push({ item: it, score });
   }
-  if (!best || bestScore < 0.45) return { item: null, score: bestScore, serve: isTot ? "tot" : "bottle", why: "none" };
-  return { item: best, score: bestScore, serve: serveOf(best), why: bestScore >= 0.8 ? "name" : "guess" };
+  return out.sort((x, y) => y.score - x.score);
+}
+
+// The few most likely items for a written name (for one-tap buttons)
+export function suggest(rawName, items, aliases = {}, n = 4) {
+  const { name } = splitQual(rawName);
+  const { text } = stripToti(name);
+  const list = scoreAll(text, items).filter((x) => x.score >= 0.2).slice(0, n).map((x) => x.item);
+  const al = aliases[norm(rawName)] || aliases[norm(name)];
+  const pre = al ? items.find((x) => x.id === al) : null;
+  return pre ? [pre, ...list.filter((x) => x.id !== pre.id)].slice(0, n) : list;
+}
+
+// items: [{id, sw, en, section, price, tot, sectionName}]
+// aliases: { "wali nyama": "plate-wali" }
+// returns { item|null, score, serve: "bottle"|"tot", why: "alias"|"name"|"guess"|"none" }
+export function matchLine(rawName, items, aliases = {}) {
+  const q = splitQual(rawName);
+  const { isTot, text } = stripToti(q.name);
+  const key = norm(rawName), key2 = norm(q.name);
+  const serveOf = (item) => (isTot && item && Number(item.tot) !== 0 && /pombe|gin|spirit|konyagi|vodka|whisky|brandy/i.test((item.sectionName || "") + " " + (item.sw || "") + " " + (item.en || "")) ? "tot" : (isTot ? "tot" : "bottle"));
+  const al = aliases[key] || aliases[key2];
+  if (al) {
+    const it = items.find((x) => x.id === al);
+    if (it) return { item: it, score: 1, serve: serveOf(it), why: "alias" };
+  }
+  const ranked = scoreAll(text, items);
+  const best = ranked[0];
+  if (!best || best.score < 0.45) return { item: null, score: best ? best.score : 0, serve: isTot ? "tot" : "bottle", why: "none" };
+  // two different items tie for the top spot: we are only guessing
+  const tie = ranked[1] && ranked[1].score >= best.score - 0.02;
+  return { item: best.item, score: best.score, serve: serveOf(best.item), why: best.score >= 0.8 && !tie ? "name" : "guess" };
 }
 
 // Turn what the reader returned into review rows the owner can fix
@@ -92,11 +125,13 @@ export function buildReview(read, items, aliases = {}, getPrice = (it) => it.pri
   const lines = (Array.isArray(read && read.lines) ? read.lines : []).map((l, i) => {
     const qty = toNum(l.qty);
     const m = matchLine(l.name, items, aliases);
+    const q = splitQual(l.name);
+    const sugg = suggest(l.name, items, aliases, 4).filter((x) => !m.item || x.id !== m.item.id).map((x) => x.id);
     const menuPrice = m.item ? (m.serve === "tot" && Number(m.item.tot) > 0 ? Number(m.item.tot) : getPrice(m.item)) : 0;
     const unit = toNum(l.unit_price) || (qty && toNum(l.amount) ? Math.round(toNum(l.amount) / qty) : menuPrice);
     const amount = toNum(l.amount) || Math.round(qty * unit);
     return {
-      k: i, raw: String(l.name || "").trim(), qty: qty || 1, unit, amount, section: l.section || "",
+      k: i, svc: q.svc, sugg, raw: String(l.name || "").trim(), qty: qty || 1, unit, amount, section: l.section || "",
       itemId: m.item ? m.item.id : "", serve: m.serve, score: m.score, why: m.why, menuPrice,
       off: m.item && menuPrice && unit && menuPrice !== unit,
       mathBad: qty && unit && toNum(l.amount) && Math.abs(qty * unit - toNum(l.amount)) > Math.max(5, unit * 0.02),
