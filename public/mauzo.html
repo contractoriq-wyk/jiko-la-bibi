@@ -127,9 +127,9 @@ function send(){
   }).catch(function(){S.busy=false;S.msg=["bad","Hakuna mtandao. Jaribu tena / No internet, try again"];view()});
 }
 function login(msg){
-  $("#app").innerHTML='<div class="card"><label for="pin">PIN yako / Your PIN</label><input class="pin" id="pin" inputmode="numeric" maxlength="8" autocomplete="off" type="password"><button class="go" id="in">Ingia / Enter</button>'+(msg?'<div class="msg bad">'+esc(msg)+'</div>':'')+'</div>';
+  $("#app").innerHTML='<div class="card"><label for="pin">PIN yako / Your PIN</label><input class="pin" id="pin" inputmode="text" autocapitalize="characters" maxlength="8" autocomplete="off" type="password"><button class="go" id="in">Ingia / Enter</button>'+(msg?'<div class="msg bad">'+esc(msg)+'</div>':'')+'</div>';
   $("#in").onclick=function(){
-    var p=$("#pin").value.trim();if(!p)return;
+    var p=$("#pin").value.replace(/[^A-Za-z0-9]/g,"").toUpperCase();if(!p)return;
     $("#in").disabled=true;
     rpc("inbox_check",{p_pin:p}).then(function(r){
       if(r&&r.ok){S.pin=p;S.name=r.name;sessionStorage.setItem("mz-pin",p);start()}

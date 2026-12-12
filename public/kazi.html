@@ -60,7 +60,7 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
   <div class="card" id="formCard">
     <div id="pinBox">
     <label for="pin">PIN yako / Your PIN</label>
-    <input id="pin" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••">
+    <input id="pin" class="pin" type="password" inputmode="text" autocapitalize="characters" autocomplete="off" maxlength="8" placeholder="••••">
     <button id="go" class="go" disabled>Weka PIN yako / Enter your PIN</button>
     <button id="pt" class="pt" disabled>⭐ Pointi zangu / My points</button>
     </div>
@@ -87,7 +87,7 @@ function rpc(fn,body){
 }
 function etTime(iso){var d=new Date(iso);function f(z){return d.toLocaleTimeString("en-US",{timeZone:z,hour:"numeric",minute:"2-digit"})}return f("Africa/Dar_es_Salaam")+" TZ · "+f("America/New_York")+" ET";}
 function etDay(iso){return new Date(iso).toLocaleDateString("en-US",{timeZone:"Africa/Dar_es_Salaam",weekday:"short",month:"short",day:"numeric"});}
-function pinVal(){return $("pin").value.replace(/\D/g,"")}
+function pinVal(){return $("pin").value.replace(/[^A-Za-z0-9]/g,"").toUpperCase()}
 function refreshBtn(){
   var b=$("go"),ok=pinVal().length>=4;
   $("pt").disabled=!ok;b.disabled=!ok;b.className="go";
@@ -110,7 +110,7 @@ function showIdent(on){
 function verify(){
   if(busy)return;
   var pin=pinVal();
-  if(pin.length<4){showMsg("bad","Weka PIN yako (tarakimu 4–6). / Enter your PIN (4–6 digits).");return}
+  if(pin.length<4){showMsg("bad","Weka PIN yako (herufi/tarakimu 4–8). / Enter your PIN (4–8 letters or digits).");return}
   busy=true;var b=$("go");b.disabled=true;b.innerHTML='<span class="spin"></span>Inahakiki… / Checking…';$("msg").innerHTML="";
   rpc("attendance_peek_pin",{p_pin:pin}).then(function(r){
     busy=false;
