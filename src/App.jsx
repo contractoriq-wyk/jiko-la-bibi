@@ -208,10 +208,10 @@ function PolicyPage() {
       <div style={{ maxWidth:"720px", margin:"0 auto", padding:"1.5rem 1rem" }}>
         {policies.map((p,i) => (
           <div key={i} className="l99-card" style={{ background:"#FFFFFF", borderRadius:"14px", padding:"1.5rem", marginBottom:"1rem", boxShadow:"0 2px 10px rgba(11,31,69,0.07)", borderLeft:"5px solid "+GOLD, border:"1px solid rgba(212,175,55,0.15)", borderLeftWidth:"5px", borderLeftColor:GOLD }}>
-            <h3 className="l99-section-heading" style={{ fontSize:"15px", fontWeight:700, color:NAVY, margin:"0 0 0.8rem", display:"flex", alignItems:"center", gap:"8px" }}>
+            <h2 className="l99-section-heading" style={{ fontSize:"15px", fontWeight:700, color:NAVY, margin:"0 0 0.8rem", display:"flex", alignItems:"center", gap:"8px" }}>
               <i className={"ti "+p.icon} style={{ color:GOLD, fontSize:"18px" }} />
               {p.title}
-            </h3>
+            </h2>
             <p style={{ fontFamily:"sans-serif", fontSize:"13.5px", color:"rgba(11,31,69,0.72)", lineHeight:1.85, margin:0, whiteSpace:"pre-line" }}>{p.body}</p>
           </div>
         ))}
