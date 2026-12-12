@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B1F45">
+<title>Muziki · Jiko La Bibi JJJ</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{min-height:100%;background:#0B1F45;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:24px;text-align:center;gap:14px}
+h1{font-family:Georgia,serif;color:#D4AF37;font-size:22px}
+.eq{display:flex;gap:5px;height:56px;align-items:flex-end}
+.eq i{width:9px;background:#D4AF37;border-radius:3px;height:12px}
+.on .eq i{animation:b 1s ease-in-out infinite}
+.on .eq i:nth-child(2){animation-delay:.2s}.on .eq i:nth-child(3){animation-delay:.4s}.on .eq i:nth-child(4){animation-delay:.1s}.on .eq i:nth-child(5){animation-delay:.3s}
+@keyframes b{0%,100%{height:12px}50%{height:52px}}
+@media (prefers-reduced-motion:reduce){.on .eq i{animation:none;height:34px}}
+#np{font-size:24px;font-weight:800;line-height:1.25;max-width:520px;word-break:break-word}
+#st{font-size:14px;color:#E8EEF6;max-width:420px;line-height:1.5}
+button{font:inherit;cursor:pointer}
+#start{background:#D4AF37;color:#0B1F45;border:0;border-radius:18px;font-size:22px;font-weight:900;padding:22px 30px;min-height:64px;width:min(420px,100%)}
+.hide{display:none!important}
+#yt{position:absolute;left:-9999px;width:200px;height:120px}
+.sm{font-size:12px;color:#C9D4E6;max-width:420px;line-height:1.5}
+</style>
+</head>
+<body>
+<main id="app" style="display:contents">
+<h1>🎶 Jiko La Bibi JJJ</h1>
+<div class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<div id="np">Muziki / Music</div>
+<div id="st" role="status" aria-live="polite">Inapakia… / Loading…</div>
+<button id="start" class="hide" type="button">▶ GUSA KUANZA / TAP TO START</button>
+<p class="sm">Weka simu/tableti hapa kwenye spika, iunganishe na umeme, na uiache skrini iwake. Mmiliki anachagua muziki kutoka kwenye Msimamizi → Muziki.<br>Keep this phone/tablet on the speaker, plugged in, screen on. The owner picks the music in Msimamizi → Muziki.</p>
+<audio id="au" preload="auto"></audio>
+<div id="yt"><div id="ytp"></div></div>
+</main>
+<script>
+var SB_URL="https://dodnrnefvtbkzusquubu.supabase.co";
+var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
+var $=function(i){return document.getElementById(i)};
+var au=$("au"),yp=null,ypReady=false,ytWanted=null;
+var unlocked=false,cur=null,loadedId=null,loadedSeq=-1,wantPlay=false,vol=70,errs=0,busy=false,lastGoodAt=Date.now();
+function rpc(fn,body){
+  return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify(body||{})})
+    .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()});
+}
+function say(a,b){$("np").textContent=a;$("st").textContent=b||""}
+function setOn(on){document.body.className=on?"on":""}
+// keep the screen awake
+var wl=null;
+function keepAwake(){try{if(navigator.wakeLock&&document.visibilityState==="visible"){navigator.wakeLock.request("screen").then(function(l){wl=l}).catch(function(){})}}catch(e){}}
+document.addEventListener("visibilitychange",keepAwake);
+
+// YouTube IFrame API (only loaded if a YouTube song is played)
+var ytLoading=false;
+function loadYT(){
+  if(ytLoading)return;ytLoading=true;
+  var s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";document.head.appendChild(s);
+}
+window.onYouTubeIframeAPIReady=function(){
+  yp=new YT.Player("ytp",{height:"120",width:"200",playerVars:{playsinline:1,controls:0,rel:0},events:{
+    onReady:function(){ypReady=true;if(ytWanted)playYT(ytWanted)},
+    onStateChange:function(e){if(e.data===0)advance()},
+    onError:function(){soft("YouTube haichezi / YouTube cannot play this")}
+  }});
+};
+function playYT(id){
+  ytWanted=id;
+  if(!ypReady){loadYT();return}
+  try{yp.setVolume(vol);yp.loadVideoById(id);if(!wantPlay)yp.pauseVideo()}catch(e){}
+}
+function stopAll(){try{au.pause()}catch(e){};try{if(ypReady)yp.pauseVideo()}catch(e){}}
+var skipT=null;
+function soft(msg){
+  errs++;say("⚠️ "+msg,"Naruka wimbo unaofuata… / Skipping to the next song…");
+  if(skipT)return;skipT=setTimeout(function(){skipT=null;advance()},2500);
+}
+function advance(){
+  if(busy)return;busy=true;
+  rpc("music_next",{p_from:cur&&cur.track?cur.track.id:null}).then(function(s){busy=false;apply(s)}).catch(function(){busy=false});
+}
+au.addEventListener("ended",advance);
+au.addEventListener("error",function(){if(au.getAttribute("src"))soft("Wimbo haupatikani / Song not found")});
+au.addEventListener("playing",function(){errs=0;lastGoodAt=Date.now()});
+
+function load(t){
+  loadedId=t.id;
+  say(t.title,wantPlay?"Inacheza / Playing":"Imesimamishwa / Paused");
+  if(t.kind==="youtube"){
+    try{au.pause();au.removeAttribute("src")}catch(e){}
+    playYT(t.yt_id);
+  }else{
+    try{if(ypReady)yp.stopVideo()}catch(e){}
+    ytWanted=null;
+    au.src=t.url;au.volume=vol/100;
+    if(wantPlay)tryPlay();
+  }
+}
+function tryPlay(){
+  var p=au.play();
+  if(p&&p.catch)p.catch(function(){$("start").classList.remove("hide");unlocked=false;say(cur&&cur.track?cur.track.title:"Muziki","Gusa kitufe ili kuanza / Tap the button to start")});
+}
+function apply(s){
+  if(!s)return;
+  cur=s;vol=Math.max(0,Math.min(100,Number(s.volume)||0));
+  au.volume=vol/100;try{if(ypReady)yp.setVolume(vol)}catch(e){}
+  var was=wantPlay;wantPlay=!!s.playing;
+  var t=s.track;
+  if(!t){stopAll();loadedId=null;setOn(false);say("Hakuna wimbo / No song","Mmiliki bado hajachagua muziki. / The owner has not picked music yet.");return}
+  if(t.id!==loadedId||s.seq!==loadedSeq){loadedSeq=s.seq;if(unlocked||wantPlay)load(t);else{loadedId=t.id;say(t.title,"")}}
+  if(!wantPlay){stopAll();setOn(false);say(t.title,"Imesimamishwa na mmiliki / Paused by the owner");return}
+  setOn(true);
+  if(!unlocked){$("start").classList.remove("hide");say(t.title,"Gusa kitufe ili kuanza / Tap the button to start");return}
+  say(t.title,"Inacheza / Playing");
+  if(t.kind==="youtube"){try{if(ypReady&&yp.getPlayerState&&yp.getPlayerState()!==1&&yp.getPlayerState()!==3)yp.playVideo()}catch(e){}}
+  else if(au.paused&&au.getAttribute("src"))tryPlay();
+}
+function poll(){
+  rpc("music_ping").then(function(s){apply(s)}).catch(function(){$("st").textContent="Hakuna mtandao — nasubiri… / No internet — waiting…"});
+}
+$("start").addEventListener("click",function(){
+  unlocked=true;$("start").classList.add("hide");keepAwake();
+  // unlock audio on this tap, then load the current song
+  try{au.muted=false;var p=au.play();if(p&&p.catch)p.catch(function(){})}catch(e){}
+  if(cur&&cur.track){loadedId=null;load(cur.track)}
+  poll();
+});
+poll();setInterval(poll,3000);
+</script>
+</body>
+</html>
