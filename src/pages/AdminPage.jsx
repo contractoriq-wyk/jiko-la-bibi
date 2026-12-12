@@ -6,6 +6,7 @@ import { useAdmin } from "../admin/AdminContext";
 import { nextOffer, fmtDay, festivalFor, FESTIVALS, decorList, darISO } from "../lib/festivals";
 import { parseDelivery } from "../lib/delivery";
 import Kikasha from "../components/Kikasha";
+import MusicDJ from "../components/MusicDJ";
 import OpenClockCard, { OC_CSS } from "../components/OpenClockCard";
 
 /* ═══ THEME SYSTEM ═══ */
@@ -56,7 +57,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-87 · 12 Dec 2026, Kaunta ya mapumziko; kitufe cha Funga + Esc; menyu ya chini kwa laptop; PIN za herufi+tarakimu; ukaguzi wa kina wa oda na kila kichupo";
+const APP_VERSION = "V4.0-88 · 12 Dec 2026, Muziki — wewe ni DJ wa spika ya mgahawani; PIN za herufi+tarakimu; ukaguzi wa kina wa oda na kila kichupo";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1162,6 +1163,7 @@ function LeoTab({onGoTo,flags=[]}) {
 }
 
 /* ═══ TAB 2: INGIZA ═══ */
+function MusicWrap(){const {t}=useT();return <MusicDJ t={t}/>;}
 function KikashaWrap(){const {t,dark}=useT();return <Kikasha t={t} fmt={fmt} dark={dark}/>;}
 function IngizaTab() {
   const {t} = useT();
@@ -6603,6 +6605,7 @@ export default function AdminPage({onExit}) {
     {key:"mahudhurio", icon:"ti-clock-check", label:"Mahudhurio", sub:"Attendance"},
     {key:"pointi", icon:"ti-trophy", label:"Pointi", sub:"Points & Bonus"},
     {key:"kikasha", icon:"ti-inbox", label:"Kikasha", sub:"Sales Inbox"},
+    {key:"muziki", icon:"ti-music", label:"Muziki", sub:"DJ"},
     {key:"malipo", icon:"ti-cash", label:"Malipo", sub:"Staff Pay"},
     {key:"mihuri", icon:"ti-star", label:"Mihuri", sub:"Stamps"},
     {key:"tovuti", icon:"ti-world", label:"Tovuti", sub:"Website"},
@@ -6749,6 +6752,7 @@ export default function AdminPage({onExit}) {
         {tab==="leo"    &&<LeoTab onGoTo={setTab} flags={mixFlags}/>}
         {tab==="ingiza" &&<IngizaTab/>}
         {tab==="kikasha" &&<KikashaWrap/>}
+        {tab==="muziki" &&<MusicWrap/>}
         {tab==="ripoti" &&<RipodiTab/>}
         {tab==="malengo"&&<MalengoTab/>}
         {tab==="akili"  &&<AkiliTab/>}
