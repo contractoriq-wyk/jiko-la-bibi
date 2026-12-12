@@ -9,7 +9,9 @@ const NAV = [
 
 export default function BottomNav({ page, setPage, onCartClick, cartCount }) {
   return (
-    <div style={{
+    <>
+    <style>{"@media (min-width:900px){.jlb-bnav{left:50%!important;right:auto!important;transform:translateX(-50%);width:min(560px,92vw);bottom:78px!important;border:2px solid #D4AF37!important;border-radius:20px;overflow:hidden}}"}</style>
+    <div className="jlb-bnav" role="navigation" aria-label="Menyu kuu / Main" style={{
       position:"fixed", bottom:0, left:0, right:0, zIndex:50,
       background:NAVY2, borderTop:`2px solid ${GOLD}`,
       display:"flex", height:"65px",
@@ -62,5 +64,6 @@ export default function BottomNav({ page, setPage, onCartClick, cartCount }) {
         )}
       </button>
     </div>
+    </>
   );
 }

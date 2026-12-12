@@ -4,6 +4,7 @@ import { useCart } from "../cart/CartContext";
 import { business } from "../data/businessConfig";
 import { formatMoney, whatsappOrderLink } from "../utils/order";
 import { CloseIcon, WhatsAppIcon } from "./Icons";
+import useEscape from "./useEscape";
 import { saveLastOrder, SERVICE_KEY } from "./Showcase";
 import { loadDelivery, deliveryNote } from "../lib/delivery";
 
@@ -48,6 +49,7 @@ function backgroundSaveOrder(cart, total, form) {
 }
 
 export default function CheckoutModal({ onClose }) {
+  useEscape(onClose);
   const { lang, t } = useLang();
   const { cart, total, clearCart } = useCart();
 
@@ -104,7 +106,12 @@ export default function CheckoutModal({ onClose }) {
           <h2 className="font-display text-xl font-bold text-cream">
             {sent ? (lang === "sw" ? "Asante! 🎉" : "Thank you! 🎉") : t("checkout")}
           </h2>
-          <button onClick={onClose} aria-label={lang === "sw" ? "Funga" : "Close"} className="flex h-11 w-11 items-center justify-center text-cream/90 hover:text-gold">
+          <button
+            onClick={onClose}
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-cream/40 px-3 text-sm font-bold text-cream hover:border-gold hover:text-gold"
+            aria-label={lang === "sw" ? "Funga" : "Close"}
+          >
+            <span>{lang === "sw" ? "Funga" : "Close"}</span>
             <CloseIcon />
           </button>
         </div>

@@ -2,10 +2,12 @@ import { useLang } from "../lang/LanguageContext";
 import { useCart } from "../cart/CartContext";
 import { formatMoney } from "../utils/order";
 import { CloseIcon, PlusIcon, MinusIcon } from "./Icons";
+import useEscape from "./useEscape";
 
 export default function CartDrawer({ onClose, onCheckout }) {
   const { lang, t } = useLang();
   const { cart, total, setQty, removeLine, keyOf } = useCart();
+  useEscape(onClose);
 
   return (
     <div
@@ -24,9 +26,10 @@ export default function CartDrawer({ onClose, onCheckout }) {
           </h2>
           <button
             onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center text-cream/70 hover:text-gold -mr-2"
-            aria-label={t("close")}
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-cream/40 px-3 text-sm font-bold text-cream hover:border-gold hover:text-gold"
+            aria-label={lang === "sw" ? "Funga" : "Close"}
           >
+            <span>{lang === "sw" ? "Funga" : "Close"}</span>
             <CloseIcon />
           </button>
         </div>

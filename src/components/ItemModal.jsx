@@ -3,10 +3,12 @@ import { useLang } from "../lang/LanguageContext";
 import { useCart } from "../cart/CartContext";
 import { formatMoney } from "../utils/order";
 import { CloseIcon, PlusIcon, MinusIcon } from "./Icons";
+import useEscape from "./useEscape";
 
 export default function ItemModal({ item, onClose }) {
   const { lang, t } = useLang();
   const { addLine } = useCart();
+  useEscape(onClose);
 
   const [sizeIdx, setSizeIdx] = useState(0);
   const [choiceIdx, setChoiceIdx] = useState(0);
@@ -64,9 +66,10 @@ export default function ItemModal({ item, onClose }) {
           </div>
           <button
             onClick={onClose}
-            className="shrink-0 text-cream/70 hover:text-gold"
-            aria-label={t("close")}
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-cream/40 px-3 text-sm font-bold text-cream hover:border-gold hover:text-gold"
+            aria-label={lang === "sw" ? "Funga" : "Close"}
           >
+            <span>{lang === "sw" ? "Funga" : "Close"}</span>
             <CloseIcon />
           </button>
         </div>
