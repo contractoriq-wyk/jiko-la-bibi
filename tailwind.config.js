@@ -14,7 +14,7 @@ export default {
         gold: {
           DEFAULT: "#d4af37",
           light: "#e8c860",
-          deep: "#b8941f",
+          deep: "#7a5c00",
         },
         cream: {
           DEFAULT: "#fbf4e3",
