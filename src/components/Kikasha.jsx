@@ -3,6 +3,7 @@ import { menu, sections } from "../data/menu";
 import { supabase } from "../lib/supabase";
 import { useAdmin } from "../admin/AdminContext";
 import { darISO } from "../lib/festivals";
+import MonthlyReport from "./MonthlyReport";
 import { buildReview, buildPurchases, sumPurchases, norm, sumLines, toNum } from "../lib/inbox";
 
 const COSTS = [["ingredients", "Malighafi / Ingredients"], ["gas", "Gesi / Gas"], ["walinzi", "Mlinzi-Usafi / Guard-Cleaner"], ["matengenezo", "Matengenezo / Repairs"], ["other", "Nyingine / Other"]];
@@ -142,6 +143,7 @@ export default function Kikasha({ t, fmt, dark }) {
           if (key && l.why !== "tap" && l.why !== "alias" && l.why !== "written" && supabase) supabase.from("inbox_aliases").upsert({ alias: key, item_id: l.itemId, updated_at: new Date().toISOString() }).then(() => {});
         }
         for (const s of rev.spending.filter((x) => x.amount > 0)) await recordCost(s.cat, s.desc || s.cat, s.amount, rev.date, "daily");
+        if (supabase && (rev.lipa > 0 || rev.mkononi > 0)) { try { await supabase.from("day_pay_split").upsert({ biz_date: rev.date, lipa: Math.round(rev.lipa || 0), mkononi: Math.round(rev.mkononi || 0), updated_at: new Date().toISOString() }); } catch (e) { /* split table not created yet */ } }
       }
       if (rev.from) await supabase.from("sales_inbox").update({ status: "done" }).eq("id", rev.from);
       setMsg(["ok", "✓ Imehifadhiwa / Saved"]); setRev(null); load();
@@ -304,6 +306,7 @@ export default function Kikasha({ t, fmt, dark }) {
           <input type="file" accept="image/*" disabled={!!busy} style={{ display: "none" }} onChange={(e) => { pick(e.target.files && e.target.files[0]); e.target.value = ""; }} />
         </label>
       </div>
+      <MonthlyReport t={t} fmt={fmt} />
       <div style={card}>
         <div style={{ fontWeight: 800 }}>🏦 Amana za benki / Bank deposits</div>
         <div style={{ fontSize: 13, margin: "6px 0" }}>Mwezi huu / This month: <b>{fmt(depMonth)}</b></div>
