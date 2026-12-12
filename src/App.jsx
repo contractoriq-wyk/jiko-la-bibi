@@ -394,8 +394,9 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-    <div style={{ minHeight:"100vh", background:"#F9F3E8", paddingBottom: page==="admin" ? 0 : "70px" }}>
+    <div style={{ minHeight:"100vh", background:"#F9F3E8", paddingBottom: page==="admin" ? 0 : "70px" }} className={page==="admin" ? "" : "jlb-app-pad"}>
       <style>{GLOBAL_CSS}</style>
+      <style>{"@media (min-width:900px){.jlb-app-pad{padding-bottom:160px!important}}"}</style>
 
       {/* Staff screen (Msimamizi) has its own header — hide the customer header, cart and bottom bar there */}
       {page!=="admin" && <Header onCartClick={() => setCartOpen(true)} onMenuClick={() => setDrawerOpen(true)} />}
