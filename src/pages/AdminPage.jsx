@@ -56,7 +56,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-84 · 12 Dec 2026, Ramani ya GPS ya kiotomatiki kwenye ombi la kuingia na kwenye rekodi; mameneja wanaingia popote; Ripoti ya mwezi";
+const APP_VERSION = "V4.0-87 · 12 Dec 2026, Kaunta ya mapumziko; kitufe cha Funga + Esc; menyu ya chini kwa laptop; PIN za herufi+tarakimu; ukaguzi wa kina wa oda na kila kichupo";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -416,7 +416,7 @@ function EditModal({type, record, onSave, onDelete, onClose}) {
     onClose();
   }
   return (
-    <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.88)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"0 0 16px"}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+    <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.88)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"0 0 16px"}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
       <div style={{background:t.bg2,border:"1px solid "+t.border,borderRadius:"20px 20px 12px 12px",padding:"18px",width:"100%",maxWidth:480,maxHeight:"85vh",overflowY:"auto",boxShadow:"0 -20px 60px rgba(0,0,0,0.5)"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
           <span style={{fontFamily:"Georgia,serif",fontSize:15,fontWeight:700,color:t.gold}}>{isSale?"Edit Sale / Hariri Mauzo":"Edit Expense / Hariri Gharama"}</span>
@@ -686,7 +686,7 @@ function ReportPreviewModal({text, onClose}) {
   const {t} = useT();
   if(!text) return null;
   return (
-    <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.85)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"0 0 16px"}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+    <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.85)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"0 0 16px"}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
       <div style={{background:t.bg2,border:"1px solid "+t.border,borderRadius:"20px 20px 12px 12px",padding:18,width:"100%",maxWidth:480,maxHeight:"80vh",display:"flex",flexDirection:"column"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
           <span style={{fontFamily:"Georgia,serif",fontSize:15,fontWeight:700,color:t.gold}}>Ona Kabla ya Kutuma / Preview</span>
@@ -853,12 +853,15 @@ function GpsMap({lat,lng,acc,h=150}){
   for(let j=0;j<3;j++) for(let i=0;i<5;i++) tiles.push([x0+i,y0+j,i,j]);
   const label="Ramani ya mahali simu ilipokuwa / Map of where the phone was"+(acc?" (±"+Math.round(acc)+" m)":"");
   return (
-    <div role="img" aria-label={label} style={{position:"relative",height:h,borderRadius:10,overflow:"hidden",background:"#dfe6e9",marginTop:8,border:"1px solid rgba(0,0,0,.2)"}}>
+    <div style={{position:"relative",marginTop:8}}>
+    <div role="img" aria-label={label} style={{position:"relative",height:h,borderRadius:10,overflow:"hidden",background:"#dfe6e9",border:"1px solid rgba(0,0,0,.2)"}}>
       <div style={{position:"absolute",left:"50%",top:h/2,width:0,height:0}}>
-        {tiles.map(([tx,ty,i,j])=>(<img key={i+"-"+j} alt="" loading="lazy" referrerPolicy="no-referrer" src={"https://tile.openstreetmap.org/"+z+"/"+tx+"/"+ty+".png"} width={256} height={256} style={{position:"absolute",left:Math.round((tx-x)*256),top:Math.round((ty-y)*256),display:"block",maxWidth:"none"}}/>))}
+        {tiles.map(([tx,ty,i,j])=>(<img key={i+"-"+j} alt="" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" src={"https://tile.openstreetmap.org/"+z+"/"+tx+"/"+ty+".png"} width={256} height={256} style={{position:"absolute",left:Math.round((tx-x)*256),top:Math.round((ty-y)*256),display:"block",maxWidth:"none"}}/>))}
       </div>
       <div aria-hidden="true" style={{position:"absolute",left:"50%",top:h/2,transform:"translate(-50%,-100%)",fontSize:30,lineHeight:1,filter:"drop-shadow(0 2px 2px rgba(0,0,0,.5))"}}>📍</div>
-      <div style={{position:"absolute",right:0,bottom:0,background:"rgba(255,255,255,.85)",color:"#222",fontSize:9,fontFamily:"sans-serif",padding:"1px 5px"}}>© OpenStreetMap{acc?" · ±"+Math.round(acc)+" m":""}</div>
+
+    </div>
+      <div style={{position:"absolute",right:1,bottom:1,borderRadius:"6px 0 8px 0",background:"rgba(255,255,255,.85)",color:"#222",fontSize:9,fontFamily:"sans-serif",padding:"1px 5px"}}>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style={{color:"#222"}}>OpenStreetMap</a>{acc?" · ±"+Math.round(acc)+" m":""}</div>
     </div>);
 }
 
@@ -1133,7 +1136,7 @@ function LeoTab({onGoTo,flags=[]}) {
       )}
       {editRec&&<EditModal type={editType} record={editRec} onSave={editType==="sale"?updateSale:updateCost} onDelete={editType==="sale"?deleteSale:deleteCost} onClose={()=>setEditRec(null)}/>}
       {previewText && (
-        <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.85)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"0 0 16px"}} onClick={e=>{if(e.target===e.currentTarget)setPreviewText(null);}}>
+        <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.85)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"0 0 16px"}} onClick={e=>{if(e.target===e.currentTarget)setPreviewText(null);}}>
           <div style={{background:t.bg2,border:"1px solid "+t.border,borderRadius:"20px 20px 12px 12px",padding:18,width:"100%",maxWidth:480,maxHeight:"80vh",display:"flex",flexDirection:"column"}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
               <span style={{fontFamily:"Georgia,serif",fontSize:15,fontWeight:700,color:t.gold}}>Ona Ripoti Kabla ya Kutuma / Preview</span>
@@ -1518,6 +1521,7 @@ function AttendanceTab(){
   const [rem,setRem]=useState({});               // staff id -> true when a manager may clock in from anywhere
   const [remOk,setRemOk]=useState(true);         // false until the remote-approval SQL has been run
   const [waIn,setWaIn]=useState("");
+  const [brkMin,setBrkMin]=useState(30);          // how long a break may last; staff see a countdown
   const [mapOpen,setMapOpen]=useState({});        // shift key -> true while its GPS map is shown
   const flash=(ok,msg)=>{ setNote({ok,msg}); clearTimeout(noteT.current); noteT.current=setTimeout(()=>setNote(null),ok?4000:9000); };
   const inp={width:"100%",boxSizing:"border-box",padding:"10px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14,marginBottom:8};
@@ -1540,6 +1544,7 @@ function AttendanceTab(){
       setPins(new Set((p.data||[]).map(x=>String(x.staff_id)))); setRows(l.data||[]);
       try{ const m=await supabase.from("staff_members").select("id,remote_ok"); if(m.error){ setRemOk(false); } else { setRemOk(true); const o={}; (m.data||[]).forEach(x=>{ if(x.remote_ok) o[String(x.id)]=true; }); setRem(o); } }catch{ setRemOk(false); }
       if(s&&s.owner_wa!=null) setWaIn(String(s.owner_wa||""));
+      if(s&&s.break_minutes!=null) setBrkMin(Number(s.break_minutes)||30);
       try{ const br=await supabase.from("attendance_breaks").select("*").gte("started_at",since).order("started_at",{ascending:false}).limit(1500); if(br.error){ setBrOk(false); setBreaks([]); } else { setBrOk(true); setBreaks(br.data||[]); } }catch{ setBrOk(false); setBreaks([]); }
     }catch(e){ setErr(String(e.message||e)); setRows([]); }
   }
@@ -1548,6 +1553,12 @@ function AttendanceTab(){
     const on=!rem[String(st.id)]; setBusy(true);
     try{ const supabase=await sb(); const {error}=await supabase.from("staff_members").update({remote_ok:on}).eq("id",st.id); if(error) throw error; setRem(p=>({...p,[String(st.id)]:on})); flash(true,on?"✓ "+st.name.split(" ")[0]+" sasa anaweza kuingia popote / can now clock in from anywhere":"✓ "+st.name.split(" ")[0]+" lazima awe mgahawani / must be at the restaurant"); }
     catch(e){ flash(false,"✗ "+String(e.message||e)+" — endesha SQL ya Mahudhurio / run the Attendance SQL"); }
+    setBusy(false);
+  }
+  async function saveBrk(m){
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("attendance_settings").update({break_minutes:m}).eq("id","main"); if(error) throw error; setBrkMin(m); flash(true,"✓ Mapumziko sasa ni dakika "+m+" / Break is now "+m+" min"); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)+" — endesha SQL ya Mapumziko / run the Break SQL"); }
     setBusy(false);
   }
   async function saveWa(){
@@ -1585,8 +1596,8 @@ function AttendanceTab(){
   async function saveRadius(r){ setRadius(r); if(!configured) return; try{ const supabase=await sb(); await supabase.from("attendance_settings").update({radius_m:r,updated_at:new Date().toISOString()}).eq("id","main"); flash(true,"✓ Umbali ruhusa: mita "+r); }catch(e){ flash(false,"✗ "+String(e.message||e)); } }
   const rndPin=()=>String(10000+Math.floor(Math.random()*90000)); // 5 digits: the PIN alone identifies a person, so longer is safer
   async function setPin(s){
-    const pin=pinVal.replace(/\D/g,"");
-    if(!/^\d{4,6}$/.test(pin)){ flash(false,"✗ PIN iwe tarakimu 4 hadi 6 / PIN must be 4–6 digits"); return; }
+    const pin=pinVal.replace(/[^A-Za-z0-9]/g,"").toUpperCase();
+    if(!/^[A-Z0-9]{4,8}$/.test(pin)){ flash(false,"✗ PIN iwe herufi/tarakimu 4 hadi 8 (A–Z, 0–9) / PIN must be 4–8 letters or digits"); return; }
     setBusy(true);
     try{ const supabase=await sb(); const {error}=await supabase.rpc("attendance_set_pin",{p_staff_id:String(s.id),p_pin:pin}); if(error) throw error; setShown({id:s.id,name:s.name,phone:s.phone,pin}); setPinFor(null); setPinVal(""); await load(); }
     catch(e){ const m=String(e.message||e); if(/PIN_TAKEN/.test(m)){ setPinVal(rndPin()); flash(false,"✗ PIN hii tayari inatumiwa na mtu mwingine. Nimekupa nyingine — bonyeza Hifadhi tena. / That PIN is already used by someone else. I picked a new one — tap Save again."); } else flash(false,/function|schema cache|does not exist/i.test(m)?"✗ Endesha migration_pin_only.sql kwenye Supabase kwanza / Run migration_pin_only.sql first":"✗ "+m); }
@@ -1647,7 +1658,7 @@ function AttendanceTab(){
     setBusy(false);
   }
   const detailSheet=detail&&(
-    <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{ if(e.target===e.currentTarget) setDetail(null); }}>
+    <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{ if(e.target===e.currentTarget) setDetail(null); }}>
       <div style={{background:t.bg2||t.bg,borderRadius:"20px 20px 0 0",padding:"16px 14px 22px",width:"100%",maxWidth:520,maxHeight:"88vh",overflowY:"auto",boxShadow:"0 -10px 40px rgba(0,0,0,0.4)"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:8}}>
           <div style={{fontFamily:"Georgia,serif",fontSize:18,fontWeight:700,color:t.gold,minWidth:0,overflowWrap:"anywhere"}}>👤 {dName}</div>
@@ -1792,6 +1803,12 @@ function AttendanceTab(){
       </Card>
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("☕ MUDA WA MAPUMZIKO / BREAK LENGTH")}
+        <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Mfanyakazi akianza mapumziko, simu yake inaonyesha kaunta inayoshuka hadi saa ya kurudi. / When staff start a break, their phone shows a countdown to the time they should be back.</p>
+        <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{[15,20,30,45,60].map(m=><button key={m} disabled={busy} onClick={()=>saveBrk(m)} aria-pressed={brkMin===m} style={pill(brkMin===m,t.gold)}>{m} dak</button>)}</div>
+      </Card>
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
         {head("📲 NAMBA YAKO YA WHATSAPP / YOUR WHATSAPP")}
         {!remOk&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,margin:"0 0 8px",lineHeight:1.5}}>⚙️ Endesha SQL mpya ya Mahudhurio kwenye Supabase mara moja. / Run the new Attendance SQL in Supabase once.</p>}
         <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Mfanyakazi akiomba idhini ya kuingia akiwa mbali, ombi linakuja hapa kwenye app (kadi ya dhahabu juu) na unaidhinisha kwa kugusa mara moja. Kitufe cha kumkumbusha kwa WhatsApp kitaenda kwenye namba hii. Weka na msimbo wa nchi, mf. 1443… au 255…. / A far-away clock-in request appears here in the app (gold card at the top) — one tap to approve. The reminder button goes to this number; include the country code.</p>
@@ -1814,11 +1831,11 @@ function AttendanceTab(){
             {remOk&&<button disabled={busy} onClick={()=>toggleRem(s)} aria-pressed={!!rem[String(s.id)]} style={{...pill(!!rem[String(s.id)],t.bl),marginTop:6}}>{rem[String(s.id)]?"🧭 Meneja: anaweza kuingia popote ✓ / Manager: any place ✓":"🧭 Ruhusu kuingia popote (meneja) / Allow from anywhere (manager)"}</button>}
             {pinFor===s.id&&(<div style={{marginTop:8}}>
               <div style={{display:"flex",gap:8}}>
-                <input value={pinVal} onChange={e=>setPinVal(e.target.value.replace(/\D/g,"").slice(0,6))} inputMode="numeric" style={{...inp,marginBottom:0,letterSpacing:4,fontWeight:700}}/>
+                <input value={pinVal} onChange={e=>setPinVal(e.target.value.replace(/[^A-Za-z0-9]/g,"").toUpperCase().slice(0,8))} inputMode="text" autoCapitalize="characters" autoComplete="off" aria-label="PIN mpya / New PIN" style={{...inp,marginBottom:0,letterSpacing:4,fontWeight:700}}/>
                 <button onClick={()=>setPinVal(rndPin())} style={pill(false,t.bl)}>🎲</button>
                 <button disabled={busy} onClick={()=>setPin(s)} style={pill(true,t.gr)}>Hifadhi</button>
               </div>
-              <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"4px 0 0"}}>Tarakimu 4–6. Tuma kwa mfanyakazi kupitia WhatsApp baada ya kuhifadhi. / 4–6 digits. Send it to them on WhatsApp after saving.</p>
+              <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"4px 0 0"}}>Herufi au tarakimu 4–8 (mf. ML2746). Tuma kwa mfanyakazi kupitia WhatsApp baada ya kuhifadhi. / 4–8 letters or digits (e.g. ML2746). Send it to them on WhatsApp after saving.</p>
             </div>)}
             {shown&&shown.id===s.id&&(<div style={{marginTop:8,padding:"10px 12px",borderRadius:10,background:t.gr+"18",border:"1px solid "+t.gr+"55"}}>
               <div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,fontWeight:700}}>✓ PIN ya {s.name.split(" ")[0]}: <span style={{letterSpacing:3,fontSize:16}}>{shown.pin}</span></div>
@@ -4760,7 +4777,7 @@ function RiderSheet({o,onClose,onSent}){
   const url=(num?"https://wa.me/"+num:"https://wa.me/")+"?text="+encodeURIComponent(text);
   const chip=(act)=>({fontFamily:"sans-serif",fontSize:12,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(act?t.gold:t.border),background:act?t.gold+"22":"transparent",color:act?t.gold:t.dim});
   return (
-    <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
+    <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
       <div role="dialog" aria-label="Mwite dereva / Call a rider" style={{background:t.bg2||t.bg,borderRadius:"20px 20px 0 0",padding:"16px 14px 22px",width:"100%",maxWidth:520,maxHeight:"min(90vh,90dvh)",overflowY:"auto",boxShadow:"0 -10px 40px rgba(0,0,0,0.4)",fontFamily:"sans-serif",color:t.text}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:6}}>
           <div style={{fontFamily:"Georgia,serif",fontSize:18,fontWeight:700,color:t.gold}}>🛵 Mwite dereva / Call a rider</div>
@@ -4820,7 +4837,7 @@ function FollowSheet({o,onClose,onSent}){
   const wa=num?"https://wa.me/"+num+"?text="+encodeURIComponent(text):"";
   const sendWA=()=>{ if(!wa) return; window.open(wa,"_blank"); onSent(o.id); };
   return (
-    <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
+    <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:250,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
       <div style={{background:t.bg2||t.bg,borderRadius:"20px 20px 0 0",padding:"16px 14px 22px",width:"100%",maxWidth:520,maxHeight:"90vh",overflowY:"auto",boxShadow:"0 -10px 40px rgba(0,0,0,0.4)",fontFamily:"sans-serif",color:t.text}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:6}}>
           <div style={{fontFamily:"Georgia,serif",fontSize:18,fontWeight:700,color:t.gold,minWidth:0,overflowWrap:"anywhere"}}>💬 {nm||"Mteja"}</div>
@@ -6238,7 +6255,7 @@ function AdvisorTab(){
 
       <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
         {status&&ADV_PROVIDERS.map(p=>{ const ok=configured.includes(p.k); return <button key={p.k} onClick={()=>{ if(!ok) setShowSetup(true); }} title={ok?p.name+" imeunganishwa":"Unganisha "+p.name} style={{background:ok?p.c+"1f":"transparent",border:"1px solid "+(ok?p.c+"77":t.border),color:ok?p.c:t.dim2,borderRadius:99,padding:"4px 9px",fontSize:10.5,fontWeight:700,cursor:ok?"default":"pointer"}}>{ok?"✓ ":"+ "}{p.name}</button>; })}
-        <label style={{display:"flex",alignItems:"center",gap:5,fontFamily:"sans-serif",fontSize:10.5,color:t.text,cursor:"pointer",marginLeft:"auto"}}><input type="checkbox" checked={useData} onChange={e=>setUseData(e.target.checked)}/> 📊 Takwimu zangu / My numbers</label>
+        <label style={{display:"flex",alignItems:"center",gap:6,fontFamily:"sans-serif",fontSize:11,color:t.text,cursor:"pointer",marginLeft:"auto",minHeight:36,padding:"4px 2px"}}><input type="checkbox" checked={useData} onChange={e=>setUseData(e.target.checked)} style={{width:24,height:24,flex:"none"}}/> 📊 Takwimu zangu / My numbers</label>
         <span style={{flexBasis:"100%",fontFamily:"sans-serif",fontSize:9.5,color:t.dim2,textAlign:"right"}}>{hist.state==="loading"?"📚 Inapakia historia… / Loading history…":hist.state==="ok"?"📚 Historia: "+(hist.from||"—")+" → leo / today · "+hist.n+" mauzo / sales":"📚 Historia haikupakiwa — natumia ilichopakiwa / history not loaded, using what is loaded"}</span>
         {status&&status.cap!=null&&<span style={{flexBasis:"100%",fontFamily:"sans-serif",fontSize:9.5,color:t.dim2,textAlign:"right"}}>Leo / Today: {status.used==null?"—":status.used}/{status.cap}</span>}
       </div>
@@ -6546,6 +6563,11 @@ function ChuoTab() {
 export default function AdminPage({onExit}) {
   const {synced,lastSyncedAt,session,authReady,authEnabled,signOut,signIn,allSales:rootSales,customItems:rootCustom,fetchRange:rootFetch,saveNote,orders:rootOrders} = useAdmin();
   // Glowing Chakula-vs-Vinywaji alerts: load the last ~16 days once signed in, then compute flags
+  // Escape closes the top-most popup (every popup backdrop is marked data-modal-bd)
+  useEffect(()=>{
+    const h=(e)=>{ if(e.key!=="Escape") return; const all=document.querySelectorAll("[data-modal-bd]"); if(!all.length) return; e.preventDefault(); all[all.length-1].click(); };
+    window.addEventListener("keydown",h); return ()=>window.removeEventListener("keydown",h);
+  },[]);
   const uid=session?.user?.id||"";
   useEffect(()=>{ if(!uid) return; const d=new Date(today()+"T12:00:00"); d.setDate(d.getDate()-16); rootFetch(dateStrET(d),today()); },[uid]);
   const mixFlags=useMemo(()=>[...spiritsTodayFlag(rootSales||[],rootCustom||[]),...buildMixFlags(computeWeekCmp(rootSales||[],rootCustom||[]))],[rootSales,rootCustom]);
@@ -6692,7 +6714,7 @@ export default function AdminPage({onExit}) {
           </button>
         </div>
         {showMore && (
-          <div style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:200,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{if(e.target===e.currentTarget){setShowMore(false);setArrange(false);}}}>
+          <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:200,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{if(e.target===e.currentTarget){setShowMore(false);setArrange(false);}}}>
             <div style={{background:t.bg2,borderRadius:"20px 20px 0 0",padding:"0 14px calc(24px + env(safe-area-inset-bottom,0px))",width:"100%",maxWidth:520,maxHeight:"min(calc(100vh - 12px), calc(100dvh - 12px))",overflowY:"auto",overscrollBehavior:"contain",WebkitOverflowScrolling:"touch",boxSizing:"border-box",boxShadow:"0 -10px 40px rgba(0,0,0,0.4)"}}>
               <div style={{position:"sticky",top:0,zIndex:2,background:t.bg2,padding:"18px 0 8px",margin:"0 -14px 4px",paddingLeft:14,paddingRight:14}}>
               <div style={{width:36,height:4,background:t.border,borderRadius:99,margin:"-8px auto 12px"}}/>
