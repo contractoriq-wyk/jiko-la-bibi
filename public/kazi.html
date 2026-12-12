@@ -48,6 +48,12 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
 .pg span{font-size:10px;color:rgba(11,31,69,.74)}
 .rw{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:7px 0;border-bottom:1px solid rgba(11,31,69,.08)}
 .rw i{font-style:normal;font-weight:800;white-space:nowrap}
+.cd{margin:12px 0;border-radius:16px;padding:14px 10px;text-align:center;background:#FFF8E1;border:2px solid #D4AF37;color:#0B1F45}
+.cd .cl{font-size:12px;font-weight:800;letter-spacing:.4px;text-transform:uppercase}
+.cd .cn{font-family:Georgia,serif;font-size:56px;line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums;margin:4px 0}
+.cd .cs{font-size:13px;line-height:1.5}
+.cd.up{background:#E6F4EA;border-color:#0F766E}
+.cd.late{background:#FDE8E8;border-color:#B42318;color:#7A1B12}
 .bk{background:none;border:none;color:#0B1F45;font-weight:700;font-size:13px;cursor:pointer;margin-top:12px;text-decoration:underline}
 </style>
 </head>
@@ -67,6 +73,7 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
     <div id="ident" class="hide">
       <div class="idn"><div class="hi">👋</div><div class="nm" id="idName"></div><div class="q">Je, ni wewe? / Is this you?</div></div>
       <button id="act" class="go">🟢 INGIA KAZINI / CLOCK IN</button>
+      <div id="cdHost"></div>
       <button id="brk" class="pt hide" type="button"></button>
       <div style="text-align:center"><button id="nm" class="bk" type="button">← Si mimi / Not me</button></div>
     </div>
@@ -95,7 +102,32 @@ function refreshBtn(){
   var a=$("act");a.disabled=false;a.className="go"+(curIn?" out":"");
   a.textContent=curIn?"🔴 TOKA KAZINI / CLOCK OUT":"🟢 INGIA KAZINI / CLOCK IN";
 }
+var cdT=null;
+function hm(ms){return new Date(ms).toLocaleTimeString("en-US",{timeZone:"Africa/Dar_es_Salaam",hour:"numeric",minute:"2-digit"})}
+function stopCd(){if(cdT){clearInterval(cdT);cdT=null}}
+// Break countdown: counts down to the time the person should be back; goes green at zero, red when late.
+function startCd(el,startIso,nowIso,mins){
+  stopCd();
+  var skew=nowIso?Date.now()-new Date(nowIso).getTime():0; // phone clock vs server clock
+  var end=new Date(startIso).getTime()+mins*60000;
+  el.innerHTML='<div class="cd" id="cdBox"><div class="cl" id="cdL"></div><div class="cn" id="cdN" aria-hidden="true">--:--</div><div class="cs" id="cdS"></div><div class="sr" id="cdA" role="status" aria-live="polite" style="position:absolute;left:-9999px"></div></div>';
+  var done=false,last="";
+  function tick(){
+    var left=Math.round((end-(Date.now()-skew))/1000),box=$("cdBox");if(!box){stopCd();return}
+    var a=Math.abs(left),m=Math.floor(a/60),sec=a%60,txt=(m<10?"0":"")+m+":"+(sec<10?"0":"")+sec;
+    $("cdN").textContent=(left<0?"+":"")+txt;
+    if(left>0){box.className="cd";$("cdL").textContent="Rudi baada ya / Return in";$("cdS").innerHTML="Rudi kazini saa <b>"+hm(end)+"</b> (TZ) · Be back at <b>"+hm(end)+"</b>"}
+    else if(left>-300){box.className="cd up";$("cdL").textContent="✅ Muda umeisha — rudi sasa / Time is up — return now";$("cdS").textContent="Weka PIN yako, bonyeza MALIZA MAPUMZIKO. / Enter your PIN, tap END BREAK."}
+    else{box.className="cd late";$("cdL").textContent="⚠️ Umechelewa / You are late";$("cdS").textContent="Rudi kazini haraka. / Please return to work now."}
+    if(left<=0&&!done){done=true;try{if(navigator.vibrate)navigator.vibrate([300,150,300,150,600])}catch(e){}$("cdA").textContent="Muda wa mapumziko umeisha. Break time is up."}
+  }
+  tick();cdT=setInterval(tick,1000);
+}
 var curBrk=null; // null = unknown / break feature not installed; {on:boolean}
+function showCdIdent(x){
+  var h=$("cdHost");if(!h)return;
+  if(x&&x.on_break&&x.since){startCd(h,x.since,x.now,Number(x.break_min)||30)}else{stopCd();h.innerHTML=""}
+}
 function setBrk(){
   var b=$("brk");if(!b)return;
   if(!curIn||curBrk===null){b.classList.add("hide");return}
@@ -104,7 +136,7 @@ function setBrk(){
 }
 function showIdent(on){
   $("pinBox").classList.toggle("hide",!!on);$("ident").classList.toggle("hide",!on);
-  if(!on){curPin="";curIn=false;curBrk=null;$("msg").innerHTML="";}
+  if(!on){curPin="";curIn=false;curBrk=null;$("msg").innerHTML="";stopCd();var ch=$("cdHost");if(ch)ch.innerHTML=""}
   refreshBtn();setBrk();
 }
 function verify(){
@@ -115,7 +147,7 @@ function verify(){
   rpc("attendance_peek_pin",{p_pin:pin}).then(function(r){
     busy=false;
     if(r&&r.ok){curPin=pin;curIn=!!r.in;curBrk=null;$("idName").textContent=r.name;$("pin").value="";showIdent(true);
-      if(curIn){rpc("attendance_break_pin",{p_pin:pin,p_dry:true}).then(function(x){if(x&&x.ok&&curPin===pin){curBrk={on:!!x.on_break};setBrk()}}).catch(function(){})}
+      if(curIn){rpc("attendance_break_pin",{p_pin:pin,p_dry:true}).then(function(x){if(x&&x.ok&&curPin===pin){curBrk={on:!!x.on_break};setBrk();showCdIdent(x)}}).catch(function(){})}
       return}
     refreshBtn();var c=r&&r.code;
     if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
@@ -224,7 +256,8 @@ function doBreak(){
       curPin="";$("pin").value="";
       var st=r.action==="start";
       $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
-      d.innerHTML='<div class="ok"><div class="big">'+(st?"☕":"💪")+'</div><h2>'+(st?"Mapumziko yameanza / Break started":"Umerudi kazini / Back from break")+'</h2><p><b>'+esc(r.name)+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+'<br>'+(st?"Pumzika dakika 30. Ukirudi, weka PIN tena na ubonyeze MALIZA MAPUMZIKO.<br>Take 30 minutes. When you are back, enter your PIN again and tap END BREAK.":"Umepumzika dakika "+(r.minutes==null?"?":r.minutes)+". Asante! / You rested "+(r.minutes==null?"?":r.minutes)+" min. Thanks!")+'</p></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
+      d.innerHTML='<div class="ok"><div class="big">'+(st?"☕":"💪")+'</div><h2>'+(st?"Mapumziko yameanza / Break started":"Umerudi kazini / Back from break")+'</h2><p><b>'+esc(r.name)+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+'<br>'+(st?"Pumzika dakika "+(r.break_min||30)+". Ukirudi, weka PIN tena na ubonyeze MALIZA MAPUMZIKO.<br>Take "+(r.break_min||30)+" minutes. When you are back, enter your PIN again and tap END BREAK.":"Umepumzika dakika "+(r.minutes==null?"?":r.minutes)+". Asante! / You rested "+(r.minutes==null?"?":r.minutes)+" min. Thanks!")+'</p></div><div id="cdDone"></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
+      if(st)startCd($("cdDone"),r.at,r.now,Number(r.break_min)||30);
       return;
     }
     setBrk();var c=r&&r.code;
