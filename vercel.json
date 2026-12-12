@@ -19,6 +19,10 @@
     {
       "source": "/maoni",
       "destination": "/maoni.html"
+    },
+    {
+      "source": "/muziki",
+      "destination": "/muziki.html"
     }
   ]
 }
