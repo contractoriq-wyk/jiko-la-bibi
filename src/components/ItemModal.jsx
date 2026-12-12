@@ -48,6 +48,7 @@ export default function ItemModal({ item, onClose }) {
       onClick={onClose}
     >
       <div
+        role="dialog" aria-modal="true" aria-label={item && item.name ? (item.name.sw || item.name.en || "Chagua") : "Chagua"}
         className="w-full max-w-md animate-fade-up overflow-hidden rounded-t-2xl bg-cream sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -130,7 +131,8 @@ export default function ItemModal({ item, onClose }) {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
-                className="grid h-9 w-9 place-items-center rounded-full bg-navy text-gold disabled:opacity-40"
+                aria-label="Punguza / Decrease"
+                className="grid h-11 w-11 place-items-center rounded-full bg-navy text-gold disabled:opacity-40"
                 disabled={qty <= 1}
               >
                 <MinusIcon />
@@ -140,7 +142,8 @@ export default function ItemModal({ item, onClose }) {
               </span>
               <button
                 onClick={() => setQty((q) => q + 1)}
-                className="grid h-9 w-9 place-items-center rounded-full bg-navy text-gold"
+                aria-label="Ongeza / Increase"
+                className="grid h-11 w-11 place-items-center rounded-full bg-navy text-gold"
               >
                 <PlusIcon />
               </button>

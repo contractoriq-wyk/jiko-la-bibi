@@ -107,7 +107,7 @@ export function OrderAgain() {
   return (
     <div style={{ padding:"14px 0 4px" }}>
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, margin:"0 14px 8px" }}>
-        <h3 style={{ margin:0, fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Agiza Tena" : "Order Again"}</h3>
+        <h2 style={{ margin:0, fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Agiza Tena" : "Order Again"}</h2>
         <button onClick={() => { try { localStorage.removeItem(LAST_KEY); } catch (e) {} setLines([]); }}
           aria-label={lang === "sw" ? "Futa orodha ya Agiza Tena" : "Clear Order Again list"}
           style={{ background:"transparent", border:"1px solid rgba(11,31,69,0.35)", color:"rgba(11,31,69,0.78)", borderRadius:99, padding:"7px 14px", minHeight:36, fontFamily:"sans-serif", fontSize:12, fontWeight:700, cursor:"pointer" }}>
@@ -320,14 +320,14 @@ export function Favorites({ onPick }) {
 
   return (
     <div style={{ padding:"10px 14px 4px" }}>
-      <h3 style={{ margin:"0 0 2px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Vipendwa vya Wateja" : "Crowd Favorites"}</h3>
+      <h2 style={{ margin:"0 0 2px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Vipendwa vya Wateja" : "Crowd Favorites"}</h2>
       <p style={{ margin:"0 0 10px", fontFamily:"sans-serif", fontSize:11.5, color:"rgba(11,31,69,0.72)" }}>
         {fromAkili ? (lang === "sw" ? "Vinavyonunuliwa zaidi wiki hizi" : "What our guests order most lately") : (lang === "sw" ? "Mapishi ya Bibi yanayopendwa" : "Bibi's most-loved plates")}
       </p>
       <Marquee count={food.length} cardW={156} speed={30} render={(i, dup) => { const f = food[i]; return (
           <button onClick={() => f.menu && onPick(f.menu)} tabIndex={dup ? -1 : 0} style={{ width:"100%", textAlign:"left", background:"#fff", border:"1px solid rgba(212,175,55,0.22)", borderRadius:14, padding:0, cursor:"pointer", overflow:"hidden", boxShadow:"0 2px 10px rgba(11,31,69,0.08)", position:"relative", display:"flex", flexDirection:"column" }}>
             <div style={{ aspectRatio:"1 / 1", background:"#F9F3E8", display:"grid", placeItems:"center", fontSize:44, overflow:"hidden", position:"relative" }}>
-              {f.photo ? <img src={f.photo} alt={dup ? "" : f.name[lang]} loading="lazy" draggable={false} style={{ width:"100%", height:"100%", objectFit:"cover", display:"block" }} onError={e => { e.target.style.display = "none"; }} /> : f.emoji}
+              {f.photo ? <img src={f.photo} alt="" loading="lazy" draggable={false} style={{ width:"100%", height:"100%", objectFit:"cover", display:"block" }} onError={e => { e.target.style.display = "none"; }} /> : f.emoji}
               {fromAkili && !f.pad && f.rank <= 3 && (
                 <span style={{ position:"absolute", top:8, left:8, background:GOLD, color:NAVY2, fontFamily:"sans-serif", fontWeight:900, fontSize:10.5, padding:"3px 8px", borderRadius:99, boxShadow:"0 1px 6px rgba(0,0,0,0.25)" }}>
                   {f.rank === 1 ? "🔥 #1" : "#" + f.rank}

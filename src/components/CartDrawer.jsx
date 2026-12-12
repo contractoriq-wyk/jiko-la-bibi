@@ -13,6 +13,7 @@ export default function CartDrawer({ onClose, onCheckout }) {
       onClick={onClose}
     >
       <div
+        role="dialog" aria-modal="true" aria-label="Oda yako / Your order"
         className="flex h-full w-full max-w-md animate-slide-in flex-col bg-cream shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -23,7 +24,7 @@ export default function CartDrawer({ onClose, onCheckout }) {
           </h2>
           <button
             onClick={onClose}
-            className="text-cream/70 hover:text-gold"
+            className="flex h-11 w-11 items-center justify-center text-cream/70 hover:text-gold -mr-2"
             aria-label={t("close")}
           >
             <CloseIcon />
@@ -82,7 +83,8 @@ export default function CartDrawer({ onClose, onCheckout }) {
                           ? removeLine(key)
                           : setQty(key, line.qty - 1)
                       }
-                      className="grid h-7 w-7 place-items-center rounded-full bg-navy/10 text-navy hover:bg-navy hover:text-gold"
+                      aria-label="Punguza / Decrease"
+                      className="grid h-10 w-10 place-items-center rounded-full bg-navy/10 text-navy hover:bg-navy hover:text-gold"
                     >
                       <MinusIcon width={14} height={14} />
                     </button>
@@ -91,7 +93,8 @@ export default function CartDrawer({ onClose, onCheckout }) {
                     </span>
                     <button
                       onClick={() => setQty(key, line.qty + 1)}
-                      className="grid h-7 w-7 place-items-center rounded-full bg-navy/10 text-navy hover:bg-navy hover:text-gold"
+                      aria-label="Ongeza / Increase"
+                      className="grid h-10 w-10 place-items-center rounded-full bg-navy/10 text-navy hover:bg-navy hover:text-gold"
                     >
                       <PlusIcon width={14} height={14} />
                     </button>

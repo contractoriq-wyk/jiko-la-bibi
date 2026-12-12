@@ -96,6 +96,7 @@ export default function CheckoutModal({ onClose }) {
       onClick={onClose}
     >
       <div
+        role="dialog" aria-modal="true" aria-label={lang === "sw" ? "Kamilisha oda" : "Complete your order"}
         className="w-full max-w-md overflow-hidden rounded-t-2xl bg-cream sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >

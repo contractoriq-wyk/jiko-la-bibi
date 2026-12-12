@@ -101,7 +101,7 @@ function StampCard() {
                 const on = i < shown;
                 return (
                   <div key={i} style={{ aspectRatio:"1 / 1", borderRadius:"50%", display:"grid", placeItems:"center", fontSize:17, fontWeight:900, fontFamily:"sans-serif",
-                    background: on ? "linear-gradient(135deg,#E8C547,#B8860B)" : "rgba(11,31,69,0.05)", color: on ? NAVY2 : "rgba(11,31,69,0.25)",
+                    background: on ? "linear-gradient(135deg,#E8C547,#B8860B)" : "rgba(11,31,69,0.05)", color: on ? NAVY2 : "rgba(11,31,69,0.66)",
                     border: on ? "2px solid #8B6209" : "2px dashed rgba(11,31,69,0.22)", boxShadow: on ? "0 2px 6px rgba(139,98,9,0.35)" : "none" }}>
                     {on ? "★" : i + 1}
                   </div>
@@ -236,7 +236,7 @@ export default function RewardsPage({ goMenu }) {
         <FestivalOffer />
         <StampCard />
 
-        <h3 style={{ margin:"18px 0 10px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Ofa za Sasa" : "Current Offers"}</h3>
+        <h2 style={{ margin:"18px 0 10px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Ofa za Sasa" : "Current Offers"}</h2>
 
         {offers === null && <p style={{ fontFamily:"sans-serif", fontSize:13, color:"rgba(11,31,69,0.72)" }}>…</p>}
 
