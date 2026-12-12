@@ -139,8 +139,42 @@ function getFix(){
 }
 function showMsg(cls,html){$("msg").innerHTML='<div class="msg '+cls+'">'+html+'</div>'}
 function waLink(nm,dist){
-  var t="Habari, naomba idhini ya mahudhurio. Jina: "+(nm||"")+". Niko mgahawani lakini mfumo unasema nipo mita "+dist+" kutoka mahali. / Please approve my attendance. I am at the restaurant but the system says I am "+dist+" m away.";
+  var t="Habari, nimetuma ombi la idhini ya mahudhurio kwenye mfumo. Jina: "+(nm||"")+(dist?". Mfumo unasema nipo mita "+dist+" kutoka mahali":"")+". Tafadhali fungua Msimamizi → Mahudhurio uidhinishe. / I sent an attendance approval request in the system. Please open it and approve.";
   return "https://wa.me/"+OWNER_WA+"?text="+encodeURIComponent(t);
+}
+var lastFix=null,pollT=null,tooFar=null;
+try{rpc("attendance_contact",{}).then(function(c){if(c&&c.owner_wa)OWNER_WA=c.owner_wa}).catch(function(){})}catch(e){}
+function stopPoll(){if(pollT){clearInterval(pollT);pollT=null}}
+function showWait(r){
+  var nm=esc((r&&r.name)||tooFar&&tooFar.name||"");
+  showMsg("warn",'<b>⏳ Ombi limetumwa kwa mmiliki / Request sent to the owner</b><br>Subiri idhini yake — ukurasa huu utajisasisha wenyewe. Usifunge.<br>Wait for approval — this page updates by itself. Keep it open.<button class="go" id="chk" type="button" style="margin-top:10px;padding:14px;font-size:15px;background:#0B1F45" onclick="checkReq(true)">🔄 Angalia jibu / Check answer</button><a class="wa" href="'+waLink(nm,tooFar&&tooFar.distance)+'" target="_blank" rel="noopener">💬 Mkumbushe kwa WhatsApp / Remind on WhatsApp</a>');
+  stopPoll();pollT=setInterval(function(){checkReq(false)},12000);
+}
+function checkReq(manual){
+  if(!curPin)return;
+  rpc("attendance_request_state",{p_pin:curPin}).then(function(r){
+    if(!r||!r.ok){if(manual)showMsg("warn","Hitilafu. Jaribu tena. / Something went wrong. Try again.");return}
+    if(r.state==="approved"){
+      stopPoll();var out=r.action==="out";curPin="";$("pin").value="";
+      $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
+      d.innerHTML='<div class="ok'+(out?" out":"")+'"><div class="big">'+(out?"👋":"✅")+'</div><h2>Imeidhinishwa / Approved</h2><p>'+(out?"Umetoka kazini":"Umeingia kazini")+' / '+(out?"Clocked out":"Clocked in")+'<br>'+etDay(r.at)+' · '+etTime(r.at)+'</p></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
+    }else if(r.state==="denied"){
+      stopPoll();showMsg("bad","❌ Mmiliki hajaidhinisha ombi. Ongea naye kwa WhatsApp. / The owner did not approve. Talk to the owner on WhatsApp.");
+    }else if(manual){showMsg("warn","⏳ Bado anasubiriwa. Usifunge ukurasa. / Still waiting. Keep this page open.");setTimeout(function(){if(pollT)showWait()},1500)}
+  }).catch(function(){if(manual)showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.")});
+}
+function sendReq(){
+  if(busy||!curPin||!lastFix)return;
+  busy=true;var b=$("rq");if(b){b.disabled=true;b.textContent="Inatuma… / Sending…"}
+  var why=($("why")&&$("why").value||"").slice(0,200);
+  rpc("attendance_request_pin",{p_pin:curPin,p_lat:lastFix.lat,p_lng:lastFix.lng,p_acc:lastFix.acc,p_reason:why}).then(function(r){
+    busy=false;
+    if(r&&r.ok){showWait(r);return}
+    var c=r&&r.code;
+    if(c==="slow_down")showMsg("warn","Umetuma maombi mengi. Subiri kidogo. / Too many requests. Wait a little.");
+    else if(c==="bad_pin"||c==="locked")showMsg("bad","PIN si sahihi au imefungwa. / PIN wrong or locked.");
+    else showMsg("warn","Hitilafu. Jaribu tena. / Something went wrong. Try again.");
+  }).catch(function(){busy=false;showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.")});
 }
 var curPin="",curIn=false;
 var busy=false;
@@ -150,6 +184,7 @@ function go(){
   if(!pin){return}
   busy=true;var b=$("act");b.disabled=true;b.innerHTML='<span class="spin"></span>Inatafuta mahali… / Finding location…';$("msg").innerHTML="";
   getFix().then(function(f){
+    lastFix=f;
     b.innerHTML='<span class="spin"></span>Inatuma… / Sending…';
     return rpc("attendance_clock_pin",{p_pin:pin,p_lat:f.lat,p_lng:f.lng,p_acc:f.acc});
   }).then(function(r){
@@ -165,7 +200,7 @@ function go(){
     var c=r&&r.code;
     if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
     else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+" kisha ujaribu tena. / Too many tries. Wait "+r.minutes+" min.");
-    else if(c==="too_far")showMsg("warn","📍 Mfumo unaona uko mita <b>"+r.distance+"</b> kutoka mgahawani (ruhusa ni mita "+r.radius+"). Jaribu tena ukiwa ndani ya mgahawa. Ikiendelea, tuma ombi kwa WhatsApp.<br>The system sees you "+r.distance+" m from the restaurant (limit "+r.radius+" m). Try again inside. If it keeps failing, ask on WhatsApp.<a class=\"wa\" href=\""+waLink(r.name,r.distance)+"\" target=\"_blank\" rel=\"noopener\">💬 Omba idhini kwa WhatsApp / Ask on WhatsApp</a>");
+    else if(c==="too_far"){tooFar={name:r.name,distance:r.distance};showMsg("warn","📍 Mfumo unaona uko mita <b>"+r.distance+"</b> kutoka mgahawani (ruhusa ni mita "+r.radius+"). Ukiwa mgahawani, jaribu tena. Ukiwa kazini nje (mf. sokoni), omba idhini hapa.<br>The system sees you "+r.distance+" m from the restaurant (limit "+r.radius+" m). If you are at the restaurant, try again. If you are on a work errand, ask for approval below.<label for=\"why\" style=\"display:block;margin-top:10px;font-weight:700\">Sababu / Reason</label><input id=\"why\" maxlength=\"200\" placeholder=\"mf. Niko supermarket kununua mahitaji\" style=\"width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1.5px solid #D0A94A;font-size:15px;margin-top:4px\"><button class=\"go\" id=\"rq\" type=\"button\" style=\"margin-top:10px;padding:14px;font-size:15px\" onclick=\"sendReq()\">🙋 Omba idhini ya mmiliki / Ask the owner to approve</button>")}
     else if(c==="weak_gps")showMsg("warn","📡 Ishara ya GPS ni dhaifu (±"+r.accuracy+" m). Simama karibu na dirisha au mlango na ujaribu tena. / GPS signal is weak. Move near a window or door and try again.");
     else if(c==="not_configured")showMsg("warn","⚙️ Mmiliki hajaweka mahali pa mgahawa bado. / The owner has not set the restaurant location yet.");
     else if(c==="inactive"||c==="no_pin")showMsg("bad","Akaunti hii haifanyi kazi. Wasiliana na mmiliki. / This account is not active. Contact the owner.");
