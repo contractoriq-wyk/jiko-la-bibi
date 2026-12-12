@@ -56,7 +56,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-83 · 12 Dec 2026, Ombi la kuingia ukiwa mbali linaidhinishwa kwenye app; mameneja wanaingia popote; Ripoti ya mwezi";
+const APP_VERSION = "V4.0-84 · 12 Dec 2026, Ramani ya GPS ya kiotomatiki kwenye ombi la kuingia na kwenye rekodi; mameneja wanaingia popote; Ripoti ya mwezi";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -845,6 +845,23 @@ function RunCostCard(){
 
 /* ── Open / closed live clock — alive version (Dar es Salaam hours 12:00–23:00) ── */
 /* ── New website order alert: banner + chime + vibration, while Msimamizi is open ── */
+// Automatic "nimefika" proof: a small map of where the phone said it was (OpenStreetMap tiles, nothing for staff to do).
+function GpsMap({lat,lng,acc,h=150}){
+  const z=16, n=Math.pow(2,z), r=Math.PI/180;
+  const x=(lng+180)/360*n, y=(1-Math.log(Math.tan(lat*r)+1/Math.cos(lat*r))/Math.PI)/2*n;
+  const x0=Math.floor(x)-2, y0=Math.floor(y)-1, tiles=[];
+  for(let j=0;j<3;j++) for(let i=0;i<5;i++) tiles.push([x0+i,y0+j,i,j]);
+  const label="Ramani ya mahali simu ilipokuwa / Map of where the phone was"+(acc?" (±"+Math.round(acc)+" m)":"");
+  return (
+    <div role="img" aria-label={label} style={{position:"relative",height:h,borderRadius:10,overflow:"hidden",background:"#dfe6e9",marginTop:8,border:"1px solid rgba(0,0,0,.2)"}}>
+      <div style={{position:"absolute",left:"50%",top:h/2,width:0,height:0}}>
+        {tiles.map(([tx,ty,i,j])=>(<img key={i+"-"+j} alt="" loading="lazy" referrerPolicy="no-referrer" src={"https://tile.openstreetmap.org/"+z+"/"+tx+"/"+ty+".png"} width={256} height={256} style={{position:"absolute",left:Math.round((tx-x)*256),top:Math.round((ty-y)*256),display:"block",maxWidth:"none"}}/>))}
+      </div>
+      <div aria-hidden="true" style={{position:"absolute",left:"50%",top:h/2,transform:"translate(-50%,-100%)",fontSize:30,lineHeight:1,filter:"drop-shadow(0 2px 2px rgba(0,0,0,.5))"}}>📍</div>
+      <div style={{position:"absolute",right:0,bottom:0,background:"rgba(255,255,255,.85)",color:"#222",fontSize:9,fontFamily:"sans-serif",padding:"1px 5px"}}>© OpenStreetMap{acc?" · ±"+Math.round(acc)+" m":""}</div>
+    </div>);
+}
+
 // Staff far from the restaurant ask for permission to clock in — the owner sees it on any tab and approves in one tap.
 function AttRequestBanner(){
   const [q,setQ]=useState([]);
@@ -885,10 +902,11 @@ function AttRequestBanner(){
   const mins=Math.max(0,Math.round((Date.now()-new Date(r.created_at).getTime())/60000));
   const far=r.distance_m!=null?(r.distance_m>=1000?(r.distance_m/1000).toFixed(1)+" km":Math.round(r.distance_m)+" m"):"mahali haijulikani / location unknown";
   return (
-    <div role="alert" style={{position:"fixed",top:8,left:8,right:8,zIndex:410,maxWidth:520,margin:"0 auto",background:"linear-gradient(135deg,#7A4B00,#D4AF37)",color:"#fff",borderRadius:16,padding:"12px 14px",boxShadow:"0 10px 34px rgba(0,0,0,.45)",fontFamily:"sans-serif"}}>
+    <div role="alert" style={{position:"fixed",top:8,left:8,right:8,zIndex:410,maxWidth:520,margin:"0 auto",background:"linear-gradient(135deg,#7A4B00,#D4AF37)",color:"#fff",borderRadius:16,padding:"12px 14px",maxHeight:"92vh",overflowY:"auto",boxShadow:"0 10px 34px rgba(0,0,0,.45)",fontFamily:"sans-serif"}}>
       <div style={{fontSize:10.5,fontWeight:800,letterSpacing:".8px"}}>📍 OMBI LA KUINGIA/KUTOKA KAZINI / CLOCK REQUEST{q.length>1?" (+"+(q.length-1)+")":""}</div>
       <div style={{fontFamily:"Georgia,serif",fontSize:17,fontWeight:900,overflowWrap:"anywhere",margin:"2px 0"}}>{r.staff_name||"Mfanyakazi"} — {r.action==="out"?"anataka KUTOKA / wants to CLOCK OUT":"anataka KUINGIA / wants to CLOCK IN"}</div>
       <div style={{fontSize:12.5,lineHeight:1.45}}>Yuko umbali wa {far} · dakika {mins} zilizopita / {mins} min ago{r.reason?<><br/>💬 “{r.reason}”</>:null}{r.lat!=null&&r.lng!=null?<><br/><a href={"https://www.google.com/maps?q="+r.lat+","+r.lng} target="_blank" rel="noopener" style={{color:"#fff",fontWeight:800}}>🗺️ Ona alipo / See where on map</a></>:null}</div>
+      {r.lat!=null&&r.lng!=null&&<GpsMap lat={Number(r.lat)} lng={Number(r.lng)} acc={r.accuracy_m}/>}
       <div style={{display:"flex",gap:8,marginTop:10}}>
         <button disabled={!!busy} onClick={()=>decide(r,true)} style={{flex:2,padding:"13px 8px",border:0,borderRadius:12,background:"#0F766E",color:"#fff",fontWeight:800,fontSize:15,cursor:"pointer"}}>{busy===r.id?"…":"✅ Idhinisha / Approve"}</button>
         <button disabled={!!busy} onClick={()=>decide(r,false)} style={{flex:1,padding:"13px 8px",border:0,borderRadius:12,background:"#B42318",color:"#fff",fontWeight:800,fontSize:14,cursor:"pointer"}}>❌ Kataa</button>
@@ -1500,6 +1518,7 @@ function AttendanceTab(){
   const [rem,setRem]=useState({});               // staff id -> true when a manager may clock in from anywhere
   const [remOk,setRemOk]=useState(true);         // false until the remote-approval SQL has been run
   const [waIn,setWaIn]=useState("");
+  const [mapOpen,setMapOpen]=useState({});        // shift key -> true while its GPS map is shown
   const flash=(ok,msg)=>{ setNote({ok,msg}); clearTimeout(noteT.current); noteT.current=setTimeout(()=>setNote(null),ok?4000:9000); };
   const inp={width:"100%",boxSizing:"border-box",padding:"10px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14,marginBottom:8};
   const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?c:t.dim});
@@ -1715,6 +1734,11 @@ function AttendanceTab(){
                 {s.flag==="hakuingia"?" · ⚠️ hakuingia / no clock-in":""}
               </div>
               {b&&(b.list.length>0||b.req>0)&&<div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,marginTop:2,color:b.ok?t.gr:t.rd}}>☕ mapumziko dak {b.taken}{b.req>0?(b.ok?" ✓":" ⚠️ yanatakiwa "+b.reqMin):""}</div>}
+              {(()=>{ const ar=[s.inId,s.outId].filter(Boolean).map(id=>(rows||[]).find(x=>x.id===id)).filter(x=>x&&x.lat!=null&&x.lng!=null&&x.status!=="rejected"&&Number(x.distance_m)>(Number(radius)||150)); if(!ar.length) return null; const key=(s.inId||s.outId)+"";
+                return (<div style={{marginTop:3}}>
+                  <button onClick={()=>setMapOpen(p=>({...p,[key]:!p[key]}))} aria-expanded={!!mapOpen[key]} style={{...pill(!!mapOpen[key],t.bl),padding:"5px 10px"}}>📍 Nje ya mgahawa — ramani / Away — map</button>
+                  {mapOpen[key]&&ar.map(x=>(<div key={x.id}><div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,marginTop:4}}>{x.action==="in"?"Kuingia / In":"Kutoka / Out"} · {x.distance_m>=1000?(x.distance_m/1000).toFixed(1)+" km":Math.round(x.distance_m)+" m"}{x.note?" · "+x.note:""}</div><GpsMap lat={Number(x.lat)} lng={Number(x.lng)} acc={x.accuracy_m} h={130}/></div>))}
+                </div>); })()}
             </div>
             <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.gold}}>{s.hours!=null?hrs(s.hours):"—"}</span>
             <button disabled={busy} onClick={()=>delShift(s)} aria-label="Futa / Delete" style={{background:"none",border:"none",cursor:"pointer",fontSize:15,color:t.dim2}}>🗑️</button>
