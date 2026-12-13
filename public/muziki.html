@@ -173,6 +173,7 @@ function apply(s){
   if(!wantPlay){stopAll();setOn(false);say(t.title,"Imesimamishwa na mmiliki / Paused by the owner");return}
   setOn(true);
   if(!unlocked){$("start").classList.remove("hide");say(t.title,"Gusa kitufe ili kuanza / Tap the button to start");return}
+  if(t.kind==="spotify"&&EMB){say(t.title,"Spotify haichezi kwenye tovuti / Spotify cannot play on the website");return}
   if(t.kind!=="youtube"&&t.kind!=="ytlist")say(t.title,"Inacheza / Playing");
   if((s.skip||0)!==loadedSkip){loadedSkip=s.skip||0;if(t.kind==="ytlist"){try{yp.nextVideo()}catch(e){}}}
   if(t.kind==="youtube"||t.kind==="ytlist"){try{if(ypReady&&yp.getPlayerState&&yp.getPlayerState()!==1&&yp.getPlayerState()!==3)yp.playVideo()}catch(e){};ytTitle()}
