@@ -34,6 +34,7 @@ button{font:inherit;cursor:pointer}
 <div id="st" role="status" aria-live="polite">Inapakia… / Loading…</div>
 <button id="start" class="hide" type="button">▶ GUSA KUANZA / TAP TO START</button>
 <p class="sm">Weka simu/tableti hapa kwenye spika, iunganishe na umeme, na uiache skrini iwake. Mmiliki anachagua muziki kutoka kwenye Msimamizi → Muziki.<br>Keep this phone/tablet on the speaker, plugged in, screen on. The owner picks the music in Msimamizi → Muziki.</p>
+<div id="sp" class="hide" style="width:min(420px,100%)"><div id="spe"></div></div>
 <audio id="au" preload="auto"></audio>
 <div id="yt"><div id="ytp"></div></div>
 </main>
@@ -42,7 +43,7 @@ var SB_URL="https://dodnrnefvtbkzusquubu.supabase.co";
 var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
 var $=function(i){return document.getElementById(i)};
 var au=$("au"),yp=null,ypReady=false,ytWanted=null;
-var unlocked=false,cur=null,loadedId=null,loadedSeq=-1,wantPlay=false,vol=70,errs=0,busy=false,lastGoodAt=Date.now();
+var unlocked=false,cur=null,loadedId=null,loadedSeq=-1,loadedSkip=null,sp=null,spReady=false,spWanted=null,wantPlay=false,vol=70,errs=0,busy=false,lastGoodAt=Date.now();
 function rpc(fn,body){
   return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify(body||{})})
     .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()});
@@ -63,16 +64,49 @@ function loadYT(){
 window.onYouTubeIframeAPIReady=function(){
   yp=new YT.Player("ytp",{height:"120",width:"200",playerVars:{playsinline:1,controls:0,rel:0},events:{
     onReady:function(){ypReady=true;if(ytWanted)playYT(ytWanted)},
-    onStateChange:function(e){if(e.data===0)advance()},
+    onStateChange:function(e){if(e.data===0)ytEnded()},
     onError:function(){soft("YouTube haichezi / YouTube cannot play this")}
   }});
 };
-function playYT(id){
-  ytWanted=id;
+function playYT(w){
+  ytWanted=w;
   if(!ypReady){loadYT();return}
-  try{yp.setVolume(vol);yp.loadVideoById(id);if(!wantPlay)yp.pauseVideo()}catch(e){}
+  try{
+    yp.setVolume(vol);
+    if(w.list){yp.loadPlaylist({list:w.list,listType:"playlist",index:0});setTimeout(function(){try{yp.setShuffle(!!(cur&&cur.shuffle))}catch(e){}},900)}
+    else yp.loadVideoById(w.id);
+    if(!wantPlay)yp.pauseVideo();
+  }catch(e){}
 }
-function stopAll(){try{au.pause()}catch(e){};try{if(ypReady)yp.pauseVideo()}catch(e){}}
+// a playlist moves through its own songs; only when its last song ends do we go to the next source
+function ytEnded(){
+  var t=cur&&cur.track;
+  if(t&&t.kind==="ytlist"){
+    try{var pl=yp.getPlaylist()||[];var i=yp.getPlaylistIndex();if(i>=0&&i<pl.length-1)return}catch(e){}
+  }
+  advance();
+}
+function ytTitle(){
+  var t=cur&&cur.track;if(!t||t.kind!=="ytlist"||!unlocked||!wantPlay)return;
+  try{var d=yp.getVideoData();if(d&&d.title)say("🎵 "+d.title,t.title+" · Inacheza / Playing")}catch(e){}
+}
+// Spotify embed (works fully only if this device is logged in to Spotify Premium in this browser)
+function loadSP(){
+  if(window.__spLoading)return;window.__spLoading=true;
+  var sc=document.createElement("script");sc.src="https://open.spotify.com/embed/iframe-api/v1";sc.async=true;document.head.appendChild(sc);
+}
+window.onSpotifyIframeApiReady=function(A){
+  A.createController($("spe"),{uri:spWanted||"spotify:playlist:37i9dQZF1DXcBWIGoYBM5M",width:"100%",height:152},function(c){
+    sp=c;spReady=true;
+    if(spWanted){try{c.loadUri(spWanted);if(wantPlay&&unlocked)setTimeout(function(){c.play()},700)}catch(e){}}
+  });
+};
+function playSP(uri){
+  spWanted=uri;$("sp").classList.remove("hide");
+  if(!spReady){loadSP();return}
+  try{sp.loadUri(uri);if(wantPlay&&unlocked)setTimeout(function(){try{sp.play()}catch(e){}},700)}catch(e){}
+}
+function stopAll(){try{au.pause()}catch(e){};try{if(ypReady)yp.pauseVideo()}catch(e){};try{if(spReady)sp.pause()}catch(e){}}
 var skipT=null;
 function soft(msg){
   errs++;say("⚠️ "+msg,"Naruka wimbo unaofuata… / Skipping to the next song…");
@@ -89,9 +123,15 @@ au.addEventListener("playing",function(){errs=0;lastGoodAt=Date.now()});
 function load(t){
   loadedId=t.id;
   say(t.title,wantPlay?"Inacheza / Playing":"Imesimamishwa / Paused");
-  if(t.kind==="youtube"){
+  var isYT=t.kind==="youtube"||t.kind==="ytlist",isSP=t.kind==="spotify";
+  if(!isSP){$("sp").classList.add("hide");try{if(spReady)sp.pause()}catch(e){}}
+  if(isYT){
     try{au.pause();au.removeAttribute("src")}catch(e){}
-    playYT(t.yt_id);
+    playYT(t.kind==="ytlist"?{list:t.yt_id}:{id:t.yt_id});
+  }else if(isSP){
+    try{au.pause();au.removeAttribute("src")}catch(e){}
+    try{if(ypReady)yp.stopVideo()}catch(e){}
+    ytWanted=null;playSP(t.yt_id);
   }else{
     try{if(ypReady)yp.stopVideo()}catch(e){}
     ytWanted=null;
@@ -105,7 +145,7 @@ function tryPlay(){
 }
 function apply(s){
   if(!s)return;
-  cur=s;vol=Math.max(0,Math.min(100,Number(s.volume)||0));
+  cur=s;if(loadedSkip===null)loadedSkip=s.skip||0;vol=Math.max(0,Math.min(100,Number(s.volume)||0));
   au.volume=vol/100;try{if(ypReady)yp.setVolume(vol)}catch(e){}
   var was=wantPlay;wantPlay=!!s.playing;
   var t=s.track;
@@ -115,7 +155,9 @@ function apply(s){
   setOn(true);
   if(!unlocked){$("start").classList.remove("hide");say(t.title,"Gusa kitufe ili kuanza / Tap the button to start");return}
   say(t.title,"Inacheza / Playing");
-  if(t.kind==="youtube"){try{if(ypReady&&yp.getPlayerState&&yp.getPlayerState()!==1&&yp.getPlayerState()!==3)yp.playVideo()}catch(e){}}
+  if((s.skip||0)!==loadedSkip){loadedSkip=s.skip||0;if(t.kind==="ytlist"){try{yp.nextVideo()}catch(e){}}}
+  if(t.kind==="youtube"||t.kind==="ytlist"){try{if(ypReady&&yp.getPlayerState&&yp.getPlayerState()!==1&&yp.getPlayerState()!==3)yp.playVideo()}catch(e){};ytTitle()}
+  else if(t.kind==="spotify"){try{if(spReady)sp.resume()}catch(e){}}
   else if(au.paused&&au.getAttribute("src"))tryPlay();
 }
 function poll(){
