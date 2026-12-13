@@ -25,7 +25,7 @@ export default function MusicPill() {
     const check = async () => {
       try {
         const { data, error } = await supabase.rpc("music_peek");
-        if (!dead && !error && data) setOn(!!data.public_on && !!data.track);
+        if (!dead && !error && data) setOn(!!data.public_on && !!data.track && data.track.kind !== "spotify");
       } catch { /* offline or SQL not run yet: stay hidden */ }
     };
     check();
