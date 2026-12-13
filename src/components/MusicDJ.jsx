@@ -181,6 +181,10 @@ export default function MusicDJ({ t }) {
         <button onClick={() => patch({ shuffle: !(st && st.shuffle) })} aria-pressed={!!(st && st.shuffle)} style={{ marginTop: 8, minHeight: 44, borderRadius: 22, border: "1px solid " + t.border, background: st && st.shuffle ? t.gold2 : t.bg3, color: st && st.shuffle ? "#1a1200" : t.text, fontFamily: "sans-serif", fontWeight: 800, fontSize: 13, padding: "0 16px", cursor: "pointer" }}>
           🔀 Changanya / Shuffle: {st && st.shuffle ? "WASHA / ON" : "ZIMA / OFF"}
         </button>
+        <button onClick={() => patch({ public_on: !(st && st.public_on) })} aria-pressed={!!(st && st.public_on)} style={{ marginTop: 8, marginLeft: 8, minHeight: 44, borderRadius: 22, border: "1px solid " + t.border, background: st && st.public_on ? t.gold2 : t.bg3, color: st && st.public_on ? "#1a1200" : t.text, fontFamily: "sans-serif", fontWeight: 800, fontSize: 13, padding: "0 16px", cursor: "pointer" }}>
+          🌐 Kwenye tovuti / On website: {st && st.public_on ? "WASHA / ON" : "ZIMA / OFF"}
+        </button>
+        <p style={sm}>🌐 Ukiwasha, wageni wa jikolabibijjj.com wanaona kitufe cha "🎶 Muziki" na wakigusa wanasikia muziki ule ule unaochezwa (nyimbo za faili na YouTube; Spotify haichezi kwenye tovuti). / When on, visitors to the website see a "🎶 Music" button and hear the same station (uploaded and YouTube songs; Spotify does not play on the website).</p>
         <p style={sm}>Kwenye simu/tableti ya mgahawani fungua <b>{SPEAKER_URL.replace("https://", "")}</b>, bonyeza "Gusa kuanza" mara moja, iunganishe na spika na umeme. / On the restaurant phone or tablet open that page, tap Start once, connect it to the speaker and power.</p>
         <a href={SPEAKER_URL} target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: 6, fontFamily: "sans-serif", fontSize: 13, fontWeight: 800, color: t.bl, minHeight: 32, lineHeight: "32px" }}>↗ Fungua ukurasa wa spika / Open speaker page</a>
       </div>
