@@ -8,6 +8,17 @@ const ytId = (u) => {
   if (m) return m[1];
   return /^[A-Za-z0-9_-]{11}$/.test(s) ? s : "";
 };
+// One box for everything: YouTube song, YouTube playlist, Spotify playlist/album/song.
+const parseLink = (u) => {
+  const s = String(u || "").trim();
+  const sp = s.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(playlist|album|track|show|artist)\/([A-Za-z0-9]{10,30})/i);
+  if (sp) return { kind: "spotify", id: "spotify:" + sp[1].toLowerCase() + ":" + sp[2], url: "https://open.spotify.com/" + sp[1].toLowerCase() + "/" + sp[2], label: "Spotify" };
+  const pl = s.match(/[?&]list=([A-Za-z0-9_-]{10,60})/);
+  if (pl && !/^RD/.test(pl[1])) return { kind: "ytlist", id: pl[1], url: "https://www.youtube.com/playlist?list=" + pl[1], label: "YouTube playlist" };
+  const v = ytId(s);
+  if (v) return { kind: "youtube", id: v, url: "https://www.youtube.com/watch?v=" + v, label: "YouTube" };
+  return null;
+};
 const cleanName = (n) => n.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim().slice(0, 120) || "Wimbo";
 
 // Msimamizi → Muziki: the owner is the DJ. The speaker page (/muziki) plays whatever is chosen here.
@@ -63,6 +74,7 @@ export default function MusicDJ({ t }) {
   }
   async function next() {
     setBusy(true);
+    if (curTr && curTr.kind === "ytlist" && st.playing) { await patch({ skip: ((st && st.skip) || 0) + 1 }); setBusy(false); return; }
     const { error } = await supabase.rpc("music_next", { p_from: null });
     if (error) flash(false, "✗ " + error.message);
     await load(); setBusy(false);
@@ -73,17 +85,22 @@ export default function MusicDJ({ t }) {
     volT.current = setTimeout(() => patch({ volume: v }), 350);
   }
   async function addYoutube() {
-    const id = ytId(link);
-    if (!id) { flash(false, "Kiungo cha YouTube si sahihi / not a valid YouTube link"); return; }
+    const pl = parseLink(link);
+    if (!pl) { flash(false, "Kiungo si sahihi — tumia YouTube au Spotify / not a valid YouTube or Spotify link"); return; }
     setBusy(true);
     let title = ytTitle.trim();
     if (!title) {
-      try { const r = await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id)); if (r.ok) title = (await r.json()).title || ""; } catch { /* offline: use fallback */ }
+      try {
+        const o = pl.kind === "spotify" ? "https://open.spotify.com/oembed?url=" : "https://www.youtube.com/oembed?format=json&url=";
+        const r = await fetch(o + encodeURIComponent(pl.url));
+        if (r.ok) title = (await r.json()).title || "";
+      } catch { /* offline: use fallback */ }
     }
-    const { error } = await supabase.from("music_tracks").insert({ title: (title || "Wimbo wa YouTube").slice(0, 140), kind: "youtube", url: "https://www.youtube.com/watch?v=" + id, yt_id: id, sort: tracks.length + 1 });
+    const fallback = pl.kind === "spotify" ? "Spotify" : pl.kind === "ytlist" ? "Playlist ya YouTube" : "Wimbo wa YouTube";
+    const { error } = await supabase.from("music_tracks").insert({ title: (title || fallback).slice(0, 140), kind: pl.kind, url: pl.url, yt_id: pl.id, sort: tracks.length + 1 });
     setBusy(false);
-    if (error) { flash(false, "✗ " + error.message); return; }
-    setLink(""); setYtTitle(""); flash(true, "✓ Imeongezwa / Added"); load();
+    if (error) { flash(false, "✗ " + error.message + (/kind_check/.test(error.message) ? " — endesha SQL ya Muziki 2 / run Music 2 SQL" : "")); return; }
+    setLink(""); setYtTitle(""); flash(true, "✓ Imeongezwa / Added: " + pl.label); load();
   }
   async function upload(files) {
     const list = Array.from(files || []);
@@ -170,15 +187,18 @@ export default function MusicDJ({ t }) {
 
       <div style={card}>
         <p style={h}>➕ ONGEZA MUZIKI / ADD MUSIC</p>
+        <label htmlFor="mz-yt" style={{ fontFamily: "sans-serif", fontSize: 12, fontWeight: 800, color: t.dim }}>🔗 Weka kiungo cha YouTube (wimbo au playlist) au Spotify / Paste a YouTube (song or playlist) or Spotify link</label>
+        <input id="mz-yt" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtube.com/playlist?list=… au open.spotify.com/…" inputMode="url" style={{ ...inp, marginTop: 4 }} />
+        <input aria-label="Jina la wimbo (si lazima) / Song name (optional)" value={ytTitle} onChange={(e) => setYtTitle(e.target.value)} placeholder="Jina la wimbo (si lazima) / Name (optional)" style={{ ...inp, marginTop: 8 }} />
+        <button disabled={busy || !link.trim()} onClick={addYoutube} style={{ ...big(t.bl, "#fff"), width: "100%", flex: "none", marginTop: 8, minHeight: 48, fontSize: 15, opacity: busy || !link.trim() ? 0.5 : 1 }}>➕ Ongeza / Add</button>
+        <p style={sm}>💡 Njia rahisi: weka playlist yako ya YouTube — nyimbo zote zinachezwa moja baada ya nyingine. / Easiest: paste your YouTube playlist — every song in it plays in turn.</p>
+        <p style={sm}>🟢 Spotify: spika (simu/tableti) lazima iwe imeingia kwenye Spotify Premium kwenye Chrome, la sivyo inacheza sekunde 30 tu. Sauti na ⏭ ya Spotify hudhibitiwa kwenye spika. / Spotify: the speaker device must be logged in to Spotify Premium in Chrome, otherwise only 30-second previews play. Spotify volume and skip are controlled on the speaker device.</p>
+        <div style={{ height: 1, background: t.border, margin: "12px 0" }} />
+        <p style={{ ...sm, margin: "0 0 6px", fontWeight: 800 }}>Au pakia mp3 / Or upload mp3 files</p>
         <input ref={fileRef} id="mz-file" aria-label="Chagua nyimbo / Choose songs" tabIndex={-1} type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac" multiple onChange={(e) => upload(e.target.files)} style={{ display: "none" }} />
         <button type="button" disabled={busy} onClick={() => fileRef.current && fileRef.current.click()} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", minHeight: 52, borderRadius: 12, border: "none", background: t.gold2, color: "#1a1200", fontFamily: "sans-serif", fontWeight: 900, fontSize: 15, cursor: busy ? "wait" : "pointer", opacity: busy ? 0.6 : 1 }}>⬆️ Pakia nyimbo (mp3…) / Upload songs</button>
         {ups.map((u) => <div key={u.name} style={{ fontFamily: "sans-serif", fontSize: 12, marginTop: 6, color: /✗/.test(u.state) ? t.rd : t.dim, wordBreak: "break-word" }}>{u.state === "…" ? "⏳" : ""} {u.name} {u.state !== "…" ? u.state : "inapakiwa… / uploading…"}</div>)}
         <p style={sm}>Pakia muziki ulio nao haki nao tu (ulionunua au wa bure kisheria). Kila wimbo hadi 40MB. / Only upload music you own or are licensed to play. Up to 40MB each.</p>
-        <div style={{ height: 1, background: t.border, margin: "12px 0" }} />
-        <label htmlFor="mz-yt" style={{ fontFamily: "sans-serif", fontSize: 12, fontWeight: 800, color: t.dim }}>Au kiungo cha YouTube / Or a YouTube link</label>
-        <input id="mz-yt" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtu.be/…" inputMode="url" style={{ ...inp, marginTop: 4 }} />
-        <input aria-label="Jina la wimbo (si lazima) / Song name (optional)" value={ytTitle} onChange={(e) => setYtTitle(e.target.value)} placeholder="Jina la wimbo (si lazima) / Name (optional)" style={{ ...inp, marginTop: 8 }} />
-        <button disabled={busy || !link.trim()} onClick={addYoutube} style={{ ...big(t.bl, "#fff"), width: "100%", flex: "none", marginTop: 8, minHeight: 48, fontSize: 15, opacity: busy || !link.trim() ? 0.5 : 1 }}>➕ Ongeza kiungo / Add link</button>
       </div>
 
       <div style={card}>
@@ -190,7 +210,7 @@ export default function MusicDJ({ t }) {
             <div key={tr.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: "1px solid " + t.border }}>
               <div style={{ flex: 1, minWidth: 0, fontFamily: "sans-serif" }}>
                 <div style={{ fontSize: 14, fontWeight: isCur ? 900 : 600, color: isCur ? t.gold : t.text, wordBreak: "break-word" }}>{isCur ? (st.playing ? "▶ " : "⏸ ") : ""}{tr.title}</div>
-                <div style={{ fontSize: 11, color: t.dim2 }}>{tr.kind === "youtube" ? "YouTube" : "📁 Faili / File"}</div>
+                <div style={{ fontSize: 11, color: t.dim2 }}>{tr.kind === "youtube" ? "YouTube" : tr.kind === "ytlist" ? "📃 Playlist ya YouTube / YouTube playlist" : tr.kind === "spotify" ? "🟢 Spotify" : "📁 Faili / File"}</div>
               </div>
               <button disabled={busy} onClick={() => playNow(tr.id)} aria-label={"Cheza sasa / Play now: " + tr.title} style={{ minWidth: 64, minHeight: 44, borderRadius: 10, border: "none", background: t.gold2, color: "#1a1200", fontFamily: "sans-serif", fontWeight: 900, fontSize: 13, cursor: "pointer" }}>▶ Cheza</button>
               <button disabled={busy} onClick={() => remove(tr)} aria-label={"Futa / Delete: " + tr.title} style={{ width: 44, minHeight: 44, borderRadius: 10, border: "1px solid " + t.border, background: "transparent", color: t.rd, fontSize: 18, cursor: "pointer" }}>🗑</button>
