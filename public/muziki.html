@@ -50,7 +50,7 @@ var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI
 var $=function(i){return document.getElementById(i)};
 var EMB=/[?&]embed=1/.test(location.search);if(EMB)document.documentElement.className="emb";
 var au=$("au"),yp=null,ypReady=false,ytWanted=null;
-var unlocked=EMB,cur=null,loadedId=null,loadedSeq=-1,loadedSkip=null,sp=null,spReady=false,spWanted=null,wantPlay=false,vol=70,errs=0,busy=false,lastGoodAt=Date.now();
+var ytOk=false,ytChk=null,unlocked=EMB,cur=null,loadedId=null,loadedSeq=-1,loadedSkip=null,sp=null,spReady=false,spWanted=null,wantPlay=false,vol=70,errs=0,busy=false,lastGoodAt=Date.now();
 function rpc(fn,body){
   return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify(body||{})})
     .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()});
@@ -71,18 +71,29 @@ function loadYT(){
 window.onYouTubeIframeAPIReady=function(){
   yp=new YT.Player("ytp",{height:"120",width:"200",playerVars:{playsinline:1,controls:0,rel:0},events:{
     onReady:function(){ypReady=true;if(ytWanted)playYT(ytWanted)},
-    onStateChange:function(e){if(e.data===0)ytEnded()},
+    onStateChange:function(e){if(e.data===1){ytOk=true;clearTimeout(ytChk);if(unlocked)$("start").classList.add("hide");var tt=cur&&cur.track;if(tt&&tt.kind==="youtube")say(tt.title,"Inacheza / Playing");else ytTitle()}else if(e.data===0)ytEnded();else ytWatch()},
     onError:function(){soft("YouTube haichezi / YouTube cannot play this")}
   }});
 };
+// YouTube may start the song but refuse to make sound until the person taps. Never say "Playing" unless it really is.
+function ytWatch(){
+  clearTimeout(ytChk);ytOk=false;
+  ytChk=setTimeout(function(){
+    var t=cur&&cur.track;
+    if(wantPlay&&!ytOk&&t&&(t.kind==="youtube"||t.kind==="ytlist")){
+      $("start").textContent="🔊 GUSA KUSIKIA / TAP TO HEAR";$("start").classList.remove("hide");
+      say(t.title,"Simu imezuia sauti — gusa kitufe / The phone blocked the sound — tap the button");
+    }
+  },3500);
+}
 function playYT(w){
   ytWanted=w;
   if(!ypReady){loadYT();return}
   try{
-    yp.setVolume(vol);
+    yp.unMute();yp.setVolume(vol);
     if(w.list){yp.loadPlaylist({list:w.list,listType:"playlist",index:0});setTimeout(function(){try{yp.setShuffle(!!(cur&&cur.shuffle))}catch(e){}},900)}
     else yp.loadVideoById(w.id);
-    if(!wantPlay)yp.pauseVideo();
+    if(!wantPlay)yp.pauseVideo();else ytWatch();
   }catch(e){}
 }
 // a playlist moves through its own songs; only when its last song ends do we go to the next source
@@ -162,7 +173,7 @@ function apply(s){
   if(!wantPlay){stopAll();setOn(false);say(t.title,"Imesimamishwa na mmiliki / Paused by the owner");return}
   setOn(true);
   if(!unlocked){$("start").classList.remove("hide");say(t.title,"Gusa kitufe ili kuanza / Tap the button to start");return}
-  say(t.title,"Inacheza / Playing");
+  if(t.kind!=="youtube"&&t.kind!=="ytlist")say(t.title,"Inacheza / Playing");
   if((s.skip||0)!==loadedSkip){loadedSkip=s.skip||0;if(t.kind==="ytlist"){try{yp.nextVideo()}catch(e){}}}
   if(t.kind==="youtube"||t.kind==="ytlist"){try{if(ypReady&&yp.getPlayerState&&yp.getPlayerState()!==1&&yp.getPlayerState()!==3)yp.playVideo()}catch(e){};ytTitle()}
   else if(t.kind==="spotify"){try{if(spReady)sp.resume()}catch(e){}}
@@ -174,6 +185,7 @@ function poll(){
 $("start").addEventListener("click",function(){
   unlocked=true;$("start").classList.add("hide");keepAwake();
   // unlock audio on this tap, then load the current song
+  try{if(ypReady){yp.unMute();yp.setVolume(vol);yp.playVideo()}}catch(e){}
   try{au.muted=false;var p=au.play();if(p&&p.catch)p.catch(function(){})}catch(e){}
   if(cur&&cur.track){loadedId=null;load(cur.track)}
   poll();
