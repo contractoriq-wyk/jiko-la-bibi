@@ -15,6 +15,7 @@ import CartDrawer   from "./components/CartDrawer";
 import CheckoutModal from "./components/CheckoutModal";
 const AdminPage = React.lazy(() => import("./pages/AdminPage"));
 import Mascot       from "./components/Mascot";
+import MusicPill    from "./components/MusicPill";
 
 const GOLD  = "#D4AF37";
 const NAVY  = "#0B1F45";
@@ -412,6 +413,7 @@ export default function App() {
 
       {page!=="admin" && <InstallPrompt/>}
       {page==="home" && !(cartOpen||checkoutOpen||configItem||drawerOpen) && <Mascot onTap={() => navigate("rewards")} />}
+      {page!=="admin" && <MusicPill />}
       {page!=="admin" && <BottomNav page={page} setPage={navigate} onCartClick={() => setCartOpen(true)} cartCount={count} />}
 
       <MenuDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} go={p => { setDrawerOpen(false); navigate(p); }} />
