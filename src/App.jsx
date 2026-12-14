@@ -16,6 +16,7 @@ import CheckoutModal from "./components/CheckoutModal";
 const AdminPage = React.lazy(() => import("./pages/AdminPage"));
 import Mascot       from "./components/Mascot";
 import MusicPill    from "./components/MusicPill";
+import { useFunCfg } from "./lib/funCfg";
 import BurudaniPage from "./components/BurudaniPage";
 import TonightBanner from "./components/TonightBanner";
 
@@ -362,6 +363,8 @@ export default function App() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  const funCfg = useFunCfg();
+  useEffect(() => { if (page === "fun" && !funCfg.tab) setPage("home"); }, [page, funCfg.tab]);
   function navigate(p) { setPage(p); window.scrollTo(0,0); }
 
   // Secret admin access — 5 rapid taps on logo
@@ -417,7 +420,7 @@ export default function App() {
 
       {page!=="admin" && <InstallPrompt/>}
       {page==="home" && !(cartOpen||checkoutOpen||configItem||drawerOpen) && <Mascot onTap={() => navigate("rewards")} />}
-      {page!=="admin" && page!=="fun" && <MusicPill />}
+      {page!=="admin" && <MusicPill />}
       {page!=="admin" && <BottomNav page={page} setPage={navigate} onCartClick={() => setCartOpen(true)} cartCount={count} />}
 
       <MenuDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} go={p => { setDrawerOpen(false); navigate(p); }} />
