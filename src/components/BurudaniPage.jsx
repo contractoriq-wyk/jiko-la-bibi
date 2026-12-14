@@ -60,6 +60,7 @@ export default function BurudaniPage() {
   const { lang } = useLang();
   const sw = lang === "sw";
   const [items, setItems] = useState(null);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     let dead = false;
@@ -106,7 +107,10 @@ export default function BurudaniPage() {
         <DJCard sw={sw} />
 
         <H2>⚽ {sw ? "Michezo na Matukio Makubwa" : "Sports & Main Events"}</H2>
-        {items === null ? <p style={txt}>…</p> : sports.length ? sports.map((i) => render(i, "⚽")) : empty(sw ? "Hakuna mechi iliyopangwa sasa — tutatangaza hivi karibuni!" : "No match scheduled right now — we will announce soon!")}
+        {items === null ? <p style={txt}>…</p> : sports.length ? <>
+          {(showAll ? sports : sports.slice(0, 4)).map((i) => render(i, "⚽"))}
+          {sports.length > 4 && <button onClick={() => setShowAll(!showAll)} aria-expanded={showAll} style={{ width: "100%", minHeight: 48, borderRadius: 99, border: "2px solid " + NAVY, background: "transparent", color: NAVY, fontFamily: "sans-serif", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>{showAll ? (sw ? "Onyesha chache ▲" : "Show fewer ▲") : (sw ? "Ratiba kamili — mechi " + sports.length + " ▼" : "Full schedule — " + sports.length + " matches ▼")}</button>}
+        </> : empty(sw ? "Hakuna mechi iliyopangwa sasa — tutatangaza hivi karibuni!" : "No match scheduled right now — we will announce soon!")}
 
         <H2>🎮 {sw ? "Eneo la Watoto" : "Kids Zone"}</H2>
         {items === null ? <p style={txt}>…</p> : kids.length ? kids.map((i) => render(i, "")) : empty(sw ? "Michezo ya watoto inakuja hivi karibuni!" : "Kids' games coming soon!")}

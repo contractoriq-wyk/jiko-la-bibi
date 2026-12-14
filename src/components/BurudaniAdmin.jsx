@@ -11,6 +11,28 @@ const toInput = (iso) => {
 };
 const fromInput = (v) => (v ? new Date(v + ":00+03:00").toISOString() : null);
 const fmt = (iso) => { try { return new Date(iso).toLocaleString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + " TZ"; } catch { return ""; } };
+// Quick add: one match per line.  "2027-02-06 19:00 Simba vs Yanga | maelezo"  or  "06/02/2027 19:00 Simba vs Yanga"
+function parseLines(text) {
+  const out = [];
+  String(text || "").split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) return;
+    const m = line.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T]+(\d{1,2})[:.](\d{2})\s+(.+)$/) || (() => {
+      const d = line.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T]+(\d{1,2})[:.](\d{2})\s+(.+)$/);
+      return d ? [d[0], d[3], d[2], d[1], d[4], d[5], d[6]] : null;
+    })();
+    if (!m) { out.push({ n: i + 1, raw: line, err: "Muundo si sahihi / wrong format" }); return; }
+    const [, y, mo, d, h, mi, rest] = m;
+    const [title, ...det] = rest.split("|");
+    const pad = (x) => String(x).padStart(2, "0");
+    const v = `${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${mi}`;
+    const t = new Date(v + ":00+03:00");
+    if (isNaN(t.getTime()) || +mo > 12 || +d > 31 || +h > 23 || +mi > 59) { out.push({ n: i + 1, raw: line, err: "Tarehe/saa si sahihi / invalid date or time" }); return; }
+    if (!title.trim()) { out.push({ n: i + 1, raw: line, err: "Jina halipo / missing title" }); return; }
+    out.push({ n: i + 1, raw: line, title: title.trim().slice(0, 140), details: det.join("|").trim() || null, starts_at: t.toISOString() });
+  });
+  return out;
+}
 const blank = { id: null, kind: "sports", title: "", details: "", starts: "", price_text: "", active: true, coming_soon: false };
 
 export default function BurudaniAdmin({ t }) {
@@ -19,6 +41,8 @@ export default function BurudaniAdmin({ t }) {
   const [err, setErr] = useState("");
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [bulk, setBulk] = useState("");
+  const [bulkKind, setBulkKind] = useState("sports");
   const flash = (ok, msg) => { setNote({ ok, msg }); setTimeout(() => setNote(null), 4500); };
 
   const load = useCallback(async () => {
@@ -38,6 +62,19 @@ export default function BurudaniAdmin({ t }) {
     setBusy(false);
     if (error) { flash(false, "✗ " + error.message); return; }
     flash(true, "✓ Imehifadhiwa / Saved"); setF(blank); load();
+  }
+  async function saveBulk() {
+    const rowsP = parseLines(bulk);
+    const good = rowsP.filter((x) => !x.err);
+    if (!good.length || rowsP.some((x) => x.err)) { flash(false, "Sahihisha mistari nyekundu kwanza / Fix the red lines first"); return; }
+    const known = new Set(rows.map((r) => r.title + "|" + (r.starts_at ? new Date(r.starts_at).getTime() : "")));
+    const fresh = good.filter((x) => !known.has(x.title + "|" + new Date(x.starts_at).getTime()));
+    if (!fresh.length) { flash(false, "Zote tayari zipo / All of these already exist"); return; }
+    setBusy(true);
+    const { error } = await supabase.from("entertainment_items").insert(fresh.map((x, i) => ({ kind: bulkKind, title: x.title, details: x.details, starts_at: x.starts_at, sort: 10 + i })));
+    setBusy(false);
+    if (error) { flash(false, "✗ " + error.message); return; }
+    flash(true, "✓ Mechi " + fresh.length + " zimeongezwa / added" + (good.length > fresh.length ? " (" + (good.length - fresh.length) + " zilikuwepo)" : "")); setBulk(""); load();
   }
   async function toggle(r) {
     const { error } = await supabase.from("entertainment_items").update({ active: !r.active }).eq("id", r.id);
@@ -85,6 +122,21 @@ export default function BurudaniAdmin({ t }) {
           <button disabled={busy} onClick={save} style={{ ...btn(t.gold2, "#1a1200"), flex: 1 }}>💾 Hifadhi / Save</button>
           {f.id && <button onClick={() => setF(blank)} style={btn(t.bg3, t.text)}>Ghairi / Cancel</button>}
         </div>
+      </div>
+
+      <div style={card}>
+        <p style={h}>⚡ ONGEZA MECHI NYINGI / QUICK ADD MANY</p>
+        <p style={{ fontFamily: "sans-serif", fontSize: 12, color: t.dim2, lineHeight: 1.5, margin: "0 0 8px" }}>Mstari mmoja kwa kila mechi: <b>tarehe saa jina | maelezo</b>. Saa ni za Tanzania. / One match per line: <b>date time title | details</b>. Tanzania time.</p>
+        <label style={lab} htmlFor="bd-bk">Aina / Type</label>
+        <select value={bulkKind} onChange={(e) => setBulkKind(e.target.value)} id="bd-bk" style={inp}><option value="sports">{KINDS.sports}</option><option value="other">{KINDS.other}</option></select>
+        <label style={lab} htmlFor="bd-bulk">Mechi / Matches</label>
+        <textarea id="bd-bulk" value={bulk} onChange={(e) => setBulk(e.target.value)} rows={5} placeholder={"2027-02-06 19:00 Simba vs Yanga | Derby ya Kariakoo\n13/02/2027 21:00 Yanga vs Azam"} style={{ ...inp, padding: 12, minHeight: 110, fontFamily: "monospace", fontSize: 13 }} />
+        {parseLines(bulk).map((x) => (
+          <div key={x.n} style={{ fontFamily: "sans-serif", fontSize: 12, marginTop: 6, color: x.err ? t.rd : t.gr, fontWeight: 700, wordBreak: "break-word" }}>
+            {x.err ? "✗ Mstari " + x.n + ": " + x.err + " — " + x.raw : "✓ " + fmt(x.starts_at) + " · " + x.title}
+          </div>
+        ))}
+        <button disabled={busy || !bulk.trim()} onClick={saveBulk} style={{ ...btn(t.gold2, "#1a1200"), width: "100%", marginTop: 10, opacity: busy || !bulk.trim() ? 0.5 : 1 }}>➕ Ongeza zote / Add all</button>
       </div>
 
       <div style={card}>
