@@ -17,6 +17,7 @@ const AdminPage = React.lazy(() => import("./pages/AdminPage"));
 import Mascot       from "./components/Mascot";
 import MusicPill    from "./components/MusicPill";
 import BurudaniPage from "./components/BurudaniPage";
+import TonightBanner from "./components/TonightBanner";
 
 const GOLD  = "#D4AF37";
 const NAVY  = "#0B1F45";
@@ -83,7 +84,7 @@ function MenuEmbed() {
   );
 }
 
-function HomePage({ onPick, goMenu }) {
+function HomePage({ onPick, goMenu, goFun }) {
   return (
     <div className="page-enter">
       <h1 style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap" }}>Unyamwezini Jiko La Bibi JJJ — chakula halisi cha Tanzania, Goba Njia Nne, Dar es Salaam</h1>
@@ -91,6 +92,7 @@ function HomePage({ onPick, goMenu }) {
       <FestivalDecor />
       <div className="fd-hero"><Hero compact /></div>
       <ServiceButtons goMenu={goMenu} />
+      <TonightBanner go={goFun} />
       <OpenClockFront />
       <OrderAgain />
       <Favorites onPick={onPick} />
@@ -403,7 +405,7 @@ export default function App() {
       {/* Staff screen (Msimamizi) has its own header — hide the customer header, cart and bottom bar there */}
       {page!=="admin" && <Header onCartClick={() => setCartOpen(true)} onMenuClick={() => setDrawerOpen(true)} />}
 
-      {page==="home"   && <HomePage onPick={setConfigItem} goMenu={() => navigate("menu")} />}
+      {page==="home"   && <HomePage onPick={setConfigItem} goMenu={() => navigate("menu")} goFun={() => navigate("fun")} />}
       {page==="menu"   && <MenuPage />}
       {page==="fun" && <BurudaniPage />}
       {page==="rewards" && <RewardsPage goMenu={() => navigate("menu")} />}
