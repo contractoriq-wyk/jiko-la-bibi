@@ -18,6 +18,8 @@ export const OC_CSS=`
 @media (prefers-reduced-motion: reduce){.oc-a,.oc-a *{animation:none!important}}
 `;
 
+const AV=n=>"/avatars/"+n+".webp";
+function OcImg({n,size,style}){ return <img src={AV(n)} alt="" aria-hidden="true" width={size} height={size} draggable={false} style={{width:size,height:size,objectFit:"contain",display:"block",filter:"drop-shadow(0 4px 6px rgba(0,0,0,.4))",...style}}/>; }
 function OcDigit({v}){ return <span key={v} className="oc-a" style={{display:"inline-block",animation:"ocTick .35s ease-out"}}>{v}</span>; }
 export default function OpenClockCard({lang="both",style}){
   const both=lang==="both", isEn=lang==="en";
@@ -30,14 +32,14 @@ export default function OpenClockCard({lang="both",style}){
   const sec=st.secsLeft, soon=st.open&&sec<=3600, last=st.open&&sec<=600, near=!st.open&&sec<=3600, almost=!st.open&&sec<=600;
   let emoji,sw,en,bg,anim="none";
   if(!st.open){
-    if(almost){emoji="🚀";sw="Dakika chache tu!";en="Almost showtime!";bg="linear-gradient(135deg,#1b1450,#6d28d9 55%,#f59e0b)";}
-    else if(near){emoji="🔥";sw="Jiko linaanza kuwaka!";en="The grill is firing up!";bg="linear-gradient(135deg,#1b1450,#7c2d12 70%,#ea580c)";}
-    else if(sec<=10800){emoji="☕";sw="Jiko linaamka…";en="The grill is waking up…";bg="linear-gradient(135deg,#0B1F45,#1e1b4b 60%,#4c1d95)";}
-    else {emoji="😴";sw="Jiko linapumzika";en="The grill is resting";bg="linear-gradient(135deg,#050d24,#0B1F45 55%,#1e1b4b)";}
+    if(almost){emoji="rocket";sw="Dakika chache tu!";en="Almost showtime!";bg="linear-gradient(135deg,#1b1450,#6d28d9 55%,#f59e0b)";}
+    else if(near){emoji="fire";sw="Jiko linaanza kuwaka!";en="The grill is firing up!";bg="linear-gradient(135deg,#1b1450,#7c2d12 70%,#ea580c)";}
+    else if(sec<=10800){emoji="coffee";sw="Jiko linaamka…";en="The grill is waking up…";bg="linear-gradient(135deg,#0B1F45,#1e1b4b 60%,#4c1d95)";}
+    else {emoji="sleepy";sw="Jiko linapumzika";en="The grill is resting";bg="linear-gradient(135deg,#050d24,#0B1F45 55%,#1e1b4b)";}
   } else {
-    if(last){emoji="🏃";sw="Dakika za mwisho!";en="Final minutes — last orders!";bg="linear-gradient(135deg,#7f1d1d,#dc2626 60%,#f97316)";anim="ocPulse 1s ease-in-out infinite";}
-    else if(soon){emoji="⏳";sw="Saa ya mwisho!";en="Last hour — the kitchen closes soon";bg="linear-gradient(135deg,#9a3412,#ea580c 55%,#fbbf24)";}
-    else {emoji="🔥";sw="Jiko linawaka!";en="The grill is on fire!";bg="linear-gradient(135deg,#7c2d12,#c2410c 50%,#f59e0b)";}
+    if(last){emoji="runner";sw="Dakika za mwisho!";en="Final minutes — last orders!";bg="linear-gradient(135deg,#7f1d1d,#dc2626 60%,#f97316)";anim="ocPulse 1s ease-in-out infinite";}
+    else if(soon){emoji="hourglass";sw="Saa ya mwisho!";en="Last hour — the kitchen closes soon";bg="linear-gradient(135deg,#9a3412,#ea580c 55%,#fbbf24)";}
+    else {emoji="grill";sw="Jiko linawaka!";en="The grill is on fire!";bg="linear-gradient(135deg,#7c2d12,#c2410c 50%,#f59e0b)";}
   }
   const hh=String(Math.floor(sec/3600)).padStart(2,"0"), mm=String(Math.floor(sec%3600/60)).padStart(2,"0"), ss=String(sec%60).padStart(2,"0");
   const total=st.open?(CLOSE_H-OPEN_H)*3600:(24-CLOSE_H+OPEN_H)*3600;
@@ -45,7 +47,7 @@ export default function OpenClockCard({lang="both",style}){
   const tm=z=>st.target.toLocaleTimeString("en-US",{timeZone:z,hour:"numeric",minute:"2-digit"});
   const stars=[[8,14],[22,60],[35,24],[48,70],[60,18],[72,52],[84,28],[92,66],[14,80],[66,84]];
   const embers=[[10,0],[24,.7],[38,1.4],[52,.3],[66,1.1],[80,.5],[90,1.7],[45,2.0]];
-  const conf=["🎉","✨","🔥","🍲","🎊","⭐","🍗","✨","🎉","🔥","🍲","⭐"];
+  const conf=["popper","sparkles","fire","bowl","ribbon","star","chicken","sparkles","popper","fire","bowl","star"];
   const box={background:"rgba(255,255,255,.14)",border:"1px solid rgba(255,255,255,.28)",borderRadius:12,padding:"8px 0",flex:1,textAlign:"center",backdropFilter:"blur(2px)"};
   const num={fontFamily:"Georgia,serif",fontSize:34,fontWeight:900,lineHeight:1.1,fontVariantNumeric:"tabular-nums",color:"#fff",textShadow:"0 2px 12px rgba(0,0,0,.35)"};
   const lab={fontSize:9,fontWeight:800,letterSpacing:"1px",color:"rgba(255,255,255,.75)",marginTop:1};
@@ -54,10 +56,10 @@ export default function OpenClockCard({lang="both",style}){
       <style>{OC_CSS}</style>
       {!st.open&&stars.map(([x,y],i)=><span key={i} className="oc-a" style={{position:"absolute",left:x+"%",top:y+"%",width:i%3?2:3,height:i%3?2:3,borderRadius:"50%",background:"#fff",animation:"ocTwinkle "+(1.8+i%4*.6)+"s ease-in-out "+(i*.3)+"s infinite",pointerEvents:"none"}}/>)}
       {st.open&&embers.map(([x,d],i)=><span key={i} className="oc-a" style={{position:"absolute",left:x+"%",bottom:0,width:5,height:5,borderRadius:"50%",background:i%2?"#ffd166":"#ff7b00",animation:"ocRise "+(2.6+i%3*.5)+"s ease-out "+d+"s infinite",pointerEvents:"none"}}/>)}
-      {burst&&conf.map((c,i)=><span key={i} className="oc-a" style={{position:"absolute",left:(4+i*8)+"%",top:0,fontSize:18+(i%3)*4,animation:"ocFall "+(2.2+i%4*.4)+"s ease-in "+(i%5*.15)+"s 2",pointerEvents:"none",zIndex:3}}>{c}</span>)}
+      {burst&&conf.map((c,i)=><span key={i} className="oc-a" style={{position:"absolute",left:(4+i*8)+"%",top:0,animation:"ocFall "+(2.2+i%4*.4)+"s ease-in "+(i%5*.15)+"s 2",pointerEvents:"none",zIndex:3}}><OcImg n={c} size={26+(i%3)*6}/></span>)}
       <div style={{position:"relative",zIndex:2}}>
         <div style={{display:"flex",alignItems:"center",gap:10}}>
-          <span className="oc-a" style={{fontSize:36,lineHeight:1,display:"inline-block",animation:st.open&&!last?"ocFlame 1.2s ease-in-out infinite":"ocFloat 3s ease-in-out infinite"}}>{emoji}</span>
+          <span className="oc-a" style={{lineHeight:0,display:"inline-block",flex:"none",animation:st.open&&!last?"ocFlame 1.2s ease-in-out infinite":"ocFloat 3s ease-in-out infinite"}}><OcImg n={emoji} size={64}/></span>
           <div style={{minWidth:0}}>
             <div style={{fontFamily:"Georgia,serif",fontSize:19,fontWeight:900,lineHeight:1.15,textShadow:"0 2px 10px rgba(0,0,0,.3)"}}>{isEn?en:sw}</div>
             {both&&<div style={{fontSize:11.5,color:"rgba(255,255,255,.82)",lineHeight:1.3}}>{en}</div>}
@@ -74,7 +76,7 @@ export default function OpenClockCard({lang="both",style}){
         </div>
         <div key={st.open?"o":"c"} style={{position:"relative",height:8,borderRadius:99,background:"rgba(255,255,255,.22)",margin:"14px 2px 4px"}}>
           <div style={{width:pct+"%",height:"100%",borderRadius:99,background:"linear-gradient(90deg,rgba(255,255,255,.55),#fff)",transition:"width 1s linear"}}/>
-          <span style={{position:"absolute",left:"calc("+pct+"% - 11px)",top:-9,fontSize:20,lineHeight:1,transition:"left 1s linear"}}>{st.open?"🍲":"🌙"}</span>
+          <span style={{position:"absolute",left:"calc("+pct+"% - 15px)",top:-14,lineHeight:0,transition:"left 1s linear"}}><OcImg n={st.open?"bowl":"moon"} size={30}/></span>
         </div>
         <div style={{display:"flex",justifyContent:"space-between",fontSize:9.5,color:"rgba(255,255,255,.75)",marginTop:3}}><span>{st.open?"12:00":"23:00"}</span><span>{pct}% {st.open?L("ya siku","of the day"):L("ya mapumziko","of the rest")}</span><span>{st.open?"23:00":"12:00"}</span></div>
         <div style={{fontSize:11,color:"rgba(255,255,255,.85)",marginTop:6,lineHeight:1.4}}>{st.open?L("Inafunga","Closes"):L("Inafunguliwa","Opens")} <b>{tm("Africa/Dar_es_Salaam")}</b>{both?<b> TZ · {tm("America/New_York")} ET</b>:<span> ({isEn?"Dar es Salaam time":"saa za Dar es Salaam"})</span>}</div>
