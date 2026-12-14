@@ -4,6 +4,7 @@ const NAVY2 = "#06132E";
 const NAV = [
   { key:"home",    icon:"ti-home",  sw:"Nyumbani" },
   { key:"menu",    icon:"ti-flame", sw:"Menyu"    },
+  { key:"fun",     icon:"ti-confetti", sw:"Burudani" },
   { key:"rewards", icon:"ti-gift",  sw:"Zawadi"   },
 ];
 

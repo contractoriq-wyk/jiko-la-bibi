@@ -42,6 +42,7 @@ export default function MenuDrawer({ open, onClose, go }) {
 
         <button style={row} onClick={() => go("home")}>🏠 {sw ? "Nyumbani" : "Home"}</button>
         <button style={row} onClick={() => go("menu")}>🍽️ {sw ? "Menyu" : "Menu"}</button>
+        <button style={row} onClick={() => go("fun")}>🎉 {sw ? "Burudani" : "Entertainment"}</button>
         <button style={row} onClick={() => go("rewards")}>🎁 {sw ? "Zawadi na Ofa" : "Rewards & Offers"}</button>
         <button style={row} onClick={() => go("about")}>🏡 {sw ? "Kuhusu Sisi" : "About Us"}</button>
         <button style={row} onClick={() => go("policy")}>📜 {sw ? "Sera na Kanuni" : "Policies"}</button>
