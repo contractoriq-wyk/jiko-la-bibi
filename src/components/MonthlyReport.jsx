@@ -35,7 +35,7 @@ export default function MonthlyReport({ t, fmt }) {
       } catch (e) { if (live) { setErr(String((e && e.message) || e)); setData({ sales: [], costs: [], split: [], deps: [] }); } }
     })();
     return () => { live = false; };
-  }, [ym]); // eslint-disable-line
+  }, [ym]);  
 
   const R = useMemo(() => {
     if (!data) return null;

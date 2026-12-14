@@ -51,7 +51,7 @@ export default function MusicDJ({ t }) {
   }, []);
 
   useEffect(() => { load(); const i = setInterval(load, 4000); return () => clearInterval(i); }, [load]);
-  useEffect(() => { if (st && typeof st.volume === "number") setVol(st.volume); }, [st && st.volume]); // eslint-disable-line
+  useEffect(() => { if (st && typeof st.volume === "number") setVol(st.volume); }, [st && st.volume]);  
 
   async function patch(p) {
     const { error } = await supabase.from("music_state").update({ ...p, updated_at: new Date().toISOString() }).eq("id", "main");
@@ -113,7 +113,7 @@ export default function MusicDJ({ t }) {
       try {
         if (!/^audio\//.test(f.type) && !/\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(f.name)) throw new Error("si wimbo / not audio");
         if (f.size > 40 * 1024 * 1024) throw new Error("kubwa mno (>40MB) / too big");
-        const ext = (f.name.match(/\.([A-Za-z0-9]{2,5})$/) || [, "mp3"])[1].toLowerCase();
+        const ext = (f.name.match(/\.([A-Za-z0-9]{2,5})$/) || [0, "mp3"])[1].toLowerCase();
         const path = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) + "." + ext;
         const up = await supabase.storage.from("music").upload(path, f, { contentType: f.type || "audio/mpeg", upsert: false });
         if (up.error) throw up.error;

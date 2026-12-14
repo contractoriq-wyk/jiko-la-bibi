@@ -36,14 +36,6 @@ function photoOf(l) {
   return (m && (FAV_PHOTO[m.id] || m.photo)) || l.photo || null;
 }
 
-function fromPrice(item, lang) {
-  if (item.sizes && item.sizes.length) {
-    const min = Math.min(...item.sizes.map(s => s.price));
-    return (lang === "sw" ? "Kuanzia " : "From ") + formatMoney(min);
-  }
-  return formatMoney(item.price || 0);
-}
-
 /* ── Open / closed strip + live countdown card (Dar es Salaam time, 12:00 – 23:00) ── */
 export function OpenStrip() {
   const { lang } = useLang();

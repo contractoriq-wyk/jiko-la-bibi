@@ -1,3 +1,4 @@
+import { useFunCfg } from "../lib/funCfg";
 const GOLD  = "#D4AF37";
 const NAVY2 = "#06132E";
 
@@ -9,6 +10,8 @@ const NAV = [
 ];
 
 export default function BottomNav({ page, setPage, onCartClick, cartCount }) {
+  const cfg = useFunCfg();
+  const items = NAV.filter((i) => i.key !== "fun" || cfg.tab);
   return (
     <>
     <style>{"@media (min-width:900px){.jlb-bnav{left:50%!important;right:auto!important;transform:translateX(-50%);width:min(560px,92vw);bottom:78px!important;border:2px solid #D4AF37!important;border-radius:20px;overflow:hidden}}"}</style>
@@ -18,7 +21,7 @@ export default function BottomNav({ page, setPage, onCartClick, cartCount }) {
       display:"flex", height:"65px",
       boxShadow:"0 -4px 20px rgba(6,19,46,0.35)",
     }}>
-      {NAV.map(item => {
+      {items.map(item => {
         const active = page === item.key;
         return (
           <button key={item.key} onClick={() => setPage(item.key)} style={{

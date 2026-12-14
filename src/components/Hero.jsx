@@ -3,7 +3,7 @@ import { business } from "../data/businessConfig";
 import { useLang } from "../lang/LanguageContext";
 
 export default function Hero({ compact = false }) {
-  const { lang, t } = useLang();
+  const { lang } = useLang();
   const vref = useRef(null);
   // The 736 KB clip waits until the page and picture have loaded, so the first screen appears fast on slow phones.
   const [vid, setVid] = useState(false);

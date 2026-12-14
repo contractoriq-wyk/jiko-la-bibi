@@ -1,6 +1,7 @@
 // Home-page banner: the next sports / special event (from Msimamizi → Burudani). Hidden when nothing is coming up.
 import { useEffect, useState } from "react";
 import { useLang } from "../lang/LanguageContext";
+import { useFunCfg } from "../lib/funCfg";
 
 const GOLD = "#D4AF37", NAVY = "#0B1F45";
 const TZ = "Africa/Dar_es_Salaam";
@@ -10,6 +11,7 @@ export default function TonightBanner({ go }) {
   const { lang } = useLang();
   const sw = lang === "sw";
   const [ev, setEv] = useState(null);
+  const cfg = useFunCfg();
 
   useEffect(() => {
     let dead = false;
@@ -27,7 +29,7 @@ export default function TonightBanner({ go }) {
     return () => { dead = true; };
   }, []);
 
-  if (!ev) return null;
+  if (!ev || !cfg.tab || !cfg.banner) return null;
   const start = new Date(ev.starts_at), now = new Date();
   const live = now >= start && now < new Date(start.getTime() + 3 * 3600e3);
   const today = dayKey(now) === dayKey(start);

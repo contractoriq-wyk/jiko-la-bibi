@@ -150,7 +150,7 @@ export default function FestivalDecor() {
       setHost(el);
     }
     return () => { if (el) { el.classList.remove("fd-framed"); el.classList.remove("fd-swap"); el.style.removeProperty("--fd-bands"); } };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key]);  
   if (!first) return null;
   const sw = lang !== "en";
   const uhuruArt = hasUhuru && artOk;

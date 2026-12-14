@@ -2,10 +2,12 @@
 import { useEffect, useState } from "react";
 import { business } from "../data/businessConfig";
 import { useLang } from "../lang/LanguageContext";
+import { useFunCfg } from "../lib/funCfg";
 
 const GOLD = "#D4AF37", NAVY = "#0B1F45", NAVY2 = "#06132E";
 
 export default function MenuDrawer({ open, onClose, go }) {
+  const cfg = useFunCfg();
   const { lang, toggle } = useLang();
   const [hiring, setHiring] = useState(false);
   useEffect(() => {
@@ -42,7 +44,7 @@ export default function MenuDrawer({ open, onClose, go }) {
 
         <button style={row} onClick={() => go("home")}>🏠 {sw ? "Nyumbani" : "Home"}</button>
         <button style={row} onClick={() => go("menu")}>🍽️ {sw ? "Menyu" : "Menu"}</button>
-        <button style={row} onClick={() => go("fun")}>🎉 {sw ? "Burudani" : "Entertainment"}</button>
+        {cfg.tab && <button style={row} onClick={() => go("fun")}>🎉 {sw ? "Burudani" : "Entertainment"}</button>}
         <button style={row} onClick={() => go("rewards")}>🎁 {sw ? "Zawadi na Ofa" : "Rewards & Offers"}</button>
         <button style={row} onClick={() => go("about")}>🏡 {sw ? "Kuhusu Sisi" : "About Us"}</button>
         <button style={row} onClick={() => go("policy")}>📜 {sw ? "Sera na Kanuni" : "Policies"}</button>

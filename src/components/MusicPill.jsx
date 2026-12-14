@@ -33,6 +33,14 @@ export default function MusicPill() {
     return () => { dead = true; clearInterval(i); };
   }, []);
 
+  // One player at a time: when the Burudani DJ card starts, close this one (and the other way round).
+  useEffect(() => {
+    const h = (e) => { if (e.detail !== "pill") setOpen(false); };
+    window.addEventListener("jlb-music", h);
+    return () => window.removeEventListener("jlb-music", h);
+  }, []);
+  const openIt = () => { window.dispatchEvent(new CustomEvent("jlb-music", { detail: "pill" })); setOpen(true); };
+
   if (!on) return null;
   const sw = lang === "sw";
   return (
@@ -46,7 +54,7 @@ export default function MusicPill() {
           </button>
         </div>
       ) : (
-        <button onClick={() => setOpen(true)} aria-label={sw ? "Washa muziki" : "Play music"} style={{ display: "flex", alignItems: "center", minHeight: 48, padding: "0 16px", borderRadius: 24, border: "2px solid #0B1F45", background: "#D4AF37", color: "#0B1F45", fontWeight: 900, fontSize: 15, boxShadow: "0 4px 14px rgba(0,0,0,.3)" }}>
+        <button onClick={openIt} aria-label={sw ? "Washa muziki" : "Play music"} style={{ display: "flex", alignItems: "center", minHeight: 48, padding: "0 16px", borderRadius: 24, border: "2px solid #0B1F45", background: "#D4AF37", color: "#0B1F45", fontWeight: 900, fontSize: 15, boxShadow: "0 4px 14px rgba(0,0,0,.3)" }}>
           🎶 {sw ? "Muziki" : "Music"}
           <span className="eqb" aria-hidden="true"><i /><i /><i /></span>
         </button>

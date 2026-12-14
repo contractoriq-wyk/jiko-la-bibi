@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../lib/supabase";
+import { useFunCfg, setFunCfg } from "../lib/funCfg";
 
 const TZ = "Africa/Dar_es_Salaam";
-const KINDS = { sports: "⚽ Michezo / Sports", kids: "🎮 Watoto / Kids", other: "🎉 Nyingine / Other" };
+const KINDS = { sports: "⚽ Watu wazima: Michezo / Adults: Sports", other: "🎉 Watu wazima: Nyingine / Adults: Other", kids: "🎈 Watoto / Kids" };
 // <input type=datetime-local> has no time zone: we always mean Tanzania time (UTC+3, no daylight saving).
 const toInput = (iso) => {
   if (!iso) return "";
@@ -33,6 +34,14 @@ function parseLines(text) {
   });
   return out;
 }
+const SWITCHES = [
+  ["tab", "📱 Kichupo cha Burudani", "Burudani tab in the menu bar"],
+  ["dj", "🎧 DJ Muziki", "DJ music card"],
+  ["sports", "⚽ Michezo na mechi", "Sports and matches"],
+  ["other", "🎉 Matukio mengine", "Other events"],
+  ["kids", "🎈 Eneo la Watoto", "Kids zone"],
+  ["banner", "📣 Bango la Nyumbani (Tonight)", "Home-page match banner"],
+];
 const blank = { id: null, kind: "sports", title: "", details: "", starts: "", price_text: "", active: true, coming_soon: false };
 
 export default function BurudaniAdmin({ t }) {
@@ -41,6 +50,7 @@ export default function BurudaniAdmin({ t }) {
   const [err, setErr] = useState("");
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
+  const cfg = useFunCfg();
   const [bulk, setBulk] = useState("");
   const [bulkKind, setBulkKind] = useState("sports");
   const flash = (ok, msg) => { setNote({ ok, msg }); setTimeout(() => setNote(null), 4500); };
@@ -62,6 +72,14 @@ export default function BurudaniAdmin({ t }) {
     setBusy(false);
     if (error) { flash(false, "✗ " + error.message); return; }
     flash(true, "✓ Imehifadhiwa / Saved"); setF(blank); load();
+  }
+  async function flip(k) {
+    const next = { ...cfg, [k]: !cfg[k] };
+    if (!supabase) return;
+    const { error } = await supabase.from("site_flags").upsert({ id: "main", fun_cfg: next, updated_at: new Date().toISOString() });
+    if (error) { flash(false, "✗ Endesha SQL ya fun_cfg kwanza / Run the fun_cfg SQL first"); return; }
+    setFunCfg(next);
+    flash(true, (next[k] ? "✓ Imewashwa / On" : "✓ Imezimwa / Off"));
   }
   async function saveBulk() {
     const rowsP = parseLines(bulk);
@@ -97,6 +115,18 @@ export default function BurudaniAdmin({ t }) {
   return (
     <div style={{ padding: "12px 12px 90px" }}>
       {note && <div role="status" style={{ position: "fixed", top: 58, left: 12, right: 12, maxWidth: 520, margin: "0 auto", zIndex: 300, padding: "10px 14px", borderRadius: 12, background: note.ok ? "#0F766E" : "#B42318", color: "#fff", fontFamily: "sans-serif", fontSize: 13, fontWeight: 700 }}>{note.msg}</div>}
+
+      <div style={card}>
+        <p style={h}>🎚️ VIPENGELE / FEATURES</p>
+        <p style={{ fontFamily: "sans-serif", fontSize: 12, color: t.dim2, lineHeight: 1.5, margin: "0 0 8px" }}>Washa au zima kinachoonekana kwenye tovuti. / Switch on or off what customers see.</p>
+        {SWITCHES.map(([k, sw, en]) => (
+          <button key={k} role="switch" aria-checked={cfg[k]} onClick={() => flip(k)} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 52, padding: "6px 4px", background: "none", border: "none", borderTop: "1px solid " + t.border, cursor: "pointer", textAlign: "left", color: t.inputColor, fontFamily: "sans-serif" }}>
+            <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontWeight: 800, fontSize: 14 }}>{sw}</span><span style={{ display: "block", fontSize: 12, color: t.dim2 }}>{en}</span></span>
+            <span aria-hidden="true" style={{ flex: "none", width: 48, height: 28, borderRadius: 99, background: cfg[k] ? "#0F766E" : "#6b7280", position: "relative", transition: "background .2s" }}><span style={{ position: "absolute", top: 3, left: cfg[k] ? 23 : 3, width: 22, height: 22, borderRadius: "50%", background: "#fff", transition: "left .2s" }} /></span>
+            <span style={{ flex: "none", width: 34, fontWeight: 800, fontSize: 12, color: cfg[k] ? t.gr : t.dim2 }}>{cfg[k] ? "ON" : "OFF"}</span>
+          </button>
+        ))}
+      </div>
 
       <div style={card}>
         <p style={h}>{f.id ? "✏️ HARIRI / EDIT" : "➕ ONGEZA BURUDANI / ADD"}</p>
