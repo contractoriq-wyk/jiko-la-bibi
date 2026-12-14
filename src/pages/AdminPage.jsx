@@ -42,7 +42,6 @@ let PRES = false;
 const MASK = "•••,•••";
 const fmt = n => PRES ? "TZS "+MASK : "TZS " + Number(n||0).toLocaleString();
 // Presenter Mode: replaces real digits with bullets so demos never reveal actual business numbers
-const maskMoney = (n, presenterMode) => presenterMode ? "TZS •••,•••" : fmt(n);
 const goalColor = (current, goal, t) => {
   if(!goal || goal<=0) return t.gold;
   const p = current/goal;
@@ -58,7 +57,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-97 · 13 Dec 2026, Bango la mechi kwenye ukurasa wa mwanzo; PIN za herufi+tarakimu; ukaguzi wa kina wa oda na kila kichupo";
+const APP_VERSION = "V4.0-98 · 13 Dec 2026, Bango la mechi kwenye ukurasa wa mwanzo; PIN za herufi+tarakimu; ukaguzi wa kina wa oda na kila kichupo";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -525,7 +524,6 @@ const SOFT_RE=/(vinywaji|cold drink|soda|juice|maji|water|chai|tea|kahawa|coffee
 function classifyItem(itemId,sectionId,itemName,customMap){
   if(SOFT_IDS.has(itemId)) return "soft";
   const sec=customMap[itemId]||"";
-  const hay=sec+" "+(sectionId||"");
   if(BEER_RE.test(sec)) return "beer";
   if(SPIRIT_RE.test(sec)) return "spirits";
   if(sectionId==="vinywaji") return "soft";
@@ -889,7 +887,7 @@ function AttRequestBanner(){
       setQ(list);
     }catch(e){ /* stay quiet */ }
   }
-  useEffect(()=>{ load(); const id=setInterval(load,20000); const vis=()=>{ if(!document.hidden) load(); }; document.addEventListener("visibilitychange",vis); return ()=>{ clearInterval(id); document.removeEventListener("visibilitychange",vis); }; },[]); // eslint-disable-line
+  useEffect(()=>{ load(); const id=setInterval(load,20000); const vis=()=>{ if(!document.hidden) load(); }; document.addEventListener("visibilitychange",vis); return ()=>{ clearInterval(id); document.removeEventListener("visibilitychange",vis); }; },[]);  
   async function decide(r,ok){
     setBusy(r.id); setErr("");
     try{
@@ -1552,7 +1550,7 @@ function AttendanceTab(){
       try{ const br=await supabase.from("attendance_breaks").select("*").gte("started_at",since).order("started_at",{ascending:false}).limit(1500); if(br.error){ setBrOk(false); setBreaks([]); } else { setBrOk(true); setBreaks(br.data||[]); } }catch{ setBrOk(false); setBreaks([]); }
     }catch(e){ setErr(String(e.message||e)); setRows([]); }
   }
-  useEffect(()=>{ load(); const h=()=>load(); window.addEventListener("att-refresh",h); return ()=>window.removeEventListener("att-refresh",h); },[]); // eslint-disable-line
+  useEffect(()=>{ load(); const h=()=>load(); window.addEventListener("att-refresh",h); return ()=>window.removeEventListener("att-refresh",h); },[]);  
   async function toggleRem(st){
     const on=!rem[String(st.id)]; setBusy(true);
     try{ const supabase=await sb(); const {error}=await supabase.from("staff_members").update({remote_ok:on}).eq("id",st.id); if(error) throw error; setRem(p=>({...p,[String(st.id)]:on})); flash(true,on?"✓ "+st.name.split(" ")[0]+" sasa anaweza kuingia popote / can now clock in from anywhere":"✓ "+st.name.split(" ")[0]+" lazima awe mgahawani / must be at the restaurant"); }
@@ -1576,7 +1574,7 @@ function AttendanceTab(){
   const configured=!!(cfg&&cfg.lat!=null&&cfg.lng!=null);
   const okRows=(rows||[]).filter(r=>r.status!=="rejected");
   const rejected=(rows||[]).filter(r=>r.status==="rejected").slice(0,10);
-  const shifts=useMemo(()=>attShifts(okRows.slice().reverse(),Date.now()),[rows]); // eslint-disable-line
+  const shifts=useMemo(()=>attShifts(okRows.slice().reverse(),Date.now()),[rows]);  
   const live=shifts.filter(s=>s.flag==="live");
   // week starts Saturday (same as the rest of Msimamizi)
   const d0=new Date(dateStrET()+"T12:00:00"); d0.setDate(d0.getDate()-((d0.getDay()+1)%7)); const weekStart=dateStrET(d0);
@@ -1917,7 +1915,7 @@ function PointsTab(){
       setPts([...(p.data||[]).filter(x=>x.kind!=="bonus_paid"),...paidRows].sort((x,y)=>String(y.created_at).localeCompare(String(x.created_at)))); setRat(r.data||[]);
     }catch(e){ setErr(String(e.message||e)); setPts([]); }
   }
-  useEffect(()=>{ load(); },[mon]); // eslint-disable-line
+  useEffect(()=>{ load(); },[mon]);  
 
   const active=(staff||[]).filter(s=>s.active!==false);
   const pct=Number(cfg.bonus_pct)||10;
@@ -2167,7 +2165,7 @@ function PayReportTab(){
   // because a November salary is often paid in early December) before working out who is paid.
   useEffect(()=>{ (async()=>{
     try{ const nx=ymOf(mon+1), nn=ymOf(mon+2); await fetchRange(ym+"-01",nx+"-01"); await fetchRange(nx+"-02",nn+"-01"); }catch(e){}
-  })(); },[mon]); // eslint-disable-line
+  })(); },[mon]);  
   useEffect(()=>{ (async()=>{
     setErr(""); setRows(null);
     try{
@@ -2185,10 +2183,10 @@ function PayReportTab(){
       setPts([...(p.error?[]:(p.data||[])).filter(x=>x.kind!=="bonus_paid"),...paid]);
       setRows(a.data||[]);
     }catch(e){ setErr(String(e.message||e)); setRows([]); }
-  })(); },[mon]); // eslint-disable-line
+  })(); },[mon]);  
 
   const people=(staff||[]).filter(s=>s.active!==false);
-  const shifts=useMemo(()=>attShifts((rows||[]).filter(r=>r.status!=="rejected"),Date.now()),[rows]); // eslint-disable-line
+  const shifts=useMemo(()=>attShifts((rows||[]).filter(r=>r.status!=="rejected"),Date.now()),[rows]);  
   // ── who does an expense belong to? Full name anywhere in the text wins; otherwise a first name that only one person has.
   const norm=x=>String(x||"").toLowerCase().replace(/\s+/g," ").trim();
   const wordsOf=x=>norm(x).split(/[^a-z0-9\u00c0-\u024f]+/).filter(Boolean);
@@ -3484,7 +3482,6 @@ function AkiliTab() {
       velo[s.item_id].days.add(s.sale_date);
     });
     return Object.entries(velo).map(([id,v])=>{
-      const activeDays = Math.max(v.days.size,1);
       const perDay = v.qty/14; // average over full 14-day window (accounts for gaps)
       return {id,name:v.name,perDay,qty14:v.qty};
     }).filter(p=>p.perDay>0).sort((a,b)=>b.perDay-a.perDay);
@@ -4766,7 +4763,6 @@ function RiderSheet({o,onClose,onSent}){
   const {t}=useT();
   const d=parseDelivery(o.notes);
   const nm=(o.customer||o.customer_name||"").trim();
-  const cph=waPhone(o.phone||o.customer_phone);
   const [riders]=useState(()=>{try{const r=JSON.parse(localStorage.getItem(RIDERS_KEY)||"[]");return Array.isArray(r)?r:[];}catch(e){return [];}});
   const [sel,setSel]=useState(riders[0]?riders[0].phone:"");
   const [text,setText]=useState(()=>{
