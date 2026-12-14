@@ -83,6 +83,7 @@ export default function BurudaniPage() {
   const live = (i) => i.starts_at && now >= new Date(i.starts_at).getTime() && now < new Date(i.starts_at).getTime() + 3 * 3600e3;
   const render = (i, icon) => (
     <Card key={i.id}>
+      {i.coming_soon && <span style={{ display: "inline-block", background: NAVY, color: GOLD, fontFamily: "sans-serif", fontWeight: 800, fontSize: 10, letterSpacing: "0.8px", padding: "3px 9px", borderRadius: 99, marginBottom: 8, border: "1px solid " + GOLD }}>🔜 {sw ? "INAKUJA HIVI KARIBUNI" : "COMING SOON"}</span>}
       {live(i) && <span style={{ display: "inline-block", background: "#B42318", color: "#fff", fontFamily: "sans-serif", fontWeight: 800, fontSize: 10, letterSpacing: "0.8px", padding: "3px 9px", borderRadius: 99, marginBottom: 8 }}>🔴 {sw ? "LIVE SASA" : "LIVE NOW"}</span>}
       <div style={{ fontFamily: "Georgia,serif", fontSize: 17, fontWeight: 700, color: NAVY, lineHeight: 1.3 }}>{icon} {i.title}</div>
       {i.starts_at && <div style={{ fontFamily: "sans-serif", fontWeight: 800, fontSize: 14, color: "#7a5c00", marginTop: 6 }}>🕒 {fmtWhen(i.starts_at, sw)}</div>}

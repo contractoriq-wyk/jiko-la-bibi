@@ -11,7 +11,7 @@ const toInput = (iso) => {
 };
 const fromInput = (v) => (v ? new Date(v + ":00+03:00").toISOString() : null);
 const fmt = (iso) => { try { return new Date(iso).toLocaleString("en-GB", { timeZone: TZ, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + " TZ"; } catch { return ""; } };
-const blank = { id: null, kind: "sports", title: "", details: "", starts: "", price_text: "", active: true };
+const blank = { id: null, kind: "sports", title: "", details: "", starts: "", price_text: "", active: true, coming_soon: false };
 
 export default function BurudaniAdmin({ t }) {
   const [rows, setRows] = useState([]);
@@ -32,7 +32,7 @@ export default function BurudaniAdmin({ t }) {
   async function save() {
     if (!f.title.trim()) { flash(false, "Weka jina / Enter a title"); return; }
     setBusy(true);
-    const body = { kind: f.kind, title: f.title.trim().slice(0, 140), details: f.details.trim() || null, starts_at: f.kind === "kids" ? null : fromInput(f.starts), price_text: f.price_text.trim() || null, active: f.active };
+    const body = { kind: f.kind, title: f.title.trim().slice(0, 140), details: f.details.trim() || null, starts_at: f.kind === "kids" ? null : fromInput(f.starts), price_text: f.price_text.trim() || null, active: f.active, coming_soon: f.coming_soon };
     const q = f.id ? supabase.from("entertainment_items").update(body).eq("id", f.id) : supabase.from("entertainment_items").insert({ ...body, sort: rows.length + 1 });
     const { error } = await q;
     setBusy(false);
@@ -75,6 +75,9 @@ export default function BurudaniAdmin({ t }) {
         <textarea id="bd-det" value={f.details} onChange={(e) => setF({ ...f, details: e.target.value })} rows={3} placeholder="Skrini kubwa ndani · Karibuni wote" style={{ ...inp, padding: 12, minHeight: 80 }} />
         <label style={lab} htmlFor="bd-price">Bei / Price (si lazima)</label>
         <input id="bd-price" value={f.price_text} onChange={(e) => setF({ ...f, price_text: e.target.value })} placeholder="TSh 3,000 kwa dakika 15" style={inp} />
+        <label style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0 0", fontFamily: "sans-serif", fontSize: 14, fontWeight: 700, color: t.text, minHeight: 44 }}>
+          <input type="checkbox" checked={f.coming_soon} onChange={(e) => setF({ ...f, coming_soon: e.target.checked })} style={{ width: 24, height: 24 }} /> 🔜 Inakuja hivi karibuni / Coming soon
+        </label>
         <label style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0", fontFamily: "sans-serif", fontSize: 14, fontWeight: 700, color: t.text, minHeight: 44 }}>
           <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} style={{ width: 24, height: 24 }} /> Onyesha kwenye tovuti / Show on website
         </label>
@@ -90,9 +93,9 @@ export default function BurudaniAdmin({ t }) {
         {rows.map((r) => (
           <div key={r.id} style={{ padding: "10px 0", borderTop: "1px solid " + t.border, borderLeft: r.active ? "none" : "4px dashed " + t.rd, paddingLeft: r.active ? 0 : 8 }}>
             <div style={{ fontFamily: "sans-serif", fontSize: 14, fontWeight: 800, color: t.text, wordBreak: "break-word" }}>{r.title}</div>
-            <div style={{ fontFamily: "sans-serif", fontSize: 11, color: t.dim2, margin: "2px 0 8px" }}>{KINDS[r.kind]}{r.starts_at ? " · " + fmt(r.starts_at) : ""}{r.active ? "" : " · 🙈 IMEFICHWA / HIDDEN"}</div>
+            <div style={{ fontFamily: "sans-serif", fontSize: 11, color: t.dim2, margin: "2px 0 8px" }}>{KINDS[r.kind]}{r.starts_at ? " · " + fmt(r.starts_at) : ""}{r.coming_soon ? " · 🔜 INAKUJA / COMING SOON" : ""}{r.active ? "" : " · 🙈 IMEFICHWA / HIDDEN"}</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <button onClick={() => { setF({ id: r.id, kind: r.kind, title: r.title, details: r.details || "", starts: toInput(r.starts_at), price_text: r.price_text || "", active: r.active }); window.scrollTo(0, 0); }} aria-label={"Hariri / Edit: " + r.title} style={btn(t.bg3, t.text)}>✏️ Hariri</button>
+              <button onClick={() => { setF({ id: r.id, kind: r.kind, title: r.title, details: r.details || "", starts: toInput(r.starts_at), price_text: r.price_text || "", active: r.active, coming_soon: !!r.coming_soon }); window.scrollTo(0, 0); }} aria-label={"Hariri / Edit: " + r.title} style={btn(t.bg3, t.text)}>✏️ Hariri</button>
               <button onClick={() => toggle(r)} aria-label={(r.active ? "Ficha / Hide: " : "Onyesha / Show: ") + r.title} style={btn(t.bg3, t.text)}>{r.active ? "🙈 Ficha" : "👁 Onyesha"}</button>
               <button onClick={() => del(r)} aria-label={"Futa / Delete: " + r.title} style={{ ...btn("transparent", t.rd), border: "1px solid " + t.border }}>🗑</button>
             </div>
