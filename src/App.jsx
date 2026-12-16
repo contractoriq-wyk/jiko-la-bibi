@@ -323,7 +323,7 @@ function InstallPrompt() {
 
   return (
     <div style={{
-      position: "fixed", bottom: 76, left: 12, right: 12, zIndex: 90,
+      position: "fixed", bottom: 96, left: 12, right: 12, zIndex: 90,
       background: "linear-gradient(135deg,#0B1F45,#06132E)",
       border: "1px solid rgba(212,175,55,0.4)", borderRadius: 16,
       padding: "12px 14px", display: "flex", alignItems: "center", gap: 10,
@@ -403,7 +403,7 @@ export default function App() {
     <ErrorBoundary>
     <div style={{ minHeight:"100vh", background:"#F9F3E8", paddingBottom: page==="admin" ? 0 : "70px" }} className={page==="admin" ? "" : "jlb-app-pad"}>
       <style>{GLOBAL_CSS}</style>
-      <style>{"@media (min-width:900px){.jlb-app-pad{padding-bottom:160px!important}}"}</style>
+      <style>{"@media (min-width:900px){.jlb-app-pad{padding-bottom:104px!important;background:linear-gradient(to bottom,#F9F3E8 calc(100% - 104px),#06152F calc(100% - 104px))!important}}"}</style>
 
       {/* Staff screen (Msimamizi) has its own header — hide the customer header, cart and bottom bar there */}
       {page!=="admin" && <Header onCartClick={() => setCartOpen(true)} onMenuClick={() => setDrawerOpen(true)} />}
