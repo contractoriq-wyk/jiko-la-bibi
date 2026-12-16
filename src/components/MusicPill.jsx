@@ -6,7 +6,7 @@ import { useLang } from "../lang/LanguageContext";
 // station the restaurant speaker plays. Nothing plays until the visitor taps (browsers require that).
 // NOTE: position lives in a CSS class (not inline style): /improvements.css restyles inline "bottom" fixed divs.
 const CSS = ".jlb-mpill{position:fixed;left:10px;bottom:calc(78px + env(safe-area-inset-bottom, 0px));z-index:56}" +
-  "@media (min-width:900px){.jlb-mpill{left:20px;bottom:96px}}" +
+  "@media (min-width:900px){.jlb-mpill{left:20px;bottom:26px}}" +
   ".jlb-mpill button{font-family:system-ui,sans-serif;cursor:pointer}" +
   ".jlb-mpill .eqb{display:inline-flex;gap:2px;align-items:flex-end;height:16px;margin-left:6px}" +
   ".jlb-mpill .eqb i{display:block;width:3px;background:#0B1F45;border-radius:1px;height:6px;animation:jlbeq 1s ease-in-out infinite}" +
