@@ -41,6 +41,7 @@ const SWITCHES = [
   ["other", "🎉 Matukio mengine", "Other events"],
   ["kids", "🎈 Eneo la Watoto", "Kids zone"],
   ["banner", "📣 Bango la Nyumbani (Tonight)", "Home-page match banner"],
+  ["wakala", "💸 Huduma za Pesa (Wakala) — Inakuja", "Digital money page (coming soon)"],
 ];
 const blank = { id: null, kind: "sports", title: "", details: "", starts: "", price_text: "", active: true, coming_soon: false };
 
@@ -117,7 +118,7 @@ export default function BurudaniAdmin({ t }) {
       {note && <div role="status" style={{ position: "fixed", top: 58, left: 12, right: 12, maxWidth: 520, margin: "0 auto", zIndex: 300, padding: "10px 14px", borderRadius: 12, background: note.ok ? "#0F766E" : "#B42318", color: "#fff", fontFamily: "sans-serif", fontSize: 13, fontWeight: 700 }}>{note.msg}</div>}
 
       <div style={card}>
-        <p style={h}>🎚️ VIPENGELE / FEATURES</p>
+        <p style={h}>🎚️ VIPENGELE VYA TOVUTI / SITE FEATURES</p>
         <p style={{ fontFamily: "sans-serif", fontSize: 12, color: t.dim2, lineHeight: 1.5, margin: "0 0 8px" }}>Washa au zima kinachoonekana kwenye tovuti. / Switch on or off what customers see.</p>
         {SWITCHES.map(([k, sw, en]) => (
           <button key={k} role="switch" aria-checked={cfg[k]} onClick={() => flip(k)} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", minHeight: 52, padding: "6px 4px", background: "none", border: "none", borderTop: "1px solid " + t.border, cursor: "pointer", textAlign: "left", color: t.inputColor, fontFamily: "sans-serif" }}>

@@ -187,7 +187,7 @@ export default function MusicDJ({ t }) {
         {st && st.public_on && curTr && curTr.kind === "spotify" && <p style={{ ...sm, color: t.rd, fontWeight: 800 }}>⚠️ Wimbo wa sasa ni Spotify — wageni wa tovuti hawasikii, na kitufe cha 🎶 kimefichwa. Chagua playlist ya YouTube au faili ili tovuti isikike. / The current item is Spotify: website visitors hear nothing and the 🎶 button is hidden. Pick a YouTube playlist or a file so the website plays.</p>}
         <p style={sm}>🌐 Ukiwasha, wageni wa jikolabibijjj.com wanaona kitufe cha "🎶 Muziki" na wakigusa wanasikia muziki ule ule unaochezwa (nyimbo za faili na YouTube; Spotify haichezi kwenye tovuti). / When on, visitors to the website see a "🎶 Music" button and hear the same station (uploaded and YouTube songs; Spotify does not play on the website).</p>
         <p style={sm}>Kwenye simu/tableti ya mgahawani fungua <b>{SPEAKER_URL.replace("https://", "")}</b>, bonyeza "Gusa kuanza" mara moja, iunganishe na spika na umeme. / On the restaurant phone or tablet open that page, tap Start once, connect it to the speaker and power.</p>
-        <a href={SPEAKER_URL} target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: 6, fontFamily: "sans-serif", fontSize: 13, fontWeight: 800, color: t.bl, minHeight: 32, lineHeight: "32px" }}>↗ Fungua ukurasa wa spika / Open speaker page</a>
+        <a href={SPEAKER_URL} target="_blank" rel="noreferrer" style={{ display: "inline-block", marginTop: 6, fontFamily: "sans-serif", fontSize: 13, fontWeight: 800, color: t.bl, minHeight: 40, lineHeight: "40px" }}>↗ Fungua ukurasa wa spika / Open speaker page</a>
       </div>
 
       <div style={card}>
