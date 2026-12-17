@@ -86,6 +86,8 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
 var SB_URL="https://dodnrnefvtbkzusquubu.supabase.co";
 var SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
 var OWNER_WA="255655709024";
+// Privacy: show first name + last initial only (e.g. "Amina M.")
+function SN(n){var p=String(n||"").trim().split(/\s+/).filter(Boolean);if(p.length<2)return p[0]||"";return p[0]+" "+p[p.length-1].charAt(0).toUpperCase()+"."}
 var $=function(i){return document.getElementById(i)};
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 function rpc(fn,body){
@@ -146,7 +148,7 @@ function verify(){
   busy=true;var b=$("go");b.disabled=true;b.innerHTML='<span class="spin"></span>Inahakiki… / Checking…';$("msg").innerHTML="";
   rpc("attendance_peek_pin",{p_pin:pin}).then(function(r){
     busy=false;
-    if(r&&r.ok){curPin=pin;curIn=!!r.in;curBrk=null;$("idName").textContent=r.name;$("pin").value="";showIdent(true);
+    if(r&&r.ok){curPin=pin;curIn=!!r.in;curBrk=null;$("idName").textContent=SN(r.name);$("pin").value="";showIdent(true);
       if(curIn){rpc("attendance_break_pin",{p_pin:pin,p_dry:true}).then(function(x){if(x&&x.ok&&curPin===pin){curBrk={on:!!x.on_break};setBrk();showCdIdent(x)}}).catch(function(){})}
       return}
     refreshBtn();var c=r&&r.code;
@@ -178,7 +180,7 @@ var lastFix=null,pollT=null,tooFar=null;
 try{rpc("attendance_contact",{}).then(function(c){if(c&&c.owner_wa)OWNER_WA=c.owner_wa}).catch(function(){})}catch(e){}
 function stopPoll(){if(pollT){clearInterval(pollT);pollT=null}}
 function showWait(r){
-  var nm=esc((r&&r.name)||tooFar&&tooFar.name||"");
+  var nm=esc(SN((r&&r.name)||tooFar&&tooFar.name||""));
   showMsg("warn",'<b>⏳ Ombi limetumwa kwa mmiliki / Request sent to the owner</b><br>Subiri idhini yake — ukurasa huu utajisasisha wenyewe. Usifunge.<br>Wait for approval — this page updates by itself. Keep it open.<button class="go" id="chk" type="button" style="margin-top:10px;padding:14px;font-size:15px;background:#0B1F45" onclick="checkReq(true)">🔄 Angalia jibu / Check answer</button><a class="wa" href="'+waLink(nm,tooFar&&tooFar.distance)+'" target="_blank" rel="noopener">💬 Mkumbushe kwa WhatsApp / Remind on WhatsApp</a>');
   stopPoll();pollT=setInterval(function(){checkReq(false)},12000);
 }
@@ -225,7 +227,7 @@ function go(){
       curPin="";$("pin").value="";
       var out=r.action==="out";
       $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
-      d.innerHTML='<div class="ok'+(out?" out":"")+'"><div class="big">'+(out?"👋":"✅")+'</div><h2>'+(out?"Umetoka kazini / Clocked out":"Umeingia kazini / Clocked in")+'</h2><p><b>'+r.name+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+(r.duplicate?"<br>(tayari imerekodiwa / already recorded)":"")+'</p></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
+      d.innerHTML='<div class="ok'+(out?" out":"")+'"><div class="big">'+(out?"👋":"✅")+'</div><h2>'+(out?"Umetoka kazini / Clocked out":"Umeingia kazini / Clocked in")+'</h2><p><b>'+esc(SN(r.name))+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+(r.distance>=500?'<br><span style="font-size:12px">🧭 Umbali: '+(r.distance>=1000?(r.distance/1000).toFixed(1)+' km':r.distance+' m')+' — Meneja anaruhusiwa popote / Manager may clock in anywhere</span>':'')+(r.duplicate?"<br>(tayari imerekodiwa / already recorded)":"")+'</p></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
       return;
     }
     refreshBtn();
@@ -256,7 +258,7 @@ function doBreak(){
       curPin="";$("pin").value="";
       var st=r.action==="start";
       $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
-      d.innerHTML='<div class="ok"><div class="big">'+(st?"☕":"💪")+'</div><h2>'+(st?"Mapumziko yameanza / Break started":"Umerudi kazini / Back from break")+'</h2><p><b>'+esc(r.name)+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+'<br>'+(st?"Pumzika dakika "+(r.break_min||30)+". Ukirudi, weka PIN tena na ubonyeze MALIZA MAPUMZIKO.<br>Take "+(r.break_min||30)+" minutes. When you are back, enter your PIN again and tap END BREAK.":"Umepumzika dakika "+(r.minutes==null?"?":r.minutes)+". Asante! / You rested "+(r.minutes==null?"?":r.minutes)+" min. Thanks!")+'</p></div><div id="cdDone"></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
+      d.innerHTML='<div class="ok"><div class="big">'+(st?"☕":"💪")+'</div><h2>'+(st?"Mapumziko yameanza / Break started":"Umerudi kazini / Back from break")+'</h2><p><b>'+esc(SN(r.name))+'</b><br>'+etDay(r.at)+' · '+etTime(r.at)+'<br>'+(st?"Pumzika dakika "+(r.break_min||30)+". Ukirudi, weka PIN tena na ubonyeze MALIZA MAPUMZIKO.<br>Take "+(r.break_min||30)+" minutes. When you are back, enter your PIN again and tap END BREAK.":"Umepumzika dakika "+(r.minutes==null?"?":r.minutes)+". Asante! / You rested "+(r.minutes==null?"?":r.minutes)+" min. Thanks!")+'</p></div><div id="cdDone"></div><button class="go" style="background:#0B1F45" onclick="location.reload()">Sawa / Done</button>';
       if(st)startCd($("cdDone"),r.at,r.now,Number(r.break_min)||30);
       return;
     }
@@ -291,7 +293,7 @@ function showPts(){
     $("pin").value="";
     var rec=(r.recent||[]).map(function(x){var am=x.kind==="bonus_paid";return '<div class="rw"><span>'+esc(x.reason||(am?"Bonasi imelipwa / Bonus paid":""))+'<br><small style="color:#888">'+etDay(x.at)+'</small></span><i style="color:'+(am?'#0F766E':(x.points<0?'#B42318':'#0F766E'))+'">'+(am?tzs(x.amount):(x.points>0?"+":"")+x.points)+'</i></div>'}).join("")||'<p class="sm">Bado hakuna pointi. Hudumia vizuri! / No points yet. Serve well!</p>';
     $("formCard").classList.add("hide");$("steps").classList.add("hide");var d=$("doneCard");d.classList.remove("hide");
-    d.innerHTML='<h2 style="font-family:Georgia,serif;font-size:19px">⭐ '+esc(r.name)+' — Pointi / Points</h2>'
+    d.innerHTML='<h2 style="font-family:Georgia,serif;font-size:19px">⭐ '+esc(SN(r.name))+' — Pointi / Points</h2>'
      +'<div class="pg"><div><b>'+r.month_points+'</b><span>Pointi mwezi huu / This month</span></div><div><b>'+r.rank+' / '+r.of+'</b><span>Nafasi yako / Your rank</span></div>'
      +'<div><b>'+(r.avg_stars==null?"–":r.avg_stars+" ★")+'</b><span>Wastani wa wateja (siku 30) / Customer avg</span></div><div><b>'+(r.bonus_if_win_tzs>0?tzs(r.bonus_if_win_tzs):r.bonus_pct+"%")+'</b><span>Zawadi ya mshindi / Winner prize</span></div></div>'
      +'<div class="msg '+(r.leading?'ok2':'warn')+'" style="text-align:center;margin:0 0 10px">'+(r.leading?'👑 <b>Unaongoza mwezi huu!</b> Endelea hivyo — mshindi anapata '+r.bonus_pct+'% ya mshahara wake.<br>You are leading! The winner gets '+r.bonus_pct+'% of their salary.':'💪 Mshindi wa mwezi anapata <b>'+r.bonus_pct+'% ya mshahara wake</b>. Unahitaji pointi '+(r.gap+1)+' zaidi kuongoza.<br>The month\'s winner gets '+r.bonus_pct+'% of salary. You need '+(r.gap+1)+' more points to lead.')+'</div>'
