@@ -1,3 +1,4 @@
+import { startNameMask } from "../lib/namePrivacy";
 import { useState, useMemo, useEffect, useContext, createContext, useRef } from "react";
 import { menu, sections } from "../data/menu";
 import { business } from "../data/businessConfig";
@@ -57,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-99 · 13 Dec 2026, Bango la mechi kwenye ukurasa wa mwanzo; PIN za herufi+tarakimu; ukaguzi wa kina wa oda na kila kichupo";
+const APP_VERSION = "V4.0-100 · 16 Dec 2026, Wakala (inakuja); majina mafupi kwenye Presenter; jaribio la umbali kwenye Mahudhurio; ukaguzi wa Msimamizi";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -288,7 +289,7 @@ function TrendChart({data, textColor, dimColor, bgColor, borderColor}) {
     const rect = svgRef.current.getBoundingClientRect();
     const relX = Math.min(Math.max(clientX - rect.left, 0), rect.width);
     const ratio = relX / rect.width;
-    return Math.round(ratio * (data.length - 1));
+    return Math.max(0, Math.round(ratio * (data.length - 1)));
   }
   function handleMove(e) {
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -297,7 +298,7 @@ function TrendChart({data, textColor, dimColor, bgColor, borderColor}) {
   function handleEnd() { setHoverIdx(null); }
 
   const pts = data.map((d,i) => {
-    const x = (i/(data.length-1)) * W;
+    const x = data.length>1 ? (i/(data.length-1)) * W : W/2;
     const y = H - padBottom - (d.rev/maxRev) * (H - padTop - padBottom);
     return {x, y, ...d, color: statusColor(d.rev), status: statusOf(d.rev)};
   });
@@ -1521,6 +1522,7 @@ function AttendanceTab(){
   const [bStart,setBStart]=useState("12:00");
   const [bLen,setBLen]=useState(30);
   const [rem,setRem]=useState({});               // staff id -> true when a manager may clock in from anywhere
+  const [dTest,setDTest]=useState(null);        // distance test result {d,acc} or {err}
   const [remOk,setRemOk]=useState(true);         // false until the remote-approval SQL has been run
   const [waIn,setWaIn]=useState("");
   const [brkMin,setBrkMin]=useState(30);          // how long a break may last; staff see a countdown
@@ -1595,6 +1597,16 @@ function AttendanceTab(){
     setBusy(true);
     navigator.geolocation.getCurrentPosition(pos=>{ setBusy(false); if(pos.coords.accuracy>60){ flash(false,"✗ GPS si sahihi vya kutosha (±"+Math.round(pos.coords.accuracy)+" m). Simama nje au karibu na dirisha, jaribu tena / GPS not accurate enough, try near a window"); return; } saveLocation(pos.coords.latitude,pos.coords.longitude); },()=>{ setBusy(false); flash(false,"✗ Ruhusu Location kwenye kivinjari / Allow Location in the browser"); },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
   }
+  function testDistance(){
+    if(!navigator.geolocation){ setDTest({err:"Simu hii haina GPS kwenye kivinjari / No GPS in this browser"}); return; }
+    setDTest({wait:true});
+    navigator.geolocation.getCurrentPosition(pos=>{
+      const R=6371000, rad=x=>x*Math.PI/180, la1=rad(pos.coords.latitude), la2=rad(Number(cfg.lat)), dla=la2-la1, dlo=rad(Number(cfg.lng)-pos.coords.longitude);
+      const a=Math.sin(dla/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dlo/2)**2;
+      setDTest({d:2*R*Math.asin(Math.sqrt(a)),acc:pos.coords.accuracy});
+    },e=>setDTest({err:e&&e.code===1?"Location imezuiwa kwenye kivinjari hiki / Location is blocked in this browser":"Imeshindwa kupata mahali / Could not get location"}),{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  }
+  const kmTxt=m=>m>=1000?(m/1000).toLocaleString(undefined,{maximumFractionDigits:1})+" km":Math.round(m)+" m";
   async function saveRadius(r){ setRadius(r); if(!configured) return; try{ const supabase=await sb(); await supabase.from("attendance_settings").update({radius_m:r,updated_at:new Date().toISOString()}).eq("id","main"); flash(true,"✓ Umbali ruhusa: mita "+r); }catch(e){ flash(false,"✗ "+String(e.message||e)); } }
   const rndPin=()=>String(10000+Math.floor(Math.random()*90000)); // 5 digits: the PIN alone identifies a person, so longer is safer
   async function setPin(s){
@@ -1802,6 +1814,14 @@ function AttendanceTab(){
         <label style={lbl}>Umbali ruhusa kutoka mahali / Allowed distance</label>
         <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}}>{[100,150,200,300].map(r=><button key={r} onClick={()=>saveRadius(r)} style={pill(radius===r,t.gold)}>{r} m</button>)}</div>
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0",lineHeight:1.5}}>GPS ndani ya jengo huchelewa/hukosea kidogo — 150 m ni salama kuanza nayo. / GPS indoors drifts a little — 150 m is a safe start.</p>
+        {configured&&<div style={{marginTop:12,paddingTop:10,borderTop:"1px solid "+t.border}}>
+          <label style={lbl}>🧪 Jaribio la umbali / Distance test</label>
+          <button id="att-dtest" disabled={dTest&&dTest.wait} onClick={testDistance} style={{...pill(false,t.bl),marginTop:4}}>📏 Pima umbali wangu kutoka mgahawani / Measure my distance from the restaurant</button>
+          {dTest&&!dTest.wait&&(dTest.err
+            ?<p role="status" style={{fontFamily:"sans-serif",fontSize:12,color:t.rd,margin:"8px 0 0",lineHeight:1.5}}>{dTest.err}</p>
+            :<p role="status" style={{fontFamily:"sans-serif",fontSize:12,color:t.text,margin:"8px 0 0",lineHeight:1.6}}>Uko <b style={{color:dTest.d>radius?t.rd:t.gr}}>{kmTxt(dTest.d)}</b> kutoka mgahawani (ruhusa: {radius} m).<br/>{dTest.d>radius?"❌ Nje ya eneo — mfanyakazi wa kawaida angeona ujumbe wa \"uko mbali\" na asingeingia. / Outside the area — a regular staff member would be blocked with a \"too far\" message.":"✅ Ndani ya eneo — kuingia kungekubaliwa. / Inside the area — clock-in would be accepted."}<br/><span style={{color:t.dim2,fontSize:11}}>🧭 Akaunti ya Meneja (iliyowashwa \"anaweza kuingia popote\" kwenye orodha ya wafanyakazi) haizuiwi na umbali — ndiyo sababu mmiliki hauoni ujumbe huo. / A Manager account (set to \"can clock in anywhere\" in the staff list) is never blocked by distance — that is why the owner does not see that message.</span></p>)}
+          {dTest&&dTest.wait&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:"8px 0 0"}}>Inatafuta mahali… / Finding location…</p>}
+        </div>}
       </Card>
 
       <Card style={{padding:"12px 14px",marginBottom:12}}>
@@ -5711,7 +5731,7 @@ function ApplicantsTab({onCount}) {
           {openRoles&&openRoles.length===0&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,margin:"4px 0 0",lineHeight:1.5}}>Hakuna nafasi iliyowashwa — fomu inasema hatupokei maombi. / No position is on — the form says we are not hiring.</p>}
         </>}
       </Card>}
-      <a href="/ajira" target="_blank" rel="noopener" style={{display:"block",textAlign:"center",fontFamily:"sans-serif",fontSize:11,color:t.dim,marginBottom:10,textDecoration:"underline"}}>Kiungo cha waombaji: jikolabibijjj.com/ajira (kichupo cha 🙋 Omba Kazi) / Applicant link</a>
+      <a href="/ajira" target="_blank" rel="noopener" style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:40,textAlign:"center",fontFamily:"sans-serif",fontSize:11,color:t.dim,marginBottom:10,textDecoration:"underline"}}>Kiungo cha waombaji: jikolabibijjj.com/ajira (kichupo cha 🙋 Omba Kazi) / Applicant link</a>
       {(()=>{ const sc={}; rows.forEach(r=>{ const k=(r.source||"").split(":")[0].split(" / ")[0].trim()||"Haijulikani"; sc[k]=(sc[k]||0)+1; }); const ent=Object.entries(sc).sort((a,b)=>b[1]-a[1]); if(rows.length===0) return null; const mx=ent[0][1];
         return <Card style={{padding:"12px 14px",marginBottom:10}}>
           <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>📣 WANATOKA WAPI? / WHERE THEY FIND US</div>
@@ -6561,7 +6581,7 @@ function ChuoTab() {
 
 /* ═══ MAIN ═══ */
 export default function AdminPage({onExit}) {
-  const {synced,lastSyncedAt,session,authReady,authEnabled,signOut,signIn,allSales:rootSales,customItems:rootCustom,fetchRange:rootFetch,saveNote,orders:rootOrders} = useAdmin();
+  const {synced,lastSyncedAt,session,authReady,authEnabled,signOut,signIn,allSales:rootSales,customItems:rootCustom,fetchRange:rootFetch,saveNote,orders:rootOrders,staff:rootStaff} = useAdmin();
   // Glowing Chakula-vs-Vinywaji alerts: load the last ~16 days once signed in, then compute flags
   // Escape closes the top-most popup (every popup backdrop is marked data-modal-bd)
   useEffect(()=>{
@@ -6584,6 +6604,9 @@ export default function AdminPage({onExit}) {
   function toggle(){const nd=!dark;setDark(nd);localStorage.setItem("jiko-theme",nd?"dark":"light");}
   const [presenterMode,setPresenterMode]=useState(false);
   PRES=presenterMode;
+  // Presenter Mode also shortens people's names to "First L." (staff and customers) so demos/ads never show full names
+  const nameKey=(rootStaff||[]).map(x=>x.name).concat((rootOrders||[]).map(o=>o.customer_name||o.customer)).filter(Boolean).join("|");
+  useEffect(()=>{ if(!presenterMode) return; return startNameMask(nameKey.split("|")); },[presenterMode,nameKey,tab]);
   function togglePresenter(){setPresenterMode(p=>!p);}
   const t = dark ? DARK : LIGHT;
   const DEF_PRIMARY=[
@@ -6674,12 +6697,12 @@ export default function AdminPage({onExit}) {
   return (
     <ThemeCtx.Provider value={{t,dark,toggle,presenterMode,togglePresenter}}>
       <div data-adm="1" style={{minHeight:"100vh",background:t.bg,paddingBottom:80,maxWidth:"100vw",overflowX:"clip"}}>
-        <style>{`[data-adm] button{min-height:34px;min-width:34px}[data-adm] button:focus-visible,[data-adm] input:focus-visible,[data-adm] select:focus-visible,[data-adm] textarea:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}@keyframes jikoGlow{0%,100%{box-shadow:0 0 6px 1px var(--glow,#ffb300)}50%{box-shadow:0 0 20px 5px var(--glow,#ffb300)}}@keyframes jikoPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}.jiko-glow{animation:jikoGlow 1.6s ease-in-out infinite}.jiko-pulse{animation:jikoPulse 1.2s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.jiko-glow,.jiko-pulse{animation:none}.jiko-glow{box-shadow:0 0 12px 3px var(--glow,#ffb300)}}`}</style>
+        <style>{`@media (max-width:480px){.adm-bk{display:none}}[data-adm] button{min-height:34px;min-width:34px}[data-adm] button:focus-visible,[data-adm] input:focus-visible,[data-adm] select:focus-visible,[data-adm] textarea:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}@keyframes jikoGlow{0%,100%{box-shadow:0 0 6px 1px var(--glow,#ffb300)}50%{box-shadow:0 0 20px 5px var(--glow,#ffb300)}}@keyframes jikoPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}.jiko-glow{animation:jikoGlow 1.6s ease-in-out infinite}.jiko-pulse{animation:jikoPulse 1.2s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.jiko-glow,.jiko-pulse{animation:none}.jiko-glow{box-shadow:0 0 12px 3px var(--glow,#ffb300)}}`}</style>
         <div style={{background:t.header,borderBottom:"1px solid "+t.border,padding:"0 12px",height:48,boxSizing:"border-box",gap:8,display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:40,backdropFilter:"blur(12px)"}}>
-          <button onClick={onExit} style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:13,display:"flex",alignItems:"center",gap:5,flexShrink:0,padding:"4px 2px"}}><i className="ti ti-arrow-left"/> Back</button>
+          <button onClick={onExit} aria-label="Rudi / Back" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:13,display:"flex",alignItems:"center",gap:5,flexShrink:0,padding:"4px 2px"}}><i className="ti ti-arrow-left"/><span className="adm-bk"> Back</span></button>
           <div style={{display:"flex",flexDirection:"column",alignItems:"stretch",flex:1,minWidth:0,textAlign:"center",whiteSpace:"nowrap",overflow:"hidden"}}>
-            <span style={{fontFamily:"Georgia,serif",fontSize:15,fontWeight:700,color:t.gold,display:"inline-flex",alignItems:"center",justifyContent:"center",gap:6}}><img src="/shield-sm.webp" alt="" width={18} height={20} style={{objectFit:"contain"}} onError={e=>{e.target.style.display="none";}}/>Msimamizi 🔐</span>
-            <span style={{fontFamily:"sans-serif",fontSize:8,color:t.dim2,letterSpacing:"0.3px",overflow:"hidden",textOverflow:"ellipsis"}}>{APP_VERSION}</span>
+            <span style={{fontFamily:"Georgia,serif",fontSize:15,fontWeight:700,color:t.gold,display:"inline-flex",flexShrink:0,alignItems:"center",justifyContent:"center",gap:6}}><img src="/shield-sm.webp" alt="" width={18} height={20} style={{objectFit:"contain"}} onError={e=>{e.target.style.display="none";}}/>Msimamizi 🔐</span>
+            <span title={APP_VERSION} style={{fontFamily:"sans-serif",fontSize:8,color:t.dim2,letterSpacing:"0.3px",overflow:"hidden",textOverflow:"ellipsis"}}>{APP_VERSION.split(",")[0]}</span>
             <span style={{fontFamily:"sans-serif",fontSize:8,letterSpacing:"0.3px",display:"block",marginTop:1,color:synced?t.gr:t.gold,overflow:"hidden",textOverflow:"ellipsis"}}>
               <span style={{width:5,height:5,borderRadius:"50%",background:synced?t.gr:t.gold,display:"inline-block",marginRight:4,verticalAlign:"middle"}}/>
               {synced?"Imesawazishwa":"Inasawazisha..."}
@@ -6696,7 +6719,7 @@ export default function AdminPage({onExit}) {
             </button>
             <ThemeToggle/>
             <button onClick={()=>setTab("backup")} style={{background:"none",border:"none",color:t.dim,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,padding:"4px 6px",display:"flex",alignItems:"center",gap:3}} title="Backup"><i className="ti ti-cloud-download" style={{fontSize:14}}/></button>
-            <button onClick={()=>{ if(authEnabled) signOut(); else setAuthed(false); }} title="Toka / Sign out" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:11}}>Exit</button>
+            <button onClick={()=>{ if(authEnabled) signOut(); else setAuthed(false); }} title="Toka / Sign out" aria-label="Toka / Sign out" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,display:"flex",alignItems:"center",gap:3,padding:"4px 6px"}}><i className="ti ti-logout" style={{fontSize:15}}/><span className="adm-bk">Exit</span></button>
           </div>
         </div>
         {saveNote&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:saveNote.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,lineHeight:1.4,boxShadow:"0 6px 22px rgba(0,0,0,0.35)",textAlign:"center"}}>{saveNote.msg}</div>}
