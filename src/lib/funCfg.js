@@ -2,7 +2,7 @@
 // Missing column / offline / no row = everything on, so nothing disappears by accident.
 import { useEffect, useState } from "react";
 
-export const FUN_DEFAULT = { tab: true, dj: true, sports: true, other: true, kids: true, banner: true };
+export const FUN_DEFAULT = { tab: true, dj: true, sports: true, other: true, kids: true, banner: true, wakala: true };
 let cache = null, inflight = null;
 const subs = new Set();
 const merge = (v) => ({ ...FUN_DEFAULT, ...(v && typeof v === "object" ? Object.fromEntries(Object.keys(FUN_DEFAULT).filter((k) => typeof v[k] === "boolean").map((k) => [k, v[k]])) : {}) });
