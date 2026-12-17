@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-100 · 16 Dec 2026, Wakala (inakuja); majina mafupi kwenye Presenter; jaribio la umbali kwenye Mahudhurio; ukaguzi wa Msimamizi";
+const APP_VERSION = "V4.0-101 · 17 Dec 2026, Mahudhurio: kadi ya waliosahau kutoka na kuweka saa ya kutoka haraka";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1511,6 +1511,7 @@ function AttendanceTab(){
   const [pinVal,setPinVal]=useState("");
   const [shown,setShown]=useState(null);       // {id,name,phone,pin} just set — shown once
   const [mStaff,setMStaff]=useState("");
+  const [fixT,setFixT]=useState({});
   const [mDate,setMDate]=useState(dateStrET());
   const [mIn,setMIn]=useState("09:00");
   const [mOut,setMOut]=useState("");
@@ -1648,6 +1649,18 @@ function AttendanceTab(){
     }catch(e){ flash(false,"✗ "+String(e.message||e)); }
     setBusy(false);
   }
+  // forgot to clock out: owner types the real out-time (Tanzania) on that shift's day; if it is earlier than the in-time it means the next morning
+  async function fixOut(x){
+    const tm=fixT[x.inId]; if(!tm){ flash(false,"✗ Weka saa ya kutoka / Enter the out-time"); return; }
+    const day=attDay(x.inAt); let iso=etToIso(day,tm);
+    if(new Date(iso)<=new Date(x.inAt)) iso=etToIso(attDay(new Date(x.inAt).getTime()+864e5),tm);
+    if(new Date(iso)-new Date(x.inAt)>20*36e5){ flash(false,"✗ Zaidi ya saa 20 — angalia saa / Over 20 h — check the time"); return; }
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("attendance_log").insert([{staff_id:String(x.staff_id),staff_name:x.name,action:"out",at:iso,status:"manual",note:"imewekwa na mmiliki (alisahau kutoka) / set by owner (forgot clock-out)"}]); if(error) throw error;
+      flash(true,"✓ Muda wa kutoka umewekwa / Out-time saved"); setFixT(p=>({...p,[x.inId]:""})); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
   const hrs=h=>(Math.round(h*10)/10).toFixed(1)+"h";
   const nowMs=Date.now();
   const nameBtn=(id,label)=><button onClick={()=>setDetail(String(id))} style={{background:"none",border:"none",padding:"2px 0",cursor:"pointer",textAlign:"left",font:"inherit",fontWeight:"inherit",color:"inherit",textDecoration:"underline dotted",textUnderlineOffset:3}}>{label} <span style={{color:t.gold,fontSize:11}}>▸</span></button>;
@@ -1735,6 +1748,24 @@ function AttendanceTab(){
         </div>); })}
       </Card>
 
+      {(()=>{ const miss=shifts.filter(x=>x.flag==="hakutoka"&&x.inAt); if(!miss.length) return null; return (
+      <Card style={{padding:"12px 14px",marginBottom:12,border:"1.5px solid "+t.rd+"66"}}>
+        {head("⚠️ ALISAHAU KUTOKA / FORGOT TO CLOCK OUT")}
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 6px",lineHeight:1.5}}>Siku hizi hazina saa za kutoka, kwa hiyo hazihesabiwi. Andika saa aliyotoka kisha bonyeza Weka. / These days have no clock-out, so they are not counted. Type the real out-time and tap Save.</p>
+        {miss.map((x,i)=>{ const el=(nowMs-new Date(x.inAt).getTime())/36e5; return (<div key={(x.inId||"")+i} style={{borderTop:"1px solid "+t.border,padding:"9px 0"}}>
+          <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"baseline"}}>
+            <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,minWidth:0,overflowWrap:"anywhere"}}>{nameBtn(x.staff_id,x.name||nm(x.staff_id))}</span>
+            <span style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:t.gold,flexShrink:0}}>{attDayLabel(attDay(x.inAt))}</span>
+          </div>
+          <div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.rd,marginTop:2}}><DualT a={x.inAt} pre="aliingia / in " /></div>
+          <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,marginTop:2}}>imepita saa {hrs(el)} tangu aingie / {hrs(el)} since clock-in</div>
+          <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6}}>
+            <input type="time" aria-label="Saa ya kutoka / Out time (Tanzania)" value={fixT[x.inId]||""} onChange={e=>setFixT(p=>({...p,[x.inId]:e.target.value}))} style={{...inp,margin:0,flex:1,minWidth:0}}/>
+            <button disabled={busy} onClick={()=>fixOut(x)} style={{...pill(true,t.gold),minHeight:44,opacity:busy?.6:1,flexShrink:0}}>✓ Weka / Save</button>
+          </div>
+        </div>); })}
+      </Card>); })()}
+
       <Card style={{padding:"12px 14px",marginBottom:12}}>
         {head("⏱️ SAA WIKI HII / HOURS THIS WEEK (Jumamosi → Ijumaa)")}
         {Object.keys(week).length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi wiki hii. / No records this week yet.</p>}
@@ -1765,7 +1796,7 @@ function AttendanceTab(){
                   {mapOpen[key]&&ar.map(x=>(<div key={x.id}><div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,marginTop:4}}>{x.action==="in"?"Kuingia / In":"Kutoka / Out"} · {x.distance_m>=1000?(x.distance_m/1000).toFixed(1)+" km":Math.round(x.distance_m)+" m"}{x.note?" · "+x.note:""}</div><GpsMap lat={Number(x.lat)} lng={Number(x.lng)} acc={x.accuracy_m} h={130}/></div>))}
                 </div>); })()}
             </div>
-            <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.gold}}>{s.hours!=null?hrs(s.hours):"—"}</span>
+            <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.gold}}>{s.hours!=null?hrs(s.hours):(s.flag==="hakutoka"?"⚠️ ?":"—")}</span>
             <button disabled={busy} onClick={()=>delShift(s)} aria-label="Futa / Delete" style={{background:"none",border:"none",cursor:"pointer",fontSize:15,color:t.dim2}}>🗑️</button>
           </div>); })}
         </div>))}
