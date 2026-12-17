@@ -19,6 +19,7 @@ import MusicPill    from "./components/MusicPill";
 import { useFunCfg } from "./lib/funCfg";
 import BurudaniPage from "./components/BurudaniPage";
 import TonightBanner from "./components/TonightBanner";
+import WakalaPage, { WakalaCard } from "./components/WakalaPage";
 
 const GOLD  = "#D4AF37";
 const NAVY  = "#0B1F45";
@@ -85,7 +86,8 @@ function MenuEmbed() {
   );
 }
 
-function HomePage({ onPick, goMenu, goFun }) {
+function HomePage({ onPick, goMenu, goFun, goWakala }) {
+  const funCfg = useFunCfg();
   return (
     <div className="page-enter">
       <h1 style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap" }}>Unyamwezini Jiko La Bibi JJJ — chakula halisi cha Tanzania, Goba Njia Nne, Dar es Salaam</h1>
@@ -94,6 +96,7 @@ function HomePage({ onPick, goMenu, goFun }) {
       <div className="fd-hero"><Hero compact /></div>
       <ServiceButtons goMenu={goMenu} />
       <TonightBanner go={goFun} />
+      {funCfg.wakala && <WakalaCard go={goWakala} />}
       <OpenClockFront />
       <OrderAgain />
       <Favorites onPick={onPick} />
@@ -364,7 +367,7 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const funCfg = useFunCfg();
-  useEffect(() => { if (page === "fun" && !funCfg.tab) setPage("home"); }, [page, funCfg.tab]);
+  useEffect(() => { if ((page === "fun" && !funCfg.tab) || (page === "wakala" && !funCfg.wakala)) setPage("home"); }, [page, funCfg.tab, funCfg.wakala]);
   function navigate(p) { setPage(p); window.scrollTo(0,0); }
 
   // Secret admin access — 5 rapid taps on logo
@@ -408,7 +411,8 @@ export default function App() {
       {/* Staff screen (Msimamizi) has its own header — hide the customer header, cart and bottom bar there */}
       {page!=="admin" && <Header onCartClick={() => setCartOpen(true)} onMenuClick={() => setDrawerOpen(true)} />}
 
-      {page==="home"   && <HomePage onPick={setConfigItem} goMenu={() => navigate("menu")} goFun={() => navigate("fun")} />}
+      {page==="home"   && <HomePage onPick={setConfigItem} goMenu={() => navigate("menu")} goFun={() => navigate("fun")} goWakala={() => navigate("wakala")} />}
+      {page==="wakala" && <WakalaPage />}
       {page==="menu"   && <MenuPage />}
       {page==="fun" && <BurudaniPage />}
       {page==="rewards" && <RewardsPage goMenu={() => navigate("menu")} />}
