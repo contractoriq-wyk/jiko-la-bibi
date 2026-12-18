@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-102 · 17 Dec 2026, Arifa za simu: mapumziko na alisahau kutoka";
+const APP_VERSION = "V4.0-104 · 18 Dec 2026, Mahudhurio: sehemu zinakunjwa (Funga zote)";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -135,6 +135,27 @@ const secLabel = s => s.name.sw + " / " + s.name.en;
 const withEdit = (m, edits) => { const e = edits && edits[m.id]; return e ? {...m, name:{sw:e.sw||m.name.sw, en:e.en||m.name.en}, emoji:e.em||m.emoji} : m; };
 
 /* ═══ SHARED UI ═══ */
+// Collapsible card: tap the title to fold/unfold; the choice is remembered on this device. "att-fold-all" opens/closes every Fold at once.
+function Fold({id,title,badge,def=true,style={},children}) {
+  const {t} = useT();
+  const key="jlb_fold_"+id;
+  const [open,setOpen]=useState(()=>{ try{ const v=localStorage.getItem(key); return v===null?def:v==="1"; }catch(e){ return def; } });
+  useEffect(()=>{ const h=e=>setOpen(!!(e.detail&&e.detail.open)); window.addEventListener("att-fold-all",h); return ()=>window.removeEventListener("att-fold-all",h); },[]);
+  const flip=()=>setOpen(v=>{ const n=!v; try{ localStorage.setItem(key,n?"1":"0"); }catch(e){ /* ignore */ } return n; });
+  const {padding,...rest}=style;
+  return (
+    <Card style={{...rest,padding:0,overflow:"hidden"}}>
+      <button type="button" onClick={flip} aria-expanded={open} style={{width:"100%",minHeight:48,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"10px 14px",background:"none",border:"none",cursor:"pointer",textAlign:"left"}}>
+        <span style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,minWidth:0,overflowWrap:"anywhere"}}>{title}</span>
+        <span style={{display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
+          {badge!==""&&badge!==undefined&&badge!==0&&<span style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:t.bg||"#fff",background:t.gold,borderRadius:10,padding:"1px 8px"}}>{badge}</span>}
+          <span style={{color:t.dim,fontSize:14,transition:"transform .2s",transform:open?"rotate(90deg)":"none"}}>▸</span>
+        </span>
+      </button>
+      {open&&<div style={{padding:padding||"0 14px 12px"}}>{children}</div>}
+    </Card>
+  );
+}
 function Card({children, style={}, glow=false}) {
   const {t,dark} = useT();
   return (
@@ -1004,7 +1025,7 @@ function QuickLook({onGoTo}){
     <div style={{marginBottom:10}}>
       <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,margin:"2px 2px 6px"}}>⚡ MUHTASARI WA HARAKA / QUICK LOOK</div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-        {tile(t.gr,live===null?"–":live.length,"👥 KAZINI SASA / ON SHIFT",live===null?"Hakuna taarifa / no data":(live.length?live.slice(0,3).join(", ")+(live.length>3?" +"+(live.length-3):""):"Hakuna aliyeingia / nobody clocked in")+(open>0?" · ⚠ "+open+" hakutoka":""),"mahudhurio")}
+        {tile(t.gr,live===null?"–":live.length,"👥 KAZINI SASA / ON SHIFT",live===null?"Hakuna tataarifa / no data":(live.length?live.slice(0,3).join(", ")+(live.length>3?" +"+(live.length-3):""):"Hakuna aliyeingia / nobody clocked in")+(open>0?" · ⚠ "+open+" hakutoka":""),"mahudhurio")}
         {tile(pending>0?t.rd:t.gr,pending,"⏳ ODA ZINAZOSUBIRI / ORDERS WAITING",pending>0?"Bonyeza kuona / tap to see":"Hakuna — safi / none — all clear","maagizo")}
         {tile(soldOut>0?t.gold:t.gr,soldOut,"⚠️ ZIMEISHA / SOLD OUT",soldOut>0?"Bidhaa zilizowekwa IMEISHA / items marked sold out":"Hakuna kilichoisha / nothing sold out","menu")}
         {tile(rate>0?t.gold:t.gr,rate===null?"–":rate,"⭐ MAONI MAPYA / NEW FEEDBACK",rate>0?"Wateja wametoa maoni — hesabu pointi / customers left ratings":"Hakuna mapya / nothing new","pointi")}
@@ -1670,11 +1691,11 @@ function AttendanceTab(){
   }
   function pzCopy(txt,label){ try{ navigator.clipboard.writeText(txt).then(()=>flash(true,"✓ Imenakiliwa: "+label+" / Copied"),()=>flash(false,"✗ Haikunakiliwa — bonyeza na ushikilie kisha Copy / Could not copy — long-press and copy")); }catch(e){ flash(false,"✗ Haikunakiliwa / Could not copy"); } }
   async function pzOwnerOn(){
-    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){ flash(false,"✗ Kivinjari hiki hakina arifa. iPhone: Share → Add to Home Screen kwanza. / This browser has no alerts. On iPhone use Share → Add to Home Screen first."); return; }
+    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){ flash(false,"✗ Kivinjari hiki hakina taarifa. iPhone: Share → Add to Home Screen kwanza. / This browser has no alerts. On iPhone use Share → Add to Home Screen first."); return; }
     setBusy(true);
     try{
       const perm=Notification.permission==="granted"?"granted":await Notification.requestPermission();
-      if(perm!=="granted") throw new Error("Arifa zimezuiwa kwenye kivinjari — ruhusu kwenye Site settings. / Notifications are blocked — allow them in Site settings.");
+      if(perm!=="granted") throw new Error("Tataarifa zimezuiwa kwenye kivinjari — ruhusu kwenye Site settings. / Notifications are blocked — allow them in Site settings.");
       const supabase=await sb(); const k=await supabase.functions.invoke("push-reminders",{body:{action:"key"}});
       if(k.error||!k.data||!k.data.publicKey) throw new Error("Funguo hazijawekwa bado. / Keys are not set up yet.");
       const raw=atob((k.data.publicKey+"===".slice((k.data.publicKey.length+3)%4)).replace(/-/g,"+").replace(/_/g,"/")); const key=Uint8Array.from(raw,c=>c.charCodeAt(0));
@@ -1682,7 +1703,7 @@ function AttendanceTab(){
       const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
       const j=sub.toJSON(); const r=await supabase.rpc("push_subscribe_owner",{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
       if(r.error||!r.data||!r.data.ok) throw new Error(r.error?r.error.message:"Imeshindwa kuhifadhi / could not save");
-      flash(true,"✓ Arifa zimewashwa kwenye simu hii / Alerts are on for this phone"); await pzLoad();
+      flash(true,"✓ Tataarifa zimewashwa kwenye simu hii / Alerts are on for this phone"); await pzLoad();
     }catch(e){ flash(false,"✗ "+String(e.message||e)); }
     setBusy(false);
   }
@@ -1778,8 +1799,11 @@ function AttendanceTab(){
 
       {!configured&&!err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.gold}}><p style={{fontFamily:"sans-serif",fontSize:12,color:t.text,margin:0,lineHeight:1.6}}>👇 <b>Hatua ya 1:</b> weka mahali pa mgahawa hapa chini kwanza. / <b>Step 1:</b> set the restaurant location below first.</p></Card>}
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
-        {head("🟢 MGAHAWANI SASA / IN NOW")}
+      <div style={{display:"flex",justifyContent:"flex-end",gap:6,margin:"0 0 6px"}}>
+        <button type="button" onClick={()=>{ try{ ["now","forgot","hours","log","rej","hand","alerts"].forEach(k=>localStorage.setItem("jlb_fold_"+k,"0")); }catch(e){ /* ignore */ } window.dispatchEvent(new CustomEvent("att-fold-all",{detail:{open:false}})); }} style={{...pill(false,t.gold),minHeight:40,fontSize:11}}>▸ Funga zote / Collapse all</button>
+        <button type="button" onClick={()=>{ try{ ["now","forgot","hours","log","rej","hand","alerts"].forEach(k=>localStorage.setItem("jlb_fold_"+k,"1")); }catch(e){ /* ignore */ } window.dispatchEvent(new CustomEvent("att-fold-all",{detail:{open:true}})); }} style={{...pill(false,t.gold),minHeight:40,fontSize:11}}>▾ Fungua zote / Expand all</button>
+      </div>
+      <Fold id="now" def={true} badge={live.length} title="🟢 MGAHAWANI SASA / IN NOW" style={{padding:"12px 14px",marginBottom:12}}>
         {rows===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
         {rows&&live.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna aliyeingia sasa. / Nobody is clocked in right now.</p>}
         {live.map(s=>{ const b=shiftBreak(s,breaks,nowMs); return (<div key={s.inId} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",borderTop:"1px solid "+t.border}}>
@@ -1791,11 +1815,10 @@ function AttendanceTab(){
           </div>
           <span style={{fontFamily:"sans-serif",fontSize:11,color:t.dim}}><DualT a={s.inAt} pre="tangu " align="right"/></span>
         </div>); })}
-      </Card>
+      </Fold>
 
       {(()=>{ const miss=shifts.filter(x=>x.flag==="hakutoka"&&x.inAt); if(!miss.length) return null; return (
-      <Card style={{padding:"12px 14px",marginBottom:12,border:"1.5px solid "+t.rd+"66"}}>
-        {head("⚠️ ALISAHAU KUTOKA / FORGOT TO CLOCK OUT")}
+      <Fold id="forgot" def={true} badge={miss.length} title="⚠️ ALISAHAU KUTOKA / FORGOT TO CLOCK OUT" style={{padding:"12px 14px",marginBottom:12,border:"1.5px solid "+t.rd+"66"}}>
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 6px",lineHeight:1.5}}>Siku hizi hazina saa za kutoka, kwa hiyo hazihesabiwi. Andika saa aliyotoka kisha bonyeza Weka. / These days have no clock-out, so they are not counted. Type the real out-time and tap Save.</p>
         {miss.map((x,i)=>{ const el=(nowMs-new Date(x.inAt).getTime())/36e5; return (<div key={(x.inId||"")+i} style={{borderTop:"1px solid "+t.border,padding:"9px 0"}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"baseline"}}>
@@ -1809,10 +1832,9 @@ function AttendanceTab(){
             <button disabled={busy} onClick={()=>fixOut(x)} style={{...pill(true,t.gold),minHeight:44,opacity:busy?.6:1,flexShrink:0}}>✓ Weka / Save</button>
           </div>
         </div>); })}
-      </Card>); })()}
+      </Fold>); })()}
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
-        {head("⏱️ SAA WIKI HII / HOURS THIS WEEK (Jumamosi → Ijumaa)")}
+      <Fold id="hours" def={true} badge={Object.keys(week).length} title="⏱️ SAA WIKI HII / HOURS THIS WEEK (Jumamosi → Ijumaa)" style={{padding:"12px 14px",marginBottom:12}}>
         {Object.keys(week).length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi wiki hii. / No records this week yet.</p>}
         {Object.entries(week).sort((a,b)=>b[1].h-a[1].h).map(([id,w])=>(<div key={id} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",borderTop:"1px solid "+t.border}}>
           <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,flex:1,minWidth:0,overflowWrap:"anywhere"}}>{nameBtn(id,w.name||nm(id))}</span>
@@ -1820,10 +1842,9 @@ function AttendanceTab(){
           <span style={{fontFamily:"sans-serif",fontSize:14,fontWeight:800,color:t.gold,minWidth:52,textAlign:"right"}}>{hrs(w.h)}</span>
         </div>))}
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0"}}>Gusa jina kuona kuingia, kutoka na mapumziko yote. / Tap a name for every clock-in, clock-out and break.</p>
-      </Card>
+      </Fold>
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
-        {head("📒 REKODI / LOG (siku 10 / last 10 days · Tanzania + ET)")}
+      <Fold id="log" def={false} badge={dayKeys.length} title="📒 REKODI / LOG (siku 10 / last 10 days · Tanzania + ET)" style={{padding:"12px 14px",marginBottom:12}}>
         {rows&&dayKeys.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi. / No records yet.</p>}
         {dayKeys.map(k=>(<div key={k} style={{marginBottom:8}}>
           <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:t.gold,padding:"4px 0"}}>{attDayLabel(k)}</div>
@@ -1845,20 +1866,18 @@ function AttendanceTab(){
             <button disabled={busy} onClick={()=>delShift(s)} aria-label="Futa / Delete" style={{background:"none",border:"none",cursor:"pointer",fontSize:15,color:t.dim2}}>🗑️</button>
           </div>); })}
         </div>))}
-      </Card>
+      </Fold>
 
-      {rejected.length>0&&<Card style={{padding:"12px 14px",marginBottom:12}}>
-        {head("🚫 MAJARIBIO YA NJE YA ENEO / OUT-OF-AREA ATTEMPTS")}
+      {rejected.length>0&&<Fold id="rej" def={true} badge={rejected.length} title="🚫 MAJARIBIO YA NJE YA ENEO / OUT-OF-AREA ATTEMPTS" style={{padding:"12px 14px",marginBottom:12}}>
         {rejected.map(r=>(<div key={r.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
           <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text}}>{r.staff_name} · {r.action==="in"?"Ingia":"Toka"}</div>
             <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim}}>{attDayLabel(attDay(r.at))} <DualT a={r.at}/> · mita {Math.round(r.distance_m||0)} · <a href={"https://www.google.com/maps?q="+r.lat+","+r.lng} target="_blank" rel="noopener" style={{color:t.bl}}>ramani / map</a></div></div>
           <button disabled={busy} onClick={()=>approve(r)} style={pill(true,t.gr)}>✅ Idhinisha</button>
         </div>))}
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 0",lineHeight:1.5}}>Idhinisha tu ukiwa na uhakika mtu alikuwa mgahawani (mfano ameomba kwa WhatsApp). / Approve only if you are sure they were there (e.g. they asked on WhatsApp).</p>
-      </Card>}
+      </Fold>}
 
-      <Card style={{padding:"12px 14px"}}>
-        {head("✋ ONGEZA KWA MKONO / ADD BY HAND")}
+      <Fold id="hand" def={false} badge={""} title="✋ ONGEZA KWA MKONO / ADD BY HAND" style={{padding:"12px 14px"}}>
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Kwa mtu aliyesahau kubonyeza au simu iliyoharibika. Saa ni za Tanzania. / For a forgotten tap or a broken phone. Times are Tanzania time.</p>
         <select value={mStaff} onChange={e=>setMStaff(e.target.value)} style={inp}><option value="">— Mfanyakazi / Staff —</option>{active.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select>
         <input type="date" value={mDate} onChange={e=>setMDate(e.target.value)} style={inp}/>
@@ -1867,12 +1886,11 @@ function AttendanceTab(){
           <div style={{flex:1}}><label style={lbl}>Alitoka / Out</label><input type="time" value={mOut} onChange={e=>setMOut(e.target.value)} style={{...inp,marginTop:4}}/></div>
         </div>
         <button disabled={busy} onClick={addManual} style={{...pill(true,t.gold),opacity:busy?.6:1}}>➕ Ongeza / Add</button>
-      </Card>
+      </Fold>
 
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
-        {head("🔔 ARIFA ZA SIMU / PHONE ALERTS")}
-        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Mfumo unatuma arifa wenyewe: <b>mapumziko</b> (saa 5.5, 6 na 8 kazini) kwa mfanyakazi, na <b>alisahau kutoka</b> (saa 12) kwa mfanyakazi na kwako. Kila mfanyakazi awashe mara moja kwenye ukurasa wa /kazi. / The system sends alerts by itself: a <b>break</b> reminder (5.5, 6 and 8 h on duty) to the worker, and <b>forgot clock-out</b> (12 h) to the worker and to you. Each worker turns it on once on the /kazi page.</p>
+      <Fold id="alerts" def={false} badge={""} title="🔔 TAARIFA ZA SIMU / PHONE ALERTS" style={{padding:"12px 14px",marginBottom:12}}>
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Mfumo unatuma taarifa wenyewe: <b>mapumziko</b> (saa 5.5, 6 na 8 kazini) kwa mfanyakazi, na <b>alisahau kutoka</b> (saa 12) kwa mfanyakazi na kwako. Kila mfanyakazi awashe mara moja kwenye ukurasa wa /kazi. / The system sends alerts by itself: a <b>break</b> reminder (5.5, 6 and 8 h on duty) to the worker, and <b>forgot clock-out</b> (12 h) to the worker and to you. Each worker turns it on once on the /kazi page.</p>
         {pz.conf===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inaangalia… / Checking…</p>}
         {pz.conf===false&&<div>
           <p style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.rd,margin:"0 0 6px"}}>⚙️ Bado hazijawekwa / Not set up yet</p>
@@ -1897,7 +1915,7 @@ function AttendanceTab(){
             {off.length>0&&<div style={{color:t.dim,fontSize:11}}>Bado: {off.map(x=>x.name).join(", ")}</div>}
           </div>); })()}
         </div>}
-      </Card>
+      </Fold>
 
       <button onClick={()=>setSetOpen(v=>!v)} style={{width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",padding:"13px 14px",marginBottom:12,borderRadius:14,border:"1.5px solid "+t.border,background:"transparent",cursor:"pointer",fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.text}}>
         <span>⚙️ Mipangilio / Settings <span style={{fontWeight:600,fontSize:11,color:t.dim2}}>— mahali, PIN, kiungo / location, PINs, link</span></span>
@@ -4936,7 +4954,7 @@ function FollowSheet({o,onClose,onSent}){
     sorry:{sw:"Pole "+f+" kwa kuchelewa kwa oda yako ("+items+"). Tunaishughulikia sasa. Asante kwa uvumilivu wako. 🙏",en:"Sorry "+f+" for the delay with your order ("+items+"). We are working on it now. Thank you for your patience. 🙏"},
     thanks:{sw:"Asante "+f+" kwa kuagiza Jiko La Bibi JJJ! Tungependa maoni yako (sekunde 20): https://jikolabibijjj.com/maoni.html",en:"Thank you "+f+" for ordering from Jiko La Bibi JJJ! We would love your feedback (20 seconds): https://jikolabibijjj.com/maoni.html"},
     nofull:{sw:"Habari "+f+", asante sana kwa kuchagua Jiko La Bibi JJJ. Pole sana — kwa sasa jiko letu limejaa oda, kwa hiyo hatuwezi kupokea oda yako ("+items+") bila kupunguza ubora wa chakula. Tafadhali jaribu tena baadaye leo au kesho — tutafurahi kukuhudumia. Asante kwa uelewa wako. 🙏"+STAMP_LINE,en:"Hello "+f+", thank you for choosing Jiko La Bibi JJJ. We are so sorry — our kitchen is full of orders right now, so we cannot take your order ("+items+") without lowering the quality of your food. Please try again later today or tomorrow — we would love to serve you. Thank you for understanding. 🙏"+STAMP_LINE},
-    nobig:{sw:"Habari "+f+", asante kwa oda yako ("+items+"). Ni kubwa kuliko uwezo wetu kwa muda mfupi. Tunaomba taarifa ya angalau saa 24 (siku 2 kwa sherehe) ili tuiandae vizuri. Tuambie siku na saa unayoihitaji, tutakujibu haraka. Asante sana. 🙏"+STAMP_LINE,en:"Hello "+f+", thank you for your order ("+items+"). It is bigger than we can prepare at short notice. Please give us at least 24 hours (2 days for events) so we can prepare it well. Tell us the day and time you need it and we will reply quickly. Thank you. 🙏"+STAMP_LINE},
+    nobig:{sw:"Habari "+f+", asante kwa oda yako ("+items+"). Ni kubwa kuliko uwezo wetu kwa muda mfupi. Tunaomba tataarifa ya angalau saa 24 (siku 2 kwa sherehe) ili tuiandae vizuri. Tuambie siku na saa unayoihitaji, tutakujibu haraka. Asante sana. 🙏"+STAMP_LINE,en:"Hello "+f+", thank you for your order ("+items+"). It is bigger than we can prepare at short notice. Please give us at least 24 hours (2 days for events) so we can prepare it well. Tell us the day and time you need it and we will reply quickly. Thank you. 🙏"+STAMP_LINE},
     nohours:{sw:"Habari "+f+", asante kwa oda yako. Tunapokea na kuandaa oda kuanzia saa 6 mchana hadi saa 5 usiku. Tunaweza kuiandaa tukifungua kesho saa 6 mchana — ungependa tuifanye hivyo? Tujulishe. 🙏"+STAMP_LINE,en:"Hello "+f+", thank you for your order. We take and prepare orders from 12 noon to 11 PM. We can prepare it when we open at 12 noon — would you like us to? Let us know. 🙏"+STAMP_LINE},
   };
   const DECL=["nofull","nobig","nohours"];
@@ -5695,7 +5713,7 @@ function applicantMsg(kind,a,when,place){
   const first=(a.name||"").trim().split(/\s+/)[0]||a.name;
   const role=(a.role_wanted||"kazi").split("/")[0].trim();
   if(kind==="interview") return "Habari *"+first+"*,\n\nAsante kwa kuomba kazi ya *"+role+"* Unyamwezini Jiko La Bibi JJJ. Tungependa kukuona kwa mahojiano:\n📅 "+(when||"…")+"\n📍 "+(place||"Goba Njia Nne")+"\n\nTafadhali jibu *NDIYO* kuthibitisha, au tuambie wakati mwingine unaofaa.\n\n— — —\nHello *"+first+"*,\n\nThank you for applying for the *"+role+"* position at Unyamwezini Jiko La Bibi JJJ. We would like to meet you for an interview:\n📅 "+(when||"…")+"\n📍 "+(place||"Goba Njia Nne")+"\n\nPlease reply *YES* to confirm, or tell us another time that suits you.\n\n— Uongozi / Management";
-  return "Habari *"+first+"*,\n\nAsante kwa kuomba kazi ya *"+role+"* Unyamwezini Jiko La Bibi JJJ. Kwa sasa hatuna nafasi inayokufaa, lakini tumehifadhi taarifa zako na tutakutafuta nafasi ikipatikana. Tunakutakia kila la heri.\n\n— — —\nHello *"+first+"*,\n\nThank you for applying for the *"+role+"* position at Unyamwezini Jiko La Bibi JJJ. We have no suitable opening right now, but we have saved your details and will contact you if one comes up. We wish you all the best.\n\n— Uongozi / Management";
+  return "Habari *"+first+"*,\n\nAsante kwa kuomba kazi ya *"+role+"* Unyamwezini Jiko La Bibi JJJ. Kwa sasa hatuna nafasi inayokufaa, lakini tumehifadhi tataarifa zako na tutakutafuta nafasi ikipatikana. Tunakutakia kila la heri.\n\n— — —\nHello *"+first+"*,\n\nThank you for applying for the *"+role+"* position at Unyamwezini Jiko La Bibi JJJ. We have no suitable opening right now, but we have saved your details and will contact you if one comes up. We wish you all the best.\n\n— Uongozi / Management";
 }
 function etStamp(ts){ try{ return new Date(ts).toLocaleString("en-US",{timeZone:BIZ_TZ,month:"short",day:"numeric"})+" · "+dualTime(ts); }catch{ return ts||""; } }
 const JOB_ROLES=["Mpishi / Cook","Mhudumu / Waitress","Usafi wa Jumla / General Housekeeping","Mtafuta Wateja na Mpelekaji / Customer Finder & Delivery"]; // must match the list in public/ajira.html
@@ -5881,7 +5899,7 @@ function ApplicantsTab({onCount}) {
               </select></div>
           </div>; })()}
         {(eduMin>0||salMax>0||salMin>0||roleF||studyF||probF)&&<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:8,gap:8}}>
-          <span style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2}}>{shown.length} wanaofaa / match{(eduMin>0||salMax>0||salMin>0||studyF||probF)?" · bila taarifa hawaonekani / those who left it blank are hidden":""}</span>
+          <span style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2}}>{shown.length} wanaofaa / match{(eduMin>0||salMax>0||salMin>0||studyF||probF)?" · bila tataarifa hawaonekani / those who left it blank are hidden":""}</span>
           <button onClick={()=>{setEduMin(0);setSalMax(0);setSalMin(0);setRoleF("");setStudyF("");setProbF("");}} style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,padding:"5px 10px",borderRadius:99,cursor:"pointer",border:"1px solid "+t.border,background:"transparent",color:t.dim2}}>✕ Futa / Clear</button>
         </div>}
       </Card>
@@ -5996,7 +6014,7 @@ function AjiraTab() {
       const r = data;
       const w = window.open("","_blank");
       const fields = Object.entries(r.form_data||{}).map(([k,v])=>"<tr><td style='font-weight:bold;padding:5px 12px 5px 0;color:#555;font-size:12px;text-transform:uppercase'>"+k+"</td><td style='padding:5px 0'>"+(v||"—")+"</td></tr>").join("");
-      w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>"+r.employee_name+"</title><style>body{font-family:Arial;max-width:700px;margin:0 auto;padding:30px;color:#0B1F45;position:relative}body::before{content:'UNYAMWEZINI JIKO LA BIBI JJJ';position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font-size:46px;font-weight:900;font-family:Georgia,serif;color:rgba(184,134,11,0.10);white-space:nowrap;pointer-events:none;z-index:0;letter-spacing:2px}h1,h2,table,img,p{position:relative;z-index:1}h1{font-family:Georgia;font-size:18px;text-align:center}h2{font-size:14px;color:#B8860B;border-bottom:2px solid #B8860B;padding-bottom:4px;margin-top:24px}table{width:100%;border-collapse:collapse}img.sig{max-width:280px;border:1px solid #ddd;border-radius:8px;display:block;margin-top:6px}.confid{margin-top:24px;padding-top:10px;border-top:1px solid #ddd;font-size:10px;color:#888;font-style:italic;text-align:center}@media print{button{display:none}}</style></head><body><h1>UNYAMWEZINI JIKO LA BIBI JJJ</h1><p style='text-align:center;font-size:11px;color:#777'>Mkataba uliosainiwa / Signed contract</p><h2>Aina: "+(r.doc_type)+"</h2><h2>Taarifa</h2><table>"+fields+"</table><h2>Sahihi ya Mfanyakazi</h2>"+(r.employee_signature?"<img class='sig' src='"+r.employee_signature+"'>":"<p>—</p>")+"<h2>Sahihi ya Mwajiri</h2>"+(r.employer_signature?"<img class='sig' src='"+r.employer_signature+"'>":"<p>—</p>")+"<p style='margin-top:18px;font-size:12px;color:#777'>Ilisainiwa: "+new Date(r.signed_at).toLocaleString("en-US",{timeZone:BIZ_TZ,hour12:false})+" (ET)</p><p class='confid'>Hati ya Siri ya Unyamwezini Jiko La Bibi JJJ \u2014 Hairuhusiwi kunakili au kutumia bila idhini.</p><button onclick='window.print()' style='margin-top:20px;padding:12px 24px;background:#B8860B;color:#fff;border:none;border-radius:10px;font-weight:bold;cursor:pointer'>🖨️ Print / PDF</button></body></html>");
+      w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>"+r.employee_name+"</title><style>body{font-family:Arial;max-width:700px;margin:0 auto;padding:30px;color:#0B1F45;position:relative}body::before{content:'UNYAMWEZINI JIKO LA BIBI JJJ';position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-35deg);font-size:46px;font-weight:900;font-family:Georgia,serif;color:rgba(184,134,11,0.10);white-space:nowrap;pointer-events:none;z-index:0;letter-spacing:2px}h1,h2,table,img,p{position:relative;z-index:1}h1{font-family:Georgia;font-size:18px;text-align:center}h2{font-size:14px;color:#B8860B;border-bottom:2px solid #B8860B;padding-bottom:4px;margin-top:24px}table{width:100%;border-collapse:collapse}img.sig{max-width:280px;border:1px solid #ddd;border-radius:8px;display:block;margin-top:6px}.confid{margin-top:24px;padding-top:10px;border-top:1px solid #ddd;font-size:10px;color:#888;font-style:italic;text-align:center}@media print{button{display:none}}</style></head><body><h1>UNYAMWEZINI JIKO LA BIBI JJJ</h1><p style='text-align:center;font-size:11px;color:#777'>Mkataba uliosainiwa / Signed contract</p><h2>Aina: "+(r.doc_type)+"</h2><h2>Tataarifa</h2><table>"+fields+"</table><h2>Sahihi ya Mfanyakazi</h2>"+(r.employee_signature?"<img class='sig' src='"+r.employee_signature+"'>":"<p>—</p>")+"<h2>Sahihi ya Mwajiri</h2>"+(r.employer_signature?"<img class='sig' src='"+r.employer_signature+"'>":"<p>—</p>")+"<p style='margin-top:18px;font-size:12px;color:#777'>Ilisainiwa: "+new Date(r.signed_at).toLocaleString("en-US",{timeZone:BIZ_TZ,hour12:false})+" (ET)</p><p class='confid'>Hati ya Siri ya Unyamwezini Jiko La Bibi JJJ \u2014 Hairuhusiwi kunakili au kutumia bila idhini.</p><button onclick='window.print()' style='margin-top:20px;padding:12px 24px;background:#B8860B;color:#fff;border:none;border-radius:10px;font-weight:bold;cursor:pointer'>🖨️ Print / PDF</button></body></html>");
       w.document.close();
     } catch(e){ alert("Error: "+e.message); }
   }
@@ -6586,10 +6604,10 @@ function ChuoTab() {
         <ChuoBullet title="📱 Simu Janja na WhatsApp (lazima) / Smartphone & WhatsApp (required)" body="Kila mwombaji lazima awe na simu janja na atumie WhatsApp — mawasiliano na mafunzo yanayoendelea yote yako WhatsApp. Anayejibu 'Hapana' hawezi kutuma ombi. / Every applicant must have a smartphone and use WhatsApp — all communication and ongoing training happen there. Anyone who answers 'No' cannot send the application." />
         <ChuoBullet title="Kazi 4 / The 4 jobs" body="Mpishi / Cook · Mhudumu / Waitress · Usafi wa Jumla / General Housekeeping · Mtafuta Wateja na Mpelekaji / Customer Finder & Delivery (anatafuta wateja wa chakula, anachukua oda na kuwapelekea). / Cook · Waitress · General Housekeeping · Customer Finder & Delivery (finds food customers, takes their orders and delivers)." />
         <ChuoBullet title="Tunapokea maombi ON/OFF / Hiring switch" body="Kadi ya kijani juu: bonyeza 'Zima / Turn OFF' ukiwa umejaza nafasi — ukurasa wa Omba Kazi unaonyesha 'hatupokei maombi sasa'. Bonyeza tena kuwasha. / Green card on top: tap 'Turn OFF' when positions are filled — the Apply page shows 'not hiring now'. Tap again to turn back on." />
-        <ChuoBullet title="🔎 Chuja / Filter" body="Chuja kwa: Kazi, Elimu (Kidato cha 4+ hadi Shahada), Mshahara Chini (Min) na Juu (Max), Taaluma (Upishi, Utalii, Biashara, Afya, Ufundi, Ualimu, TEHAMA…), na Majaribio siku 60 (Wamekubali / Wanataka kujadili / Hawakubali). Unaweza kuchanganya vichujio. 'Futa / Clear' linaondoa vyote. Waombaji wa zamani waliokosa taarifa hizo hawaonekani wakati wa kuchuja. Mshahara ukichujwa, wa chini zaidi anaonekana kwanza. / Filter by: Job, Education (Form 4+ up to Degree), Min and Max salary, Field of study, and 60-day probation (Accepted / Want to discuss / Declined). Combine filters freely; 'Clear' removes all. Older applicants who left those answers blank are hidden while filtering. With a salary filter, the lowest ask is shown first." />
+        <ChuoBullet title="🔎 Chuja / Filter" body="Chuja kwa: Kazi, Elimu (Kidato cha 4+ hadi Shahada), Mshahara Chini (Min) na Juu (Max), Taaluma (Upishi, Utalii, Biashara, Afya, Ufundi, Ualimu, TEHAMA…), na Majaribio siku 60 (Wamekubali / Wanataka kujadili / Hawakubali). Unaweza kuchanganya vichujio. 'Futa / Clear' linaondoa vyote. Waombaji wa zamani waliokosa tataarifa hizo hawaonekani wakati wa kuchuja. Mshahara ukichujwa, wa chini zaidi anaonekana kwanza. / Filter by: Job, Education (Form 4+ up to Degree), Min and Max salary, Field of study, and 60-day probation (Accepted / Want to discuss / Declined). Combine filters freely; 'Clear' removes all. Older applicants who left those answers blank are hidden while filtering. With a salary filter, the lowest ask is shown first." />
         <ChuoBullet title="Kadi ya Mwombaji / Applicant card" body="Inaonyesha 🎓 elimu, 📚 taaluma, 💰 mshahara kwa mwezi, na majaribio: ✅ anakubali, 💬 anataka kujadili, ❌ hakubali. Kitufe '✅ Wanafaa / Good fit' kinaonyesha wanaojua Goba Njia Nne na wanaweza kufika kila siku. / Shows 🎓 education, 📚 field, 💰 monthly salary and probation: ✅ accepts, 💬 wants to discuss, ❌ declines. The '✅ Good fit' button shows people who know Goba Njia Nne and can get there daily." />
         <ChuoBullet title="Uamuzi / Decision" body="✅ Mahojiano (andika siku/saa) au ⏳ Si Sasa, kisha tuma WhatsApp. Ukimwajiri, mwongeze kwenye Waajiriwa. / ✅ Interview (enter day/time) or ⏳ Not now, then send WhatsApp. When you hire, add them to Staff." />
-        <ChuoBullet title="SQL ya kuendesha mara moja / SQL to run once" body="Supabase → SQL editor: migration_applicant_education.sql na migration_applicant_probation.sql. 'Success. No rows returned' ni jibu zuri. Bila hizo, taarifa mpya huingia kwenye ujumbe wa mwombaji lakini vichujio havifanyi kazi. / In Supabase SQL editor: migration_applicant_education.sql and migration_applicant_probation.sql. 'Success. No rows returned' is the correct answer. Without them, the new answers are saved inside the applicant's message but the filters will not work." />
+        <ChuoBullet title="SQL ya kuendesha mara moja / SQL to run once" body="Supabase → SQL editor: migration_applicant_education.sql na migration_applicant_probation.sql. 'Success. No rows returned' ni jibu zuri. Bila hizo, tataarifa mpya huingia kwenye ujumbe wa mwombaji lakini vichujio havifanyi kazi. / In Supabase SQL editor: migration_applicant_education.sql and migration_applicant_probation.sql. 'Success. No rows returned' is the correct answer. Without them, the new answers are saved inside the applicant's message but the filters will not work." />
       </ChuoSection>
 
       <ChuoSection icon="📜" color={t.pu} titleSw="Sera Zetu / Our Policy Scroll" titleEn="The blue scroll with the UJLBJ seal" isOpen={open==="sera"} onToggle={()=>toggle("sera")}>
@@ -6620,7 +6638,7 @@ function ChuoTab() {
         <ChuoBullet title="Gharama kwa aina / Cost groups" body="Kadi ya 'Gharama za kuendesha' sasa inatenganisha: Bidhaa (chakula na vinywaji), Uendeshaji wa kila mwezi (umeme-maji, gesi, pango, matengenezo, kodi), Mishahara, na Vifaa (TV, kamera) vilivyo peke yake. Aina zinatoka kwenye Ingiza — chagua 'Umeme-Maji' kwa bili na 'TV-Kamera' kwa vifaa. / The Cost-to-Run card now separates Product cost (food and drinks), monthly Operating (utilities, gas, rent, maintenance, lease), Salaries, and Equipment (TVs, cameras) on its own. Groups come from the Ingiza category — pick 'Umeme-Maji' for bills and 'TV-Kamera' for equipment." />
         <ChuoBullet title="Kodi (lease) kwa mwezi / Monthly lease" body="Bonyeza 'Kodi / Lease' chini ya kadi, weka jina, jumla, idadi ya miezi na mwezi wa kuanza. Mfumo unagawanya (6,000,000 ÷ 12 = 500,000 kwa mwezi) na kuingiza sehemu ya siku zilizopita kwenye gharama za uendeshaji. Usiweke pango hapa kama tayari unaliandika kwenye Ingiza. Inahitaji SQL ya 'monthly_overheads' mara moja. / Tap 'Kodi / Lease' under the card, enter name, total, months and start month. It splits the lease (6,000,000 ÷ 12 = 500,000/month) and counts the share for the days so far in operating cost. Don't add rent here if you already log it in Ingiza. Needs the 'monthly_overheads' SQL once." />
         <ChuoBullet title="Kukataa oda kwa heshima + muhuri / Decline with the stamp" body="Kwenye kitufe cha WhatsApp cha oda, chagua 'Jiko limejaa', 'Oda kubwa' au 'Nje ya saa'. Kila toleo (Kiswahili na English) lina muhuri wa nyati mweusi — mstari wa 🦄 kwenye maandishi, na kadi ya picha yenye muhuri halisi unaweza kutuma kwa 'Share stamped card'. / On an order's WhatsApp button choose 'Kitchen full', 'Too big' or 'Outside hours'. Every version (Swahili and English) carries the black-unicorn stamp — a 🦄 line in the text, and a picture card with the real stamp you can send with 'Share stamped card'." />
-        <ChuoBullet title="Arifa ya oda mpya / New order alert" body="Oda mpya ya tovuti ikifika wakati Msimamizi iko wazi (kwenye simu au kompyuta), kadi ya kijani inashuka juu na sauti + mtetemo. Bonyeza Fungua kuiona au Jibu kutuma WhatsApp ya 'Tumepokea'. Msimamizi ikiwa imefungwa kabisa, arifa haitafika — hiyo inahitaji mfumo wa push (hatua ya baadaye). / When a new website order arrives while Msimamizi is open (phone or laptop), a green card drops from the top with a chime and vibration. Tap Open to see it or Reply to send the Received WhatsApp. If Msimamizi is fully closed the alert will not arrive — that needs a push system (a later step)." />
+        <ChuoBullet title="Tataarifa ya oda mpya / New order alert" body="Oda mpya ya tovuti ikifika wakati Msimamizi iko wazi (kwenye simu au kompyuta), kadi ya kijani inashuka juu na sauti + mtetemo. Bonyeza Fungua kuiona au Jibu kutuma WhatsApp ya 'Tumepokea'. Msimamizi ikiwa imefungwa kabisa, taarifa haitafika — hiyo inahitaji mfumo wa push (hatua ya baadaye). / When a new website order arrives while Msimamizi is open (phone or laptop), a green card drops from the top with a chime and vibration. Tap Open to see it or Reply to send the Received WhatsApp. If Msimamizi is fully closed the alert will not arrive — that needs a push system (a later step)." />
       </ChuoSection>
 
       <ChuoSection icon="🕒" color={t.gr} titleSw="Mahudhurio / Attendance" titleEn="Staff clock-in with PIN" isOpen={open==="kazi"} onToggle={()=>toggle("kazi")}>
