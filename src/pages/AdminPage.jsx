@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-101 · 17 Dec 2026, Mahudhurio: kadi ya waliosahau kutoka na kuweka saa ya kutoka haraka";
+const APP_VERSION = "V4.0-102 · 17 Dec 2026, Arifa za simu: mapumziko na alisahau kutoka";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1512,6 +1512,7 @@ function AttendanceTab(){
   const [shown,setShown]=useState(null);       // {id,name,phone,pin} just set — shown once
   const [mStaff,setMStaff]=useState("");
   const [fixT,setFixT]=useState({});
+  const [pz,setPz]=useState({conf:null,staff:[],owners:0,keys:null,mine:false}); // phone alerts (web push)
   const [mDate,setMDate]=useState(dateStrET());
   const [mIn,setMIn]=useState("09:00");
   const [mOut,setMOut]=useState("");
@@ -1553,7 +1554,8 @@ function AttendanceTab(){
       try{ const br=await supabase.from("attendance_breaks").select("*").gte("started_at",since).order("started_at",{ascending:false}).limit(1500); if(br.error){ setBrOk(false); setBreaks([]); } else { setBrOk(true); setBreaks(br.data||[]); } }catch{ setBrOk(false); setBreaks([]); }
     }catch(e){ setErr(String(e.message||e)); setRows([]); }
   }
-  useEffect(()=>{ load(); const h=()=>load(); window.addEventListener("att-refresh",h); return ()=>window.removeEventListener("att-refresh",h); },[]);  
+  useEffect(()=>{ load(); const h=()=>load(); window.addEventListener("att-refresh",h); return ()=>window.removeEventListener("att-refresh",h); },[]);
+  useEffect(()=>{ pzLoad(); },[]);  
   async function toggleRem(st){
     const on=!rem[String(st.id)]; setBusy(true);
     try{ const supabase=await sb(); const {error}=await supabase.from("staff_members").update({remote_ok:on}).eq("id",st.id); if(error) throw error; setRem(p=>({...p,[String(st.id)]:on})); flash(true,on?"✓ "+st.name.split(" ")[0]+" sasa anaweza kuingia popote / can now clock in from anywhere":"✓ "+st.name.split(" ")[0]+" lazima awe mgahawani / must be at the restaurant"); }
@@ -1646,6 +1648,49 @@ function AttendanceTab(){
       if(outIso) recs.push({staff_id:String(s.id),staff_name:s.name,action:"out",at:outIso,status:"manual",note:"imeongezwa na mmiliki / added by owner"});
       const {error}=await supabase.from("attendance_log").insert(recs); if(error) throw error;
       flash(true,"✓ Imeongezwa / Added"); setMOut(""); await load();
+    }catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function pzLoad(){
+    try{ const supabase=await sb();
+      const st=await supabase.functions.invoke("push-reminders",{body:{action:"status"}});
+      const conf=!st.error&&st.data&&st.data.configured===true;
+      let staff=[],owners=0; const r=await supabase.rpc("push_status"); if(!r.error&&r.data&&r.data.ok){ staff=(r.data.staff||[]).map(String); owners=Number(r.data.owners)||0; }
+      let mine=false; try{ if("serviceWorker" in navigator&&"PushManager" in window){ const reg=await navigator.serviceWorker.getRegistration("/sw-push.js"); mine=!!(reg&&await reg.pushManager.getSubscription()); } }catch(e){ /* ignore */ }
+      setPz(p=>({...p,conf,staff,owners,mine,ready:true}));
+    }catch(e){ setPz(p=>({...p,conf:false,ready:true})); }
+  }
+  async function pzKeys(){
+    setBusy(true);
+    try{ const supabase=await sb(); const r=await supabase.functions.invoke("push-reminders",{body:{action:"genkeys"}});
+      if(r.error||!r.data||!r.data.ok) throw new Error((r.data&&r.data.error)||"Kazi ya push-reminders haijawekwa bado / the push-reminders function is not deployed yet");
+      setPz(p=>({...p,keys:{pub:r.data.publicKey,priv:r.data.privateKey}}));
+    }catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  function pzCopy(txt,label){ try{ navigator.clipboard.writeText(txt).then(()=>flash(true,"✓ Imenakiliwa: "+label+" / Copied"),()=>flash(false,"✗ Haikunakiliwa — bonyeza na ushikilie kisha Copy / Could not copy — long-press and copy")); }catch(e){ flash(false,"✗ Haikunakiliwa / Could not copy"); } }
+  async function pzOwnerOn(){
+    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){ flash(false,"✗ Kivinjari hiki hakina arifa. iPhone: Share → Add to Home Screen kwanza. / This browser has no alerts. On iPhone use Share → Add to Home Screen first."); return; }
+    setBusy(true);
+    try{
+      const perm=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+      if(perm!=="granted") throw new Error("Arifa zimezuiwa kwenye kivinjari — ruhusu kwenye Site settings. / Notifications are blocked — allow them in Site settings.");
+      const supabase=await sb(); const k=await supabase.functions.invoke("push-reminders",{body:{action:"key"}});
+      if(k.error||!k.data||!k.data.publicKey) throw new Error("Funguo hazijawekwa bado. / Keys are not set up yet.");
+      const raw=atob((k.data.publicKey+"===".slice((k.data.publicKey.length+3)%4)).replace(/-/g,"+").replace(/_/g,"/")); const key=Uint8Array.from(raw,c=>c.charCodeAt(0));
+      await navigator.serviceWorker.register("/sw-push.js"); const reg=await navigator.serviceWorker.ready;
+      const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+      const j=sub.toJSON(); const r=await supabase.rpc("push_subscribe_owner",{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
+      if(r.error||!r.data||!r.data.ok) throw new Error(r.error?r.error.message:"Imeshindwa kuhifadhi / could not save");
+      flash(true,"✓ Arifa zimewashwa kwenye simu hii / Alerts are on for this phone"); await pzLoad();
+    }catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function pzTest(){
+    setBusy(true);
+    try{ const supabase=await sb(); const r=await supabase.functions.invoke("push-reminders",{body:{action:"test"}});
+      if(r.error||!r.data||!r.data.ok) throw new Error("Haikufanya kazi / did not work");
+      flash(r.data.sent>0,r.data.sent>0?"✓ Jaribio limetumwa — angalia simu yako / Test sent — check your phone":"✗ Hakuna simu iliyowashwa bado — bonyeza 'Washa kwenye simu hii' / No phone is on yet — tap 'Turn on for this phone'");
     }catch(e){ flash(false,"✗ "+String(e.message||e)); }
     setBusy(false);
   }
@@ -1824,6 +1869,35 @@ function AttendanceTab(){
         <button disabled={busy} onClick={addManual} style={{...pill(true,t.gold),opacity:busy?.6:1}}>➕ Ongeza / Add</button>
       </Card>
 
+
+      <Card style={{padding:"12px 14px",marginBottom:12}}>
+        {head("🔔 ARIFA ZA SIMU / PHONE ALERTS")}
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Mfumo unatuma arifa wenyewe: <b>mapumziko</b> (saa 5.5, 6 na 8 kazini) kwa mfanyakazi, na <b>alisahau kutoka</b> (saa 12) kwa mfanyakazi na kwako. Kila mfanyakazi awashe mara moja kwenye ukurasa wa /kazi. / The system sends alerts by itself: a <b>break</b> reminder (5.5, 6 and 8 h on duty) to the worker, and <b>forgot clock-out</b> (12 h) to the worker and to you. Each worker turns it on once on the /kazi page.</p>
+        {pz.conf===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inaangalia… / Checking…</p>}
+        {pz.conf===false&&<div>
+          <p style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.rd,margin:"0 0 6px"}}>⚙️ Bado hazijawekwa / Not set up yet</p>
+          {!pz.keys&&<button disabled={busy} onClick={pzKeys} style={{...pill(true,t.gold),minHeight:44,opacity:busy?.6:1}}>🔑 Tengeneza funguo / Make the keys</button>}
+          {pz.keys&&<div>
+            <p style={{fontFamily:"sans-serif",fontSize:11,color:t.text,margin:"0 0 6px",lineHeight:1.5}}>Nakili kila moja kisha ibandike kwenye Supabase → Edge Functions → Secrets. Funguo ya siri (PRIVATE) usimpe mtu. / Copy each one into Supabase → Edge Functions → Secrets. Never share the PRIVATE key.</p>
+            {[["VAPID_PUBLIC_KEY",pz.keys.pub],["VAPID_PRIVATE_KEY",pz.keys.priv],["VAPID_SUBJECT","mailto:"]].map(([n,v])=>(<div key={n} style={{marginBottom:6}}>
+              <label style={lbl}>{n}{n==="VAPID_SUBJECT"?" (andika mailto: kisha email yako / type mailto: then your email)":""}</label>
+              {n!=="VAPID_SUBJECT"&&<div style={{display:"flex",gap:6,alignItems:"center",marginTop:3}}><input readOnly value={v} onFocus={e=>e.target.select()} style={{...inp,margin:0,flex:1,minWidth:0,fontSize:11}}/><button onClick={()=>pzCopy(v,n)} style={{...pill(false,t.gold),minHeight:44,flexShrink:0}}>📋 Nakili</button></div>}
+            </div>))}
+            <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"4px 0 0",lineHeight:1.5}}>Ukimaliza, funga ukurasa huu kisha ufungue tena. / When done, close and reopen this page.</p>
+          </div>}
+        </div>}
+        {pz.conf===true&&<div>
+          <p style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.gr,margin:"0 0 6px"}}>✓ Funguo zimewekwa / Keys are set</p>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <button disabled={busy} onClick={pzOwnerOn} style={{...pill(!pz.mine,t.gold),minHeight:44,opacity:busy?.6:1}}>{pz.mine?"🔔 Simu hii imewashwa ✓":"🔔 Washa kwenye simu hii / Turn on for this phone"}</button>
+            <button disabled={busy||pz.owners===0} onClick={pzTest} style={{...pill(false,t.bl),minHeight:44,opacity:(busy||pz.owners===0)?.5:1}}>📨 Tuma jaribio / Send test</button>
+          </div>
+          {(()=>{ const on=active.filter(x=>pz.staff.includes(String(x.id))), off=active.filter(x=>!pz.staff.includes(String(x.id))); return (<div style={{marginTop:8,fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.55}}>
+            <b>Wafanyakazi waliowasha / staff with alerts on: {on.length}/{active.length}</b>
+            {off.length>0&&<div style={{color:t.dim,fontSize:11}}>Bado: {off.map(x=>x.name).join(", ")}</div>}
+          </div>); })()}
+        </div>}
+      </Card>
 
       <button onClick={()=>setSetOpen(v=>!v)} style={{width:"100%",display:"flex",justifyContent:"space-between",alignItems:"center",padding:"13px 14px",marginBottom:12,borderRadius:14,border:"1.5px solid "+t.border,background:"transparent",cursor:"pointer",fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.text}}>
         <span>⚙️ Mipangilio / Settings <span style={{fontWeight:600,fontSize:11,color:t.dim2}}>— mahali, PIN, kiungo / location, PINs, link</span></span>
