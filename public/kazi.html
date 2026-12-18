@@ -75,6 +75,8 @@ input.pin{letter-spacing:8px;text-align:center;font-size:24px;font-weight:700}
       <button id="act" class="go">🟢 INGIA KAZINI / CLOCK IN</button>
       <div id="cdHost"></div>
       <button id="brk" class="pt hide" type="button"></button>
+      <button id="pushb" class="pt hide" type="button"></button>
+      <div id="pushm" class="sm" style="text-align:center"></div>
       <div style="text-align:center"><button id="nm" class="bk" type="button">← Si mimi / Not me</button></div>
     </div>
     <div id="msg"></div>
@@ -96,6 +98,42 @@ function rpc(fn,body){
 }
 function etTime(iso){var d=new Date(iso);function f(z){return d.toLocaleTimeString("en-US",{timeZone:z,hour:"numeric",minute:"2-digit"})}return f("Africa/Dar_es_Salaam")+" TZ · "+f("America/New_York")+" ET";}
 function etDay(iso){return new Date(iso).toLocaleDateString("en-US",{timeZone:"Africa/Dar_es_Salaam",weekday:"short",month:"short",day:"numeric"});}
+var PUSH_FN=SB_URL+"/functions/v1/push-reminders";
+function pushOK(){return("serviceWorker"in navigator)&&("PushManager"in window)&&("Notification"in window)}
+function isIOS(){return/iphone|ipad|ipod/i.test(navigator.userAgent)}
+function b64u(s){var p="";while((s.length+p.length)%4)p+="=";var r=atob((s+p).replace(/-/g,"+").replace(/_/g,"/")),o=new Uint8Array(r.length);for(var i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o}
+function pushLabel(){
+  var b=$("pushb");if(!b)return;
+  if(!pushOK()){if(isIOS()){b.classList.remove("hide");b.textContent="🔔 Taarifa: ongeza kwenye Home Screen / Add to Home Screen first";b.dataset.mode="ios"}else{b.classList.add("hide")}return}
+  b.classList.remove("hide");b.dataset.mode="";
+  b.textContent=(Notification.permission==="granted"&&ls("jlb_push")==="1")?"🔔 Taarifa zimewashwa ✓ / Alerts on":"🔔 Washa taarifa / Turn on alerts";
+}
+function pushMsg(t){var m=$("pushm");if(m)m.textContent=t||""}
+function pushSubscribe(pin,askPerm){
+  return Promise.resolve().then(function(){
+    if(Notification.permission==="denied")throw new Error("denied");
+    return Notification.permission==="granted"?"granted":(askPerm?Notification.requestPermission():"default");
+  }).then(function(p){
+    if(p!=="granted")throw new Error(p==="denied"?"denied":"nogrant");
+    return fetch(PUSH_FN,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify({action:"key"})}).then(function(r){return r.json()});
+  }).then(function(k){
+    if(!k||!k.publicKey)throw new Error("novapid");
+    return navigator.serviceWorker.register("/sw-push.js").then(function(){return navigator.serviceWorker.ready}).then(function(reg){
+      return reg.pushManager.getSubscription().then(function(sub){return sub||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(k.publicKey)})});
+    });
+  }).then(function(sub){
+    var j=sub.toJSON();
+    return rpc("push_subscribe_staff",{p_pin:pin,p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
+  }).then(function(r){if(!r||!r.ok)throw new Error("save");ls("jlb_push","1");return true});
+}
+function pushClick(){
+  if(pushOK()===false){pushMsg(isIOS()?"iPhone: bonyeza Share → Add to Home Screen, kisha fungua kutoka hapo. / On iPhone tap Share → Add to Home Screen, then open it from there.":"");return}
+  if(!curPin)return;var b=$("pushb");b.disabled=true;pushMsg("…");
+  pushSubscribe(curPin,true).then(function(){pushMsg("✅ Sawa! Utaambiwa wakati wa mapumziko. / Done! You will be reminded to take your break.");pushLabel()})
+  .catch(function(e){var m=String(e&&e.message||e);
+    pushMsg(m==="denied"?"❌ Taarifa zimezuiwa. Ruhusu kwenye mipangilio ya kivinjari (Site settings → Notifications). / Notifications are blocked — allow them in browser Site settings.":m==="novapid"?"⚙️ Taarifa bado hazijawekwa na mmiliki. / The owner has not set up alerts yet.":"⚠️ Imeshindwa. Jaribu tena. / Could not turn on. Try again.");})
+  .then(function(){b.disabled=false});
+}
 function pinVal(){return $("pin").value.replace(/[^A-Za-z0-9]/g,"").toUpperCase()}
 function refreshBtn(){
   var b=$("go"),ok=pinVal().length>=4;
@@ -138,7 +176,7 @@ function setBrk(){
 }
 function showIdent(on){
   $("pinBox").classList.toggle("hide",!!on);$("ident").classList.toggle("hide",!on);
-  if(!on){curPin="";curIn=false;curBrk=null;$("msg").innerHTML="";stopCd();var ch=$("cdHost");if(ch)ch.innerHTML=""}
+  if(!on){curPin="";curIn=false;curBrk=null;$("msg").innerHTML="";stopCd();var pb=$("pushb");if(pb)pb.classList.add("hide");pushMsg("");var ch=$("cdHost");if(ch)ch.innerHTML=""}
   refreshBtn();setBrk();
 }
 function verify(){
@@ -148,7 +186,7 @@ function verify(){
   busy=true;var b=$("go");b.disabled=true;b.innerHTML='<span class="spin"></span>Inahakiki… / Checking…';$("msg").innerHTML="";
   rpc("attendance_peek_pin",{p_pin:pin}).then(function(r){
     busy=false;
-    if(r&&r.ok){curPin=pin;curIn=!!r.in;curBrk=null;$("idName").textContent=SN(r.name);$("pin").value="";showIdent(true);
+    if(r&&r.ok){curPin=pin;curIn=!!r.in;curBrk=null;$("idName").textContent=SN(r.name);$("pin").value="";showIdent(true);pushLabel();pushMsg("");try{if(pushOK()&&Notification.permission==="granted"&&ls("jlb_push")==="1")pushSubscribe(pin,false).catch(function(){})}catch(e){}
       if(curIn){rpc("attendance_break_pin",{p_pin:pin,p_dry:true}).then(function(x){if(x&&x.ok&&curPin===pin){curBrk={on:!!x.on_break};setBrk();showCdIdent(x)}}).catch(function(){})}
       return}
     refreshBtn();var c=r&&r.code;
@@ -269,7 +307,7 @@ function doBreak(){
     else showMsg("warn","Hitilafu. Jaribu tena. / Something went wrong. Try again.");
   }).catch(function(){busy=false;setBrk();showMsg("warn","Hakuna mtandao. Jaribu tena. / No internet. Try again.")});
 }
-$("brk").addEventListener("click",doBreak);
+$("brk").addEventListener("click",doBreak);$("pushb").addEventListener("click",pushClick);
 $("pin").addEventListener("input",refreshBtn);
 $("go").addEventListener("click",verify);$("act").addEventListener("click",go);$("nm").addEventListener("click",function(){showIdent(false)});
 function esc(x){return String(x==null?"":x).replace(/[<>&"]/g,"")}
