@@ -19,7 +19,7 @@ export function WakalaCard({ go }) {
   const sw = lang === "sw";
   return (
     <button onClick={go} style={{ display: "flex", alignItems: "center", gap: 12, width: "calc(100% - 24px)", maxWidth: 720, margin: "10px auto", minHeight: 64, padding: "10px 14px", borderRadius: 16, border: "2px solid " + SKY, background: "linear-gradient(135deg,#0B1F45,#14346e)", color: "#fff", cursor: "pointer", textAlign: "left", fontFamily: "sans-serif" }}>
-      <span aria-hidden="true" style={{ fontSize: 30, flex: "none" }}>💸</span>
+      <img src="/wakala-money.webp" alt="" aria-hidden="true" width="43" height="38" style={{ flex: "none", width: 43, height: 38, objectFit: "contain" }} />
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: "block", fontWeight: 800, fontSize: 15, color: GOLD }}>{sw ? "Huduma za Digital Pesa — Wakala" : "Digital money services — Wakala"}</span>
         <span style={{ display: "block", fontSize: 12.5, opacity: 0.85 }}>{sw ? "Tuma na toa pesa ukiwa unakula" : "Send and withdraw money while you eat"}</span>
@@ -37,7 +37,7 @@ export default function WakalaPage() {
   return (
     <div className="page-enter" style={{ background: "#F9F3E8", minHeight: "60vh" }}>
       <div style={{ background: "linear-gradient(160deg,#0B1F45,#06132E)", color: "#fff", textAlign: "center", padding: "26px 16px 28px", borderBottom: "4px solid " + GOLD }}>
-        <div aria-hidden="true" style={{ fontSize: 52, lineHeight: 1 }}>💸</div>
+        <img src="/wakala-money.webp" alt="" aria-hidden="true" width="112" height="100" style={{ display: "block", margin: "0 auto", width: 112, height: 100, objectFit: "contain" }} />
         <h1 className="shimmer-gold" style={{ fontFamily: "Georgia,serif", fontSize: "clamp(22px,5.5vw,30px)", margin: "8px 0 4px", color: GOLD }}>{sw ? "Huduma za Digital Pesa" : "Digital Money Services"}</h1>
         <p style={{ fontFamily: "sans-serif", fontWeight: 800, fontSize: 15, margin: 0, letterSpacing: "1px" }}>WAKALA</p>
         <span style={{ display: "inline-block", marginTop: 14, background: SKY, color: NAVY, fontFamily: "sans-serif", fontWeight: 800, fontSize: 13, letterSpacing: "1px", padding: "8px 18px", borderRadius: 99 }}>🔜 {sw ? "INAKUJA HIVI KARIBUNI" : "COMING SOON"}</span>
