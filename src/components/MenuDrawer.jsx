@@ -45,7 +45,7 @@ export default function MenuDrawer({ open, onClose, go }) {
         <button style={row} onClick={() => go("home")}>🏠 {sw ? "Nyumbani" : "Home"}</button>
         <button style={row} onClick={() => go("menu")}>🍽️ {sw ? "Menyu" : "Menu"}</button>
         {cfg.tab && <button style={row} onClick={() => go("fun")}>🎉 {sw ? "Burudani" : "Entertainment"}</button>}
-        {cfg.wakala && <button style={row} onClick={() => go("wakala")}>💸 {sw ? "Huduma za Pesa (Wakala)" : "Digital Money (Wakala)"} · <span style={{ color: "#0b5d8c", fontWeight: 800 }}>{sw ? "INAKUJA" : "SOON"}</span></button>}
+        {cfg.wakala && <button style={row} onClick={() => go("wakala")}><img src="/wakala-money.webp" alt="" aria-hidden="true" width="25" height="22" style={{ width: 25, height: 22, objectFit: "contain", verticalAlign: "middle" }} />{sw ? "Huduma za Pesa (Wakala)" : "Digital Money (Wakala)"} · <span style={{ color: "#0b5d8c", fontWeight: 800 }}>{sw ? "INAKUJA" : "SOON"}</span></button>}
         <button style={row} onClick={() => go("rewards")}>🎁 {sw ? "Zawadi na Ofa" : "Rewards & Offers"}</button>
         <button style={row} onClick={() => go("about")}>🏡 {sw ? "Kuhusu Sisi" : "About Us"}</button>
         <button style={row} onClick={() => go("policy")}>📜 {sw ? "Sera na Kanuni" : "Policies"}</button>
