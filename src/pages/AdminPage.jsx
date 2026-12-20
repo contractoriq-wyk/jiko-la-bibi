@@ -1,5 +1,5 @@
 import { startNameMask } from "../lib/namePrivacy";
-import { useState, useMemo, useEffect, useContext, createContext, useRef } from "react";
+import { useState, useMemo, useEffect, useContext, createContext, useRef, Children } from "react";
 import { menu, sections } from "../data/menu";
 import { business } from "../data/businessConfig";
 import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code-split, a dynamic import of the shared client breaks in production builds
@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-104 · 18 Dec 2026, Mahudhurio: sehemu zinakunjwa (Funga zote)";
+const APP_VERSION = "V4.0-105 · 18 Dec 2026, Kadi zinakunjwa kwenye tabu zote za Msimamizi";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -135,13 +135,51 @@ const secLabel = s => s.name.sw + " / " + s.name.en;
 const withEdit = (m, edits) => { const e = edits && edits[m.id]; return e ? {...m, name:{sw:e.sw||m.name.sw, en:e.en||m.name.en}, emoji:e.em||m.emoji} : m; };
 
 /* ═══ SHARED UI ═══ */
-// Collapsible card: tap the title to fold/unfold; the choice is remembered on this device. "att-fold-all" opens/closes every Fold at once.
-function Fold({id,title,badge,def=true,style={},children}) {
-  const {t} = useT();
+// ── Folding (collapsible) cards ──────────────────────────────────────────────
+// The open/closed choice is remembered per card on this device. FoldBar flips every fold on the screen at once.
+function useFold(id,def){
   const key="jlb_fold_"+id;
   const [open,setOpen]=useState(()=>{ try{ const v=localStorage.getItem(key); return v===null?def:v==="1"; }catch(e){ return def; } });
-  useEffect(()=>{ const h=e=>setOpen(!!(e.detail&&e.detail.open)); window.addEventListener("att-fold-all",h); return ()=>window.removeEventListener("att-fold-all",h); },[]);
+  useEffect(()=>{ if(!id) return; const h=e=>{ const o=!!(e.detail&&e.detail.open); setOpen(o); try{ localStorage.setItem(key,o?"1":"0"); }catch(x){ /* ignore */ } }; window.addEventListener("att-fold-all",h); return ()=>window.removeEventListener("att-fold-all",h); },[id,key]);
   const flip=()=>setOpen(v=>{ const n=!v; try{ localStorage.setItem(key,n?"1":"0"); }catch(e){ /* ignore */ } return n; });
+  return [open,flip];
+}
+function FoldBar() {
+  const {t} = useT();
+  const go=o=>window.dispatchEvent(new CustomEvent("att-fold-all",{detail:{open:o}}));
+  const b={...{background:"none",border:"1px solid "+t.gold+"66",borderRadius:20,color:t.gold,fontFamily:"sans-serif",fontSize:11,fontWeight:700,cursor:"pointer",minHeight:40,padding:"0 14px"}};
+  return (<div style={{display:"flex",justifyContent:"flex-end",gap:6,margin:"0 0 8px"}}>
+    <button type="button" onClick={()=>go(false)} style={b}>▸ Funga zote / Collapse all</button>
+    <button type="button" onClick={()=>go(true)} style={b}>▾ Fungua zote / Expand all</button>
+  </div>);
+}
+// Card. With fold="id" the FIRST child is the title row: tap it (or the arrow) to show/hide the rest. foldDef=false starts closed.
+function Card({children, style={}, glow=false, fold, foldDef=true}) {
+  const {t,dark} = useT();
+  const [open,flip] = useFold(fold||"",foldDef);
+  const box={
+    background: t.cardBg,
+    border: glow ? "1px solid "+t.gold+"55" : t.cardBorder,
+    borderRadius:16, marginBottom:10,
+    boxShadow: glow ? "0 0 24px "+t.gold+"18, "+t.cardShadow : t.cardShadow,
+    ...style
+  };
+  if(!fold) return <div style={box}>{children}</div>;
+  const kids=Children.toArray(children), head=kids[0], body=kids.slice(1);
+  return (
+    <div style={box}>
+      <div style={{display:"flex",alignItems:"flex-start",gap:4,marginBottom:open?0:-8}} onClick={e=>{ if(e.target.closest&&e.target.closest("button,a,input,select,textarea,label")) return; flip(); }}>
+        <div style={{flex:1,minWidth:0,cursor:"pointer"}}>{head}</div>
+        <button type="button" onClick={flip} aria-expanded={open} aria-label={open?"Funga / Collapse":"Fungua / Expand"} style={{flexShrink:0,width:44,height:44,margin:"-12px -10px -10px 0",background:"none",border:"none",color:t.dim,fontSize:15,cursor:"pointer",transition:"transform .2s",transform:open?"rotate(90deg)":"none"}}>▸</button>
+      </div>
+      {open&&body}
+    </div>
+  );
+}
+// Fold: a Card whose title is a plain string + optional count badge (used on Mahudhurio).
+function Fold({id,title,badge,def=true,style={},children}) {
+  const {t} = useT();
+  const [open,flip]=useFold(id,def);
   const {padding,...rest}=style;
   return (
     <Card style={{...rest,padding:0,overflow:"hidden"}}>
@@ -154,18 +192,6 @@ function Fold({id,title,badge,def=true,style={},children}) {
       </button>
       {open&&<div style={{padding:padding||"0 14px 12px"}}>{children}</div>}
     </Card>
-  );
-}
-function Card({children, style={}, glow=false}) {
-  const {t,dark} = useT();
-  return (
-    <div style={{
-      background: t.cardBg,
-      border: glow ? "1px solid "+t.gold+"55" : t.cardBorder,
-      borderRadius:16, marginBottom:10,
-      boxShadow: glow ? "0 0 24px "+t.gold+"18, "+t.cardShadow : t.cardShadow,
-      ...style
-    }}>{children}</div>
   );
 }
 function Chip({label, value, color, icon}) {
@@ -1128,7 +1154,7 @@ function LeoTab({onGoTo,flags=[]}) {
           <i className="ti ti-minus"/>Record Expense / Gharama
         </button>
       </div>
-      <Card style={{padding:"1rem"}}>
+      <Card fold={"leo-wa"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><IconBadge emoji="💬" color={"#0F7A3F"}/><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Tuma Ripoti / Send Report</p></div>
         <div style={{display:"flex",gap:5,marginBottom:10,flexWrap:"wrap"}}>
           {[["today","Leo"],["yesterday","Jana"],["week","Wiki Hii"],["month","Mwezi Huu"],["custom","Chagua Tarehe"]].map(([k,l])=>(
@@ -1145,13 +1171,13 @@ function LeoTab({onGoTo,flags=[]}) {
         </button>
       </Card>
       {todaySales.length>0&&(
-        <Card style={{padding:"1rem"}}>
+        <Card fold={"leo-sales"} style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Today's Sales / Mauzo ya Leo ({todaySales.length}) — Tap ✏️ to edit</p>
           {todaySales.slice(0,15).map((s,i)=><SaleRow key={s.id||i} sale={s} onEdit={r=>{setEditType("sale");setEditRec(r);}} i={i}/>)}
         </Card>
       )}
       {todayCosts.length>0&&(
-        <Card style={{padding:"1rem",marginTop:10}}>
+        <Card fold={"leo-costs"} style={{padding:"1rem",marginTop:10}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.rd,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Today's Expenses / Gharama za Leo ({todayCosts.length}) — Tap ✏️ to edit</p>
           {todayCosts.slice(0,15).map((c,i)=><CostRow key={c.id||i} cost={c} onEdit={r=>{setEditType("cost");setEditRec(r);}} i={i}/>)}
         </Card>
@@ -1265,7 +1291,7 @@ function IngizaTab() {
         <button onClick={()=>setMode("cost")} style={{padding:12,borderRadius:12,border:"2px solid "+(mode==="cost"?t.rd:t.border),background:mode==="cost"?t.rd+"18":"transparent",color:mode==="cost"?t.rd:t.dim2,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Expense / Gharama</button>
       </div>
       {mode==="sale"&&(
-        <Card style={{padding:"1rem"}}>
+        <Card fold={"ing-item"} style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>Select Item / Chagua Bidhaa</p>
           <div style={{display:"flex",gap:5,overflowX:"auto",marginBottom:10,scrollbarWidth:"none",paddingBottom:2}}>
             {allSections.map(s=><button key={s.id} onClick={()=>{setSec(s.id);setItem(null);}} style={{background:sec===s.id?t.gr+"18":"transparent",color:sec===s.id?t.gr:t.dim2,border:"1px solid "+(sec===s.id?(s.id.startsWith("custom_")?t.gold:t.gr):t.border),borderRadius:99,padding:"4px 10px",whiteSpace:"nowrap",fontFamily:"sans-serif",fontSize:"10px",fontWeight:sec===s.id?700:400,cursor:"pointer",flexShrink:0}}>{s.id.startsWith("custom_")?"✨ ":""}{s.name.sw.split(" ")[0]}</button>)}
@@ -1301,7 +1327,7 @@ function IngizaTab() {
         </Card>
       )}
       {mode==="cost"&&(
-        <Card style={{padding:"1rem"}}>
+        <Card fold={"ing-cost"} foldDef={false} style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>Record Expense / Ingiza Matumizi</p>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginBottom:8}}>
             <button onClick={()=>{setCostType("daily");setCat("gas");}} style={{padding:10,borderRadius:10,border:"1.5px solid "+(costType==="daily"?t.bl:t.border),background:costType==="daily"?t.bl+"15":"transparent",color:costType==="daily"?t.bl:t.dim2,fontFamily:"sans-serif",fontSize:11,fontWeight:700,cursor:"pointer"}}>Daily / Kila Siku</button>
@@ -1321,7 +1347,7 @@ function IngizaTab() {
           </button>
         </Card>
       )}
-      {recentCosts.length>0&&<Card style={{padding:"1rem",marginTop:10}}>
+      {recentCosts.length>0&&<Card fold={"ing-recent"} foldDef={false} style={{padding:"1rem",marginTop:10}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Expenses for {date} — Tap ✏️ to edit</p>
         {recentCosts.map((c,i)=><CostRow key={c.id||i} cost={c} onEdit={setEditRec} i={i}/>)}
       </Card>}
@@ -1799,10 +1825,6 @@ function AttendanceTab(){
 
       {!configured&&!err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.gold}}><p style={{fontFamily:"sans-serif",fontSize:12,color:t.text,margin:0,lineHeight:1.6}}>👇 <b>Hatua ya 1:</b> weka mahali pa mgahawa hapa chini kwanza. / <b>Step 1:</b> set the restaurant location below first.</p></Card>}
 
-      <div style={{display:"flex",justifyContent:"flex-end",gap:6,margin:"0 0 6px"}}>
-        <button type="button" onClick={()=>{ try{ ["now","forgot","hours","log","rej","hand","alerts"].forEach(k=>localStorage.setItem("jlb_fold_"+k,"0")); }catch(e){ /* ignore */ } window.dispatchEvent(new CustomEvent("att-fold-all",{detail:{open:false}})); }} style={{...pill(false,t.gold),minHeight:40,fontSize:11}}>▸ Funga zote / Collapse all</button>
-        <button type="button" onClick={()=>{ try{ ["now","forgot","hours","log","rej","hand","alerts"].forEach(k=>localStorage.setItem("jlb_fold_"+k,"1")); }catch(e){ /* ignore */ } window.dispatchEvent(new CustomEvent("att-fold-all",{detail:{open:true}})); }} style={{...pill(false,t.gold),minHeight:40,fontSize:11}}>▾ Fungua zote / Expand all</button>
-      </div>
       <Fold id="now" def={true} badge={live.length} title="🟢 MGAHAWANI SASA / IN NOW" style={{padding:"12px 14px",marginBottom:12}}>
         {rows===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
         {rows&&live.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna aliyeingia sasa. / Nobody is clocked in right now.</p>}
@@ -2125,7 +2147,7 @@ function PointsTab(){
       <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Pointi zinaendelea kuongezeka mwezi mzima. Mwisho wa mwezi, mwenye pointi nyingi zaidi anapata <b>{pct}% ya mshahara wake</b> kama bonasi. / Points keep adding up all month. At month end the top scorer gets <b>{pct}% of their salary</b> as a bonus.</p>
       {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_points.sql</b> kwenye Supabase (SQL editor) mara moja. / Run <b>migration_points.sql</b> once in the Supabase SQL editor.<br/><span style={{opacity:.7}}>{err}</span></p></Card>}
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <Card fold={"pt-board"} style={{padding:"12px 14px",marginBottom:12}}>
         {head("🏆 ORODHA YA "+monthName.toUpperCase()+" / LEADERBOARD")}
         <div style={{display:"flex",gap:6,marginBottom:8}}>
           <button type="button" onClick={()=>setMon(0)} style={pill(mon===0,t.gold)}>Mwezi huu / This month</button>
@@ -2146,7 +2168,7 @@ function PointsTab(){
         ))}
       </Card>
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <Card fold={"pt-award"} style={{padding:"12px 14px",marginBottom:12}}>
         {head("➕ TOA POINTI / AWARD POINTS")}
         <select value={aStaff} onChange={e=>setAStaff(e.target.value)} style={inp}><option value="">— Chagua mfanyakazi / Pick staff —</option>{active.map(s=><option key={s.id} value={String(s.id)}>{s.name}</option>)}</select>
         <div style={{display:"flex",flexDirection:"column",gap:6,marginBottom:8}}>
@@ -2159,7 +2181,7 @@ function PointsTab(){
         <button disabled={busy} onClick={award} style={{width:"100%",padding:"12px",borderRadius:10,border:"none",background:t.gold,color:t.onGold,fontFamily:"sans-serif",fontSize:14,fontWeight:800,cursor:"pointer"}}>Hifadhi pointi / Save points</button>
       </Card>
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <Card fold={"pt-rate"} foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
         {head("💬 MAONI YA WATEJA / CUSTOMER RATINGS ("+inbox.length+")")}
         {inbox.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna maoni mapya. Weka QR mezani! / No new ratings. Put the QR on the tables!</p>}
         {inbox.slice(0,15).map((r,i)=>{ const sg=suggest(r.stars), has=!!r.staff_id; return (
@@ -2185,7 +2207,7 @@ function PointsTab(){
         const list=Object.entries(tags).sort((x,y)=>y[1]-x[1]).slice(0,6); const mx=list.length?list[0][1]:1;
         const dist=[5,4,3,2,1].map(n=>[n,recent.filter(x=>x.stars===n).length]);
         return (
-        <Card style={{padding:"12px 14px",marginBottom:12}}>
+        <Card fold={"pt-sum"} foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
           {head("📊 MUHTASARI WA MAONI (SIKU 30) / FEEDBACK SUMMARY")}
           {recent.length===0?<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna maoni. / No ratings yet.</p>:<>
             <div style={{fontFamily:"sans-serif",fontSize:13,color:t.text,marginBottom:8}}><b style={{fontSize:22,color:t.gold}}>⭐ {avg}</b> · maoni {recent.length} / ratings</div>
@@ -2196,7 +2218,7 @@ function PointsTab(){
           </>}
         </Card>); })()}
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <Card fold={"pt-qr"} foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
         {head("📱 QR YA WATEJA / CUSTOMER QR")}
         <div style={{display:"flex",gap:12,alignItems:"center"}}>
           <img src="/maoni-qr.png" alt="QR" width={110} height={157} style={{borderRadius:8,border:"1px solid "+t.border,background:"#fff",flex:"none"}}/>
@@ -2211,14 +2233,14 @@ function PointsTab(){
         </div>
       </Card>
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <Card fold={"pt-bonus"} foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
         {head("⚙️ MIPANGO YA BONASI / BONUS SETTINGS")}
         <div style={lbl}>Bonasi kwa mshindi wa mwezi (% ya mshahara wake) / Winner's bonus (% of own salary)</div>
         <input value={pctIn} onChange={e=>setPctIn(e.target.value.replace(/\D/g,"").slice(0,2))} inputMode="numeric" style={inp}/>
         <button disabled={busy} onClick={saveCfg} style={{width:"100%",padding:"11px",borderRadius:10,border:"1px solid "+t.gold,background:"transparent",color:t.gold,fontFamily:"sans-serif",fontSize:13,fontWeight:800,cursor:"pointer"}}>Hifadhi / Save</button>
       </Card>
 
-      <Card style={{padding:"12px 14px"}}>
+      <Card fold={"pt-ledger"} foldDef={false} style={{padding:"12px 14px"}}>
         {head("📜 HISTORIA YA MWEZI HUU / THIS MONTH'S LEDGER")}
         {ledger.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna. / Nothing yet.</p>}
         {ledger.map((x,i)=>(
@@ -2434,7 +2456,7 @@ function PayReportTab(){
           <div style={{textAlign:"center",fontFamily:"sans-serif",fontSize:10,color:t.dim2,marginTop:6}}>TZS</div>
         </Card>
         {cards.map(c=>(
-          <Card key={c.s.id} style={{padding:"12px 14px",marginBottom:10,borderLeft:"3px solid "+(c.win?t.gold:t.border)}}>
+          <Card fold={"pay-"+c.s.id} key={c.s.id} style={{padding:"12px 14px",marginBottom:10,borderLeft:"3px solid "+(c.win?t.gold:t.border)}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8}}>
               <div style={{fontFamily:"sans-serif",fontSize:14,fontWeight:800,color:t.text,overflowWrap:"anywhere"}}>{c.win?"🏆 ":""}{c.s.name}</div>
               <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,whiteSpace:"nowrap"}}>{c.s.role||""}</div>
@@ -2459,7 +2481,7 @@ function PayReportTab(){
             </div>}
           </Card>))}
         {payOk&&<div role="status" style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.gr,margin:"0 0 10px"}}>✓ Malipo ya {payOk} yamehifadhiwa / Payment saved</div>}
-        {(formerCards.length>0||otherPay.length>0)&&<Card style={{padding:"12px 14px",marginBottom:12,borderLeft:"3px solid "+t.border}}>
+        {(formerCards.length>0||otherPay.length>0)&&<Card fold={"pay-former"} foldDef={false} style={{padding:"12px 14px",marginBottom:12,borderLeft:"3px solid "+t.border}}>
           <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,letterSpacing:"1.2px",color:t.gold}}>👋 WALIOONDOKA NA MALIPO MENGINE / FORMER STAFF &amp; OTHER PAYMENTS</div>
           <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"4px 0 8px",lineHeight:1.5}}>Malipo ya {monthName} ya watu walioondoka (au yasiyolingana na jina lolote). Yanahesabiwa kwenye gharama zako lakini si kwenye Jumla/Baki za juu. / {monthName} payments to people who left, or that match no name. They count in your costs but not in the Total/Left above.</p>
           {formerCards.map(f=>(
@@ -2480,7 +2502,7 @@ function PayReportTab(){
             <br/>Gharama yote ya wafanyakazi / All staff spend: <b style={{color:t.gold}}>{money(sum("paid")+formerPaid)} TZS</b>
           </div>
         </Card>}
-        {outsiders.length>0&&<Card style={{padding:"12px 14px",marginBottom:12,borderLeft:"3px solid "+t.border}}>
+        {outsiders.length>0&&<Card fold={"pay-out"} foldDef={false} style={{padding:"12px 14px",marginBottom:12,borderLeft:"3px solid "+t.border}}>
           <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,letterSpacing:"1.2px",color:t.gold}}>🛡️ WALINZI NA WENGINE (SI WAFANYAKAZI) / GUARDS &amp; OTHER NON-STAFF</div>
           <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"4px 0 6px",lineHeight:1.5}}>Malipo ya {monthName} yaliyowekwa kwenye Ingiza → Gharama → "Mlinzi-Usafi". / {monthName} payments recorded in Ingiza → Expenses → "Guard-Cleaner".</p>
           {outsiders.map(c=><div key={c.id||c.description+c.amount+c.cost_date} style={{display:"flex",justifyContent:"space-between",gap:8,borderTop:"1px solid "+t.border,padding:"6px 0",fontFamily:"sans-serif",fontSize:12,color:t.text}}><span style={{overflowWrap:"anywhere"}}>{String(c.cost_date||"").slice(0,10)} · {c.description}</span><b style={{whiteSpace:"nowrap"}}>{money(c.amount)}</b></div>)}
@@ -2557,7 +2579,7 @@ function StampsTab(){
       <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Mteja anapoagiza, andika namba yake kisha bonyeza <b>+1 Muhuri</b>. Mteja anaona kadi yake kwenye tovuti (Zawadi) kwa kuingiza namba yake. / When a guest orders, type their number and tap <b>+1 Stamp</b>. They see their card on the website (Rewards) with their number.</p>
       {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_stamp_card.sql</b> kwenye Supabase mara moja. / Run <b>migration_stamp_card.sql</b> once in Supabase.<br/><span style={{fontSize:10,color:t.rd}}>{err}</span></p></Card>}
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <Card fold={"st-add"} style={{padding:"12px 14px",marginBottom:12}}>
         <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>⭐ WEKA MUHURI / ADD A STAMP</div>
         <input value={phone} onChange={e=>setPhone(e.target.value)} inputMode="tel" placeholder="Namba ya mteja / Customer phone (07xx xxx xxx)" style={inp}/>
         <input value={name} onChange={e=>setName(e.target.value)} placeholder="Jina (hiari) / Name (optional)" style={inp}/>
@@ -2578,7 +2600,7 @@ function StampsTab(){
         )}
       </Card>
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <Card fold={"st-recent"} foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
         <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>🕘 WATEJA WA KARIBUNI / RECENT GUESTS</div>
         {list===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
         {list&&list.length===0&&!err&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna kadi. Weka muhuri wa kwanza hapo juu. / No cards yet — add the first stamp above.</p>}
@@ -2593,7 +2615,7 @@ function StampsTab(){
         ))}
       </Card>
 
-      <Card style={{padding:"12px 14px"}}>
+      <Card fold={"st-set"} foldDef={false} style={{padding:"12px 14px"}}>
         <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>⚙️ MIPANGO / SETTINGS</div>
         <label style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,fontWeight:700}}>Mihuri inayohitajika / Stamps needed (3–20)</label>
         <input value={goalIn} onChange={e=>setGoalIn(e.target.value.replace(/[^0-9]/g,""))} inputMode="numeric" style={{...inp,marginTop:4}}/>
@@ -2937,7 +2959,7 @@ function StorefrontTab(){
       <DeliveryCard/>
       {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>{err==="kind"?<>⚙️ Endesha <b>migration_storefront_drinks.sql</b> kwenye Supabase mara moja ili vinywaji vionekane. / Run <b>migration_storefront_drinks.sql</b> once in Supabase to publish drinks.</>:<>⚙️ Endesha <b>migration_storefront.sql</b> kwenye Supabase mara moja. / Run <b>migration_storefront.sql</b> once in Supabase.<br/><span style={{fontSize:10,color:t.rd}}>{err}</span></>}</p></Card>}
 
-      <Card style={{padding:"12px 14px",marginBottom:12}}>
+      <Card fold={"sf-fav"} style={{padding:"12px 14px",marginBottom:12}}>
         <div style={lab}>🔥 VIPENDWA VYA WATEJA / WEBSITE FAVORITES</div>
         <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 10px",lineHeight:1.5}}>Akili huchagua vyakula 6 na vinywaji (baridi, bia, gin) vinavyouzwa zaidi na kuvichapisha kwenye tovuti kila unapofungua Msimamizi (majina tu, hakuna pesa). Bandika 📌 kuviweka juu, au ficha 👁 usivyovitaka. / Akili picks the 6 best-selling dishes plus top soft drinks, beers and gin/spirits and publishes them (names only, never money). Pin to keep on top, hide to remove.</p>
         {favs===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim}}>…</p>}
@@ -2969,7 +2991,7 @@ function StorefrontTab(){
         {done&&<p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.gr,margin:"6px 0 0"}}>Tovuti sasa inaonyesha orodha mpya — fungua upya ukurasa wa tovuti kuiona. / The website now shows the new list — reload the site to see it.</p>}
       </Card>
 
-      <Card style={{padding:"12px 14px"}}>
+      <Card fold={"sf-offers"} foldDef={false} style={{padding:"12px 14px"}}>
         <div style={lab}>🎁 OFA ZA SASA / CURRENT OFFERS (tab ya Zawadi)</div>
         {offers===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim}}>…</p>}
         {offers&&offers.length===0&&!err&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,margin:"8px 0"}}>Hakuna ofa bado. / No offers yet.</p>}
@@ -3180,7 +3202,7 @@ function RipodiTab() {
   return (
     <div style={{padding:"1rem"}}>
       <StaffCostToggle includeStaffCosts={includeStaffCosts} onToggle={toggleIncludeStaffCosts}/>
-      <Card style={{padding:"1rem"}}>
+      <Card fold={"rp-period"} style={{padding:"1rem"}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Period / Kipindi</p>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:range==="custom"?8:0}}>
           {[["today","Leo"],["yesterday","Jana"],["last7","Wiki 7"],["month","Mwezi"],["custom","Chagua"]].map(([k,l])=><button key={k} onClick={()=>{setRange(k);setFetched(false);}} style={{padding:"5px 11px",borderRadius:99,border:"1px solid "+(range===k?t.gold:t.border),background:range===k?t.gold+"18":"transparent",color:range===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:range===k?700:400,cursor:"pointer"}}>{l}</button>)}
@@ -3203,20 +3225,20 @@ function RipodiTab() {
         </div>
         <ComparisonRow range={range} cStart={cStart} cEnd={cEnd} currentGross={gross}/>
         <FoodDrinkCard mix={catMixR}/>
-        {wkGoal&&<Card style={{padding:"1rem"}}><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 6px"}}>Weekly Goal</p><div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontFamily:"sans-serif",fontSize:"11px",color:t.text,fontWeight:700}}>Lengo la Wiki</span><span style={{fontFamily:"sans-serif",fontSize:"11px",color:goalColor(gross,wkGoal,t)}}>{fmt(gross)} / {fmt(wkGoal)}</span></div><Bar value={gross} max={wkGoal} color={goalColor(gross,wkGoal,t)}/></Card>}
-        {moGoal&&<Card style={{padding:"1rem"}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontFamily:"sans-serif",fontSize:"11px",color:t.text,fontWeight:700}}>Lengo la Mwezi</span><span style={{fontFamily:"sans-serif",fontSize:"11px",color:goalColor(gross,moGoal,t)}}>{fmt(gross)} / {fmt(moGoal)}</span></div><Bar value={gross} max={moGoal} color={goalColor(gross,moGoal,t)}/></Card>}
+        {wkGoal&&<Card fold={"rp-wk"} style={{padding:"1rem"}}><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 6px"}}>Weekly Goal</p><div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontFamily:"sans-serif",fontSize:"11px",color:t.text,fontWeight:700}}>Lengo la Wiki</span><span style={{fontFamily:"sans-serif",fontSize:"11px",color:goalColor(gross,wkGoal,t)}}>{fmt(gross)} / {fmt(wkGoal)}</span></div><Bar value={gross} max={wkGoal} color={goalColor(gross,wkGoal,t)}/></Card>}
+        {moGoal&&<Card fold={"rp-mo"} style={{padding:"1rem"}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontFamily:"sans-serif",fontSize:"11px",color:t.text,fontWeight:700}}>Lengo la Mwezi</span><span style={{fontFamily:"sans-serif",fontSize:"11px",color:goalColor(gross,moGoal,t)}}>{fmt(gross)} / {fmt(moGoal)}</span></div><Bar value={gross} max={moGoal} color={goalColor(gross,moGoal,t)}/></Card>}
         {sales.length>0 || costs.length>0 ? <Card style={{padding:"1rem"}}>
           <div style={{display:"flex",alignItems:"center",gap:8,background:t.bg4,borderRadius:10,padding:"8px 12px"}}>
             <i className="ti ti-search" style={{fontSize:15,color:t.dim2}}/>
-            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Tafuta bidhaa au gharama / Search item or expense..." style={{flex:1,background:"none",border:"none",outline:"none",fontFamily:"sans-serif",fontSize:13,color:t.text}}/>
+            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Tafuta bidhaa au gharama / Search item or expense..." aria-label="Tafuta / Search" style={{flex:1,minWidth:0,minHeight:40,background:"none",border:"none",outline:"none",fontFamily:"sans-serif",fontSize:13,color:t.text}}/>
             {search && <button onClick={()=>setSearch("")} style={{background:"none",border:"none",color:t.dim2,fontSize:14,cursor:"pointer",padding:0}}>✕</button>}
           </div>
         </Card> : null}
-        {filteredSales.length>0&&<Card style={{padding:"1rem"}}>
+        {filteredSales.length>0&&<Card fold={"rp-sales"} style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Sales / Mauzo ({filteredSales.length}{search?" ya "+sales.length:""}) — Tap ✏️ to edit</p>
           {filteredSales.slice(0,20).map((s,i)=><SaleRow key={s.id||i} sale={s} onEdit={r=>{setEditRec(r);setEditType("sale");}} i={i}/>)}
         </Card>}
-        {filteredCosts.length>0&&<Card style={{padding:"1rem"}}>
+        {filteredCosts.length>0&&<Card fold={"rp-costs"} foldDef={false} style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Expenses / Gharama ({filteredCosts.length}{search?" ya "+costs.length:""}) — Tap ✏️ to edit</p>
           {!search && <>
           <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span style={{fontFamily:"sans-serif",fontSize:"11px",color:t.text}}>Daily / Kila Siku</span><span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:t.bl}}>{fmt(dailyCosts.reduce((s,c)=>s+c.amount,0))}</span></div>
@@ -3227,7 +3249,7 @@ function RipodiTab() {
         {search && filteredSales.length===0 && filteredCosts.length===0 && <Card style={{padding:"1.5rem",textAlign:"center"}}>
           <p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna matokeo ya "{search}" / No results for "{search}"</p>
         </Card>}
-        {byDate.length>1&&<Card style={{padding:"1rem"}}>
+        {byDate.length>1&&<Card fold={"rp-byday"} foldDef={false} style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>By Day / Kwa Siku</p>
           {byDate.map(([d,v])=><div key={d} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 0",borderBottom:"1px solid "+t.border+"66"}}><span style={{fontFamily:"sans-serif",fontSize:"12px",color:t.text}}>{d}</span><div style={{textAlign:"right"}}><span style={{fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,color:t.gold}}>{fmt(v.gross)}</span><span style={{fontFamily:"sans-serif",fontSize:"10px",color:t.dim2,marginLeft:6}}>{v.count}</span></div></div>)}
         </Card>}
@@ -3357,7 +3379,7 @@ function MalengoTab() {
   const inp={width:"100%",padding:"9px 12px",borderRadius:10,border:"2px solid ",background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
   return (
     <div style={{padding:"1rem"}}>
-      {(goals.daily||goals.weekly||goals.monthly)>0&&<Card glow style={{padding:"1.4rem",marginBottom:10}}>
+      {(goals.daily||goals.weekly||goals.monthly)>0&&<Card fold={"ml-progress"} glow style={{padding:"1.4rem",marginBottom:10}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 16px"}}>Current Progress / Maendeleo ya Sasa</p>
         <div style={{display:"flex",justifyContent:"space-around"}}>
           {goals.daily>0&&<Ring label="Leo/Today" current={todayGross} goal={goals.daily} color={goalColor(todayGross,goals.daily,t)} size={82} showGoal/>}
@@ -3370,7 +3392,7 @@ function MalengoTab() {
           <span style={{fontSize:9,color:t.dim2,fontFamily:"sans-serif",display:"flex",alignItems:"center",gap:3}}><span style={{width:7,height:7,borderRadius:"50%",background:t.rd,display:"inline-block"}}/>&lt;50%</span>
         </div>
       </Card>}
-      {(goals.daily>0||goals.weekly>0||goals.monthly>0)&&(goalMix.day.total>0||goalMix.wk.total>0||goalMix.mo.total>0)&&<Card style={{padding:"1.2rem",marginBottom:10}}>
+      {(goals.daily>0||goals.weekly>0||goals.monthly>0)&&(goalMix.day.total>0||goalMix.wk.total>0||goalMix.mo.total>0)&&<Card fold={"ml-mix"} foldDef={false} style={{padding:"1.2rem",marginBottom:10}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
           <IconBadge emoji="🍽️" color={t.gold}/>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Mchanganyiko wa Malengo / Goal Mix: Chakula vs Vinywaji</p>
@@ -3404,7 +3426,7 @@ function MalengoTab() {
         {!presenterMode&&goalMix.foodShare!==null&&<p style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>"Kulenga/Aim" inatumia mchanganyiko wa kawaida wa mauzo yako yote ({Math.round(goalMix.foodShare*100)}% chakula). / "Aim" uses your all-time sales mix ({Math.round(goalMix.foodShare*100)}% food).</p>}
       </Card>}
       {suggestion ? (
-        <Card glow style={{padding:"1.2rem"}}>
+        <Card fold={"ml-suggest"} glow style={{padding:"1.2rem"}}>
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
             <IconBadge emoji="🎯" color={t.gold}/>
             <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Pendekezo la Malengo / Suggested Goals</p>
@@ -3458,7 +3480,7 @@ function MalengoTab() {
           <p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0,textAlign:"center"}}>Bado hakuna mauzo ya kutosha kufanya pendekezo. Rekodi mauzo zaidi kwanza. / Not enough sales data yet to suggest goals. Record more sales first.</p>
         </Card>
       )}
-      <Card style={{padding:"1.2rem"}}>
+      <Card fold={"ml-active"} style={{padding:"1.2rem"}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 4px"}}>Malengo Yanayotumika Sasa / Currently Active Goals</p>
         <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"0 0 16px",lineHeight:1.5}}>
           Haya ndiyo malengo yanayoonyeshwa kwenye pete za Maendeleo ya Sasa hapo juu na Leo/Ripoti. / These are the goals actually shown on the Current Progress rings above and on Leo/Ripoti — not the suggestion, unless you tap "Apply Suggestion".
@@ -4260,7 +4282,7 @@ function AkiliTab() {
 
   return (
     <div style={{padding:"1rem"}}>
-      <Card style={{padding:"1rem",marginBottom:10}}>
+      <Card fold={"ak-period"} style={{padding:"1rem",marginBottom:10}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Kipindi cha Uchambuzi / Analysis Period</p>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:akiliRange==="custom"?8:0}}>
           {[["30days","Siku 30"],["month","Mwezi Huu"],["alltime","Muda Wote"],["custom","Chagua Tarehe"]].map(([k,l])=>(
@@ -4343,7 +4365,7 @@ function AkiliTab() {
           <p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.dim2,margin:0}}>Gross: {presenterMode?"100%":fmt(gross)} · Net: {presenterMode?(gross?Math.round(net/gross*100):0)+"%":fmt(net)} · Margin: {margin}%</p>
         </div>
       </Card>
-      <Card style={{padding:"1rem"}}>
+      <Card fold={"ak-3"} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:4}}>
           <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
             <IconBadge emoji="📈" color={t.gold}/>
@@ -4367,7 +4389,7 @@ function AkiliTab() {
           <span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>{trendData[trendData.length-1]?.label}</span>
         </div>
       </Card>
-      {stockList.length>0 && <Card style={{padding:"1rem"}}>
+      {stockList.length>0 && <Card fold={"ak-stock"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:4}}>
           <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
             <IconBadge emoji="📦" color={t.bl}/>
@@ -4394,7 +4416,7 @@ function AkiliTab() {
           );
         })}
       </Card>}
-      {dayHourAnalysis.bestDay && <Card style={{padding:"1rem"}}>
+      {dayHourAnalysis.bestDay && <Card fold={"ak-dayhour"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}><IconBadge emoji="🕐" color={t.bl}/><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Siku na Saa Bora / Best Day &amp; Hour ({rangeStart}–{rangeEnd})</p></div>
         <div style={{display:"flex",gap:10,marginBottom:14}}>
           <div style={{flex:1,background:t.gold+"12",borderRadius:10,padding:"12px",textAlign:"center"}}>
@@ -4437,7 +4459,7 @@ function AkiliTab() {
           <span style={{fontSize:9,color:t.dim2,fontFamily:"sans-serif",display:"flex",alignItems:"center",gap:3}}><span style={{width:7,height:7,borderRadius:"50%",background:t.rd,display:"inline-block"}}/>Chini ya Wastani</span>
         </div>
       </Card>}
-      {slowMoving.length>0 && <Card style={{padding:"1rem"}}>
+      {slowMoving.length>0 && <Card fold={"ak-slow"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:4}}>
           <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}><IconBadge emoji="⚠️" color={t.rd}/><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.rd,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Bidhaa Zisizouzwa / Slow-Moving Items</p></div>
           {slowMoving.length>5 && <CountSelector value={slowN} onChange={setSlowN} total={slowMoving.length}/>}
@@ -4505,17 +4527,17 @@ function AkiliTab() {
       </div>
       {(svcData.length>0||costData.length>0)&&(
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(260px, 1fr))",gap:10}}>
-          {svcData.length>0&&<Card style={{padding:"1rem"}}>
+          {svcData.length>0&&<Card fold={"ak-svc"} foldDef={false} style={{padding:"1rem"}}>
             <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 12px"}}>Service Mix / Aina ya Huduma</p>
             <Donut data={svcData} size={120}/>
           </Card>}
-          {costData.length>0&&<Card style={{padding:"1rem"}}>
+          {costData.length>0&&<Card fold={"ak-cost"} foldDef={false} style={{padding:"1rem"}}>
             <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 12px"}}>Cost Breakdown / Gharama kwa Aina</p>
             <Donut data={costData} size={120}/>
           </Card>}
         </div>
       )}
-      {catMix.total>0&&<Card style={{padding:"1rem"}}>
+      {catMix.total>0&&<Card fold={"ak-cat"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}>
           <IconBadge emoji="🍽️" color={t.gold}/>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Chakula vs Vinywaji / Food vs Beverages</p>
@@ -4556,7 +4578,7 @@ function AkiliTab() {
         </div>}
         {!presenterMode&&catMix.buyTotal>0&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"10px 0 0"}}>Vinywaji: mauzo {fmt(catMix.bev)} − stock iliyonunuliwa {fmt(catMix.buyTotal)} = <b style={{color:catMix.bev-catMix.buyTotal>=0?t.gr:t.rd}}>{fmt(catMix.bev-catMix.buyTotal)}</b></p>}
       </Card>}
-      {(wkCmp.cur.total>0||wkCmp.prevSame.total>0)&&<Card style={{padding:"1rem"}}>
+      {(wkCmp.cur.total>0||wkCmp.prevSame.total>0)&&<Card fold={"ak-week"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
           <IconBadge emoji="📆" color={t.gold}/>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Wiki Hii vs Iliyopita / This Week vs Last Week</p>
@@ -4574,7 +4596,7 @@ function AkiliTab() {
         })}
         {!presenterMode&&wkCmp.prevFull.total>0&&<p style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>Wiki iliyopita nzima / Last full week ({wkCmp.lastStart}→{wkCmp.lastEnd}): 🍛 {fmt(wkCmp.prevFull.m.food.rev)} · 🥤 {fmt(wkCmp.prevFull.soft)} · 🍺🥃 {fmt(wkCmp.prevFull.alc)}</p>}
       </Card>}
-      {marginAdvice && <Card glow style={{padding:"1.1rem",border:"1px solid "+t.gold+"33"}}>
+      {marginAdvice && <Card fold={"ak-margin"} foldDef={false} glow style={{padding:"1.1rem",border:"1px solid "+t.gold+"33"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:6}}>
           <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
             <IconBadge emoji="🧠" color={t.gold}/>
@@ -4605,7 +4627,7 @@ function AkiliTab() {
           </div>
         ))}
       </Card>}
-      {itemStats.length>0&&<Card style={{padding:"1rem"}}>
+      {itemStats.length>0&&<Card fold={"ak-items"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:12}}>
           <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
             <IconBadge emoji="🏆" color={t.gold}/>
@@ -5843,7 +5865,7 @@ function ApplicantsTab({onCount}) {
           </div>
         )}
       </Card>
-      {hiring!==null&&<Card style={{padding:"12px 14px",marginBottom:10}}>
+      {hiring!==null&&<Card fold={"ap-open"} style={{padding:"12px 14px",marginBottom:10}}>
         <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:6}}>🎯 NAFASI ZILIZO WAZI / OPEN POSITIONS</div>
         {!rolesSetup?<p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_open_roles.sql</b> kwenye Supabase mara moja ili uchague nafasi. / Run <b>migration_open_roles.sql</b> once in Supabase to choose positions.</p>:<>
           <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Washa tu kazi unayohitaji sasa. Waombaji wataona nafasi zilizowashwa tu. / Switch on only the jobs you need now. Applicants see only the ones that are on.</p>
@@ -5856,7 +5878,7 @@ function ApplicantsTab({onCount}) {
       </Card>}
       <a href="/ajira" target="_blank" rel="noopener" style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:40,textAlign:"center",fontFamily:"sans-serif",fontSize:11,color:t.dim,marginBottom:10,textDecoration:"underline"}}>Kiungo cha waombaji: jikolabibijjj.com/ajira (kichupo cha 🙋 Omba Kazi) / Applicant link</a>
       {(()=>{ const sc={}; rows.forEach(r=>{ const k=(r.source||"").split(":")[0].split(" / ")[0].trim()||"Haijulikani"; sc[k]=(sc[k]||0)+1; }); const ent=Object.entries(sc).sort((a,b)=>b[1]-a[1]); if(rows.length===0) return null; const mx=ent[0][1];
-        return <Card style={{padding:"12px 14px",marginBottom:10}}>
+        return <Card fold={"ap-where"} foldDef={false} style={{padding:"12px 14px",marginBottom:10}}>
           <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>📣 WANATOKA WAPI? / WHERE THEY FIND US</div>
           {ent.map(([k,n])=>(<div key={k} style={{marginBottom:6}}>
             <div style={{display:"flex",justifyContent:"space-between",fontFamily:"sans-serif",fontSize:11,color:t.text}}><span style={{overflowWrap:"anywhere"}}>{k}</span><b>{n}</b></div>
@@ -5869,7 +5891,7 @@ function ApplicantsTab({onCount}) {
         ))}
         <button onClick={()=>setFitOnly(v=>!v)} style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,padding:"6px 11px",borderRadius:99,cursor:"pointer",border:"1px solid "+(fitOnly?t.gr:t.border),background:fitOnly?t.gr+"22":"transparent",color:fitOnly?t.gr:t.dim2}}>✅ Wanafaa / Good fit ({fitCount})</button>
       </div>
-      <Card style={{padding:"10px 12px",marginBottom:12}}>
+      <Card fold={"ap-filter"} style={{padding:"10px 12px",marginBottom:12}}>
         <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>🔎 CHUJA / FILTER</div>
         {(()=>{ const sel={width:"100%",fontFamily:"sans-serif",fontSize:12,padding:"8px 6px",borderRadius:8,border:"1px solid "+t.border,background:t.bg4,color:t.text,boxSizing:"border-box"}; const lab={fontFamily:"sans-serif",fontSize:10,color:t.dim2,fontWeight:700,margin:"0 0 3px"};
           return <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,alignItems:"end"}}>
@@ -6894,6 +6916,7 @@ export default function AdminPage({onExit}) {
         )}
         {uid&&<OrderAlert orders={rootOrders} onOpen={()=>setTab("maagizo")}/>}
         {uid&&<AttRequestBanner/>}
+        {["leo","ingiza","ripoti","malengo","akili","waombaji","mahudhurio","pointi","malipo","mihuri","tovuti"].includes(tab)&&<FoldBar/>}
         {tab==="leo"    &&<LeoTab onGoTo={setTab} flags={mixFlags}/>}
         {tab==="ingiza" &&<IngizaTab/>}
         {tab==="kikasha" &&<KikashaWrap/>}
