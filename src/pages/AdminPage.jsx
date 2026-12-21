@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-105 · 18 Dec 2026, Kadi zinakunjwa kwenye tabu zote za Msimamizi";
+const APP_VERSION = "V4.0-106 · 20 Dec 2026, Wakala: vitabu vya pesa za kidijitali";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -2519,6 +2519,186 @@ function PayReportTab(){
 }
 
 // ═══ MIHURI / STAMP CARD — staff add a stamp per order; customers see their own card on the website ═══
+// ===== Wakala (digital money agent) — its OWN books, never mixed with restaurant sales =====
+const WK_FIELDS=[["cash","Fedha taslimu / Cash in till"],["mpesa","M-Pesa"],["tigo","Tigo Pesa"],["airtel","Airtel Money"],["halo","Halopesa"],["bank","Benki / Bank"]];
+const WK_NET=[["","— (hakuna / none)"],["mpesa","M-Pesa"],["tigo","Tigo Pesa"],["airtel","Airtel Money"],["halo","Halopesa"],["bank","Benki / Bank"],["other","Nyingine / Other"]];
+const WK_KIND=[["seed","💰","Mtaji","Capital in"],["commission","📈","Kamisheni","Commission"],["loss","⚠️","Hasara","Loss"],["withdraw","📤","Toa","Take out"]];
+const WK_ASK=[
+  ["Kamisheni","Kila huduma (tuma, toa, weka, bili) inalipa kiasi gani? Kuna viwango kulingana na kiasi? / What commission does each service (send, cash-out, deposit, bills) pay? Any tiers by amount?"],
+  ["Mtaji wa chini","Float ya chini inayohitajika ni kiasi gani, na nani anaiweka — sisi au mtoa huduma? / What is the minimum float, and who must fund it?"],
+  ["Usajili","Nyaraka gani zinahitajika (TIN, leseni ya biashara, kitambulisho)? Ada ya kujiunga? Inachukua muda gani? / Which documents (TIN, business licence, ID)? Joining fee? How long does it take?"],
+  ["Malipo ya kamisheni","Kamisheni inalipwa lini na kwenda wapi? / When and where is commission paid out?"],
+  ["Hasara","Nani anabeba hasara ya pesa feki, miamala iliyokosewa au wizi? / Who carries the loss from fake notes, wrong transfers or theft?"],
+  ["Mikataba","Je, naweza kuwa wakala wa zaidi ya mtandao mmoja? Naweza kutoka lini na kurudishiwa mtaji? / Can I serve more than one network? How do I exit and get my capital back?"],
+];
+function WakalaTab(){
+  const {t}=useT();
+  const [ent,setEnt]=useState(null);           // wakala_entries (null = loading)
+  const [cnt,setCnt]=useState([]);             // wakala_counts
+  const [setup,setSetup]=useState(false);      // tables missing
+  const [err,setErr]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [note,setNote]=useState(null);
+  const noteT=useRef(null);
+  const flash=(ok,msg)=>{ setNote({ok,msg}); clearTimeout(noteT.current); noteT.current=setTimeout(()=>setNote(null),ok?3500:9000); };
+  const [kind,setKind]=useState("commission");
+  const [amt,setAmt]=useState(""); const [net,setNet]=useState(""); const [nt,setNt]=useState(""); const [day,setDay]=useState(darISO());
+  const [cf,setCf]=useState({cash:"",mpesa:"",tigo:"",airtel:"",halo:"",bank:""}); const [cday,setCday]=useState(darISO()); const [cnote,setCnote]=useState("");
+  const [delK,setDelK]=useState(null);
+  const money=n=>PRES?MASK:Number(n||0).toLocaleString("en-US");
+  const num=v=>{ const n=parseFloat(String(v==null?"":v).replace(/[,\s]/g,"")); return Number.isFinite(n)?n:0; };
+  const inp={width:"100%",boxSizing:"border-box",padding:"10px 10px",minHeight:44,borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14,marginBottom:8};
+  const lab={fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,color:t.dim2,margin:"0 0 3px",display:"block"};
+  const head={fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8};
+  const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:12,fontWeight:700,padding:"9px 12px",minHeight:44,borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?c:t.dim2});
+  async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
+  async function load(){
+    setErr("");
+    try{
+      const supabase=await sb();
+      const a=await supabase.from("wakala_entries").select("*").order("day",{ascending:false}).order("id",{ascending:false}).limit(1000);
+      const b=await supabase.from("wakala_counts").select("*").order("day",{ascending:false}).order("id",{ascending:false}).limit(400);
+      const bad=[a,b].find(r=>r.error);
+      if(bad){ const m=String(bad.error.message||""); if(/wakala_|schema cache|does not exist|42P01|PGRST205/i.test(m+(bad.error.code||""))){ setSetup(true); setEnt([]); setCnt([]); return; } setErr(m); setEnt([]); return; }
+      setSetup(false); setEnt(a.data||[]); setCnt(b.data||[]);
+    }catch(e){ setErr(String(e.message||e)); setEnt([]); }
+  }
+  useEffect(()=>{ load(); },[]);
+
+  const E=ent||[];
+  const sgn=x=>(x.kind==="seed"||x.kind==="commission"?1:-1)*Number(x.amount||0);
+  const sumK=k=>E.filter(x=>x.kind===k).reduce((a,x)=>a+Number(x.amount||0),0);
+  const seed=sumK("seed"), com=sumK("commission"), loss=sumK("loss"), wd=sumK("withdraw");
+  const expected=seed+com-loss-wd;
+  const last=cnt[0]||null;
+  const tot=c=>WK_FIELDS.reduce((a,[k])=>a+Number(c[k]||0),0);
+  const lastTotal=last?tot(last):null;
+  const expAt=last?E.filter(x=>x.day<=last.day).reduce((a,x)=>a+sgn(x),0):null;
+  const diff=last?lastTotal-expAt:null;
+  const todayD=darISO();
+  const countedToday=cnt.some(c=>c.day===todayD);
+  const mKey=todayD.slice(0,7);
+  const comMonth=E.filter(x=>x.kind==="commission"&&String(x.day).startsWith(mKey));
+  const byNet={}; comMonth.forEach(x=>{ const k=x.network||"other"; byNet[k]=(byNet[k]||0)+Number(x.amount||0); });
+  const netName=k=>(WK_NET.find(n=>n[0]===k)||[0,k])[1];
+  const profit=com-loss;
+  const roi=seed>0?Math.round(profit/seed*1000)/10:null;
+  const dShow=d=>new Date(d+"T12:00:00Z").toLocaleDateString("en-GB",{timeZone:"UTC",day:"numeric",month:"short"});
+  const hist=[...E.map(x=>({k:"e-"+x.id,t:"e",day:x.day,at:x.created_at,x})),...cnt.map(c=>({k:"c-"+c.id,t:"c",day:c.day,at:c.created_at,x:c}))].sort((a,b)=>String(b.day).localeCompare(String(a.day))||String(b.at).localeCompare(String(a.at))).slice(0,40);
+
+  async function saveEntry(){
+    const a=num(amt); if(!(a>0)){ flash(false,"✗ Weka kiasi kikubwa kuliko 0 / Enter an amount above 0"); return; }
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("wakala_entries").insert({day,kind,amount:a,network:net||null,note:nt.trim()||null}); if(error) throw error;
+      const k=WK_KIND.find(x=>x[0]===kind); setAmt(""); setNt(""); flash(true,"✓ "+k[2]+" "+money(a)+" imehifadhiwa / saved"); await load(); }
+    catch(e){ const m=String(e.message||e); flash(false,/wakala_|schema cache|does not exist/i.test(m)?"✗ Endesha SQL ya Wakala kwenye Supabase kwanza / Run the Wakala SQL in Supabase first":"✗ "+m); }
+    setBusy(false);
+  }
+  async function saveCount(){
+    const row={day:cday,note:cnote.trim()||null}; let any=false;
+    WK_FIELDS.forEach(([k])=>{ const v=num(cf[k]); row[k]=v; if(cf[k]!=="") any=true; });
+    if(!any){ flash(false,"✗ Weka angalau kiasi kimoja (andika 0 kama hakuna) / Enter at least one amount (type 0 if none)"); return; }
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("wakala_counts").insert(row); if(error) throw error;
+      setCf({cash:"",mpesa:"",tigo:"",airtel:"",halo:"",bank:""}); setCnote(""); flash(true,"✓ Hesabu imehifadhiwa: "+money(tot(row))+" / Count saved"); await load(); }
+    catch(e){ const m=String(e.message||e); flash(false,/wakala_|schema cache|does not exist/i.test(m)?"✗ Endesha SQL ya Wakala kwenye Supabase kwanza / Run the Wakala SQL in Supabase first":"✗ "+m); }
+    setBusy(false);
+  }
+  async function del(h){
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from(h.t==="e"?"wakala_entries":"wakala_counts").delete().eq("id",h.x.id); if(error) throw error; setDelK(null); flash(true,"✓ Imefutwa / Deleted"); await load(); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  const cTot=WK_FIELDS.reduce((a,[k])=>a+num(cf[k]),0);
+  const Row=({l,v,c,b})=>(<div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:10,padding:"7px 0",borderBottom:"1px solid "+t.border}}><span style={{fontFamily:"sans-serif",fontSize:12.5,color:t.dim2}}>{l}</span><span style={{fontFamily:"sans-serif",fontSize:b?16:14,fontWeight:800,color:c||t.text,whiteSpace:"nowrap"}}>{v}</span></div>);
+
+  return (
+    <div style={{padding:"0 0 24px"}}>
+      {note&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:note.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,lineHeight:1.4,boxShadow:"0 6px 22px rgba(0,0,0,0.35)",textAlign:"center"}}>{note.msg}</div>}
+      <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Hesabu za Wakala ni <b>tofauti kabisa</b> na mauzo ya mgahawa — hazichanganyiki na Leo, Ripoti wala Akili. / Wakala books are <b>completely separate</b> from restaurant sales — they never mix into Leo, Ripoti or Akili.</p>
+      {setup&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11.5,color:t.text,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>SQL ya Wakala</b> kwenye Supabase mara moja, kisha fungua tena ukurasa huu. / Run the <b>Wakala SQL</b> once in Supabase, then reopen this page.</p></Card>}
+      {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11.5,color:t.rd,margin:0}}>✗ {err}</p></Card>}
+      {ent===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2}}>Inapakia… / Loading…</p>}
+
+      {ent!==null&&!setup&&(<>
+      {seed>0&&(
+        <div role="status" style={{padding:"11px 13px",borderRadius:12,marginBottom:12,fontFamily:"sans-serif",fontSize:13,fontWeight:800,lineHeight:1.4,background:(!last?t.gold:Math.abs(diff)<1?t.gr:t.rd)+"22",border:"1.5px solid "+(!last?t.gold:Math.abs(diff)<1?t.gr:t.rd),color:t.text}}>
+          {!last?"📝 Bado hakuna hesabu ya siku. Weka hesabu ya kwanza hapa chini. / No daily count yet — add the first one below."
+            :Math.abs(diff)<1?"✅ Hesabu ya "+dShow(last.day)+" imelingana. / Count of "+dShow(last.day)+" matches."
+            :(diff<0?"🔴 Upungufu / Shortage ":"🟠 Ziada / Extra ")+"TZS "+money(Math.abs(diff))+" — hesabu ya "+dShow(last.day)+". Angalia miamala ya siku hiyo. / Check that day's transactions."}
+          {last&&!countedToday&&<div style={{fontSize:11.5,fontWeight:600,marginTop:4,color:t.dim2}}>⚠️ Hesabu ya leo haijawekwa. / Today's count is not in yet.</div>}
+        </div>
+      )}
+
+      <Card fold="wk-sum" style={{padding:"12px 14px",marginBottom:12}}>
+        <div style={head}>📊 MUHTASARI / SUMMARY</div>
+        <Row l="💰 Mtaji uliowekwa / Capital put in" v={"TZS "+money(seed)}/>
+        <Row l="📈 Kamisheni (zote) / Commission (all)" v={"TZS "+money(com)} c={t.gr}/>
+        <Row l="📈 Kamisheni mwezi huu / Commission this month" v={"TZS "+money(comMonth.reduce((a,x)=>a+Number(x.amount||0),0))} c={t.gr}/>
+        <Row l="⚠️ Hasara / Losses" v={"TZS "+money(loss)} c={loss>0?t.rd:t.text}/>
+        <Row l="📤 Zilizotolewa / Taken out" v={"TZS "+money(wd)}/>
+        <Row l="🧮 Inayotarajiwa kuwepo / Should exist now" v={"TZS "+money(expected)} b/>
+        {last&&<Row l={"🔢 Hesabu ya mwisho / Last count ("+dShow(last.day)+")"} v={"TZS "+money(lastTotal)} b/>}
+        <Row l="✨ Faida halisi / Net profit (commission − losses)" v={"TZS "+money(profit)+(roi!==null&&!PRES?" · "+roi+"%":"")} c={profit>=0?t.gr:t.rd} b/>
+        {Object.keys(byNet).length>0&&(<div style={{marginTop:10}}><div style={lab}>KAMISHENI MWEZI HUU KWA MTANDAO / THIS MONTH BY NETWORK</div>
+          {Object.entries(byNet).sort((a,b)=>b[1]-a[1]).map(([k,v])=>(<div key={k} style={{display:"flex",justifyContent:"space-between",fontFamily:"sans-serif",fontSize:12.5,color:t.text,padding:"3px 0"}}><span>{netName(k)}</span><b>TZS {money(v)}</b></div>))}</div>)}
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"10px 0 0",lineHeight:1.5}}>Mtaji haujatolewa kama gharama — ni pesa yako iliyopo kwenye simu na droo. Faida ni kamisheni tu ukitoa hasara. / Capital is not an expense — it is your money sitting in the wallets and till. Profit is only commission minus losses.</p>
+      </Card>
+
+      <Card fold="wk-count" style={{padding:"12px 14px",marginBottom:12}}>
+        <div style={head}>🔢 HESABU YA SIKU / DAILY COUNT</div>
+        <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Mwisho wa siku, hesabu pesa taslimu na salio la kila simu/laini, kisha andika hapa. Jumla lazima ilingane na "Inayotarajiwa". / At closing, count the cash and each wallet balance and type them here. The total must match "Should exist now".</p>
+        <label style={lab} htmlFor="wk-cday">Tarehe / Date</label>
+        <input id="wk-cday" type="date" value={cday} onChange={e=>setCday(e.target.value)} style={inp}/>
+        {WK_FIELDS.map(([k,l])=>(<div key={k}><label style={lab} htmlFor={"wk-c-"+k}>{l}</label><input id={"wk-c-"+k} value={cf[k]} onChange={e=>setCf({...cf,[k]:e.target.value})} inputMode="decimal" placeholder="0" style={inp}/></div>))}
+        <input value={cnote} onChange={e=>setCnote(e.target.value)} aria-label="Maelezo / Note" placeholder="Maelezo (hiari) / Note (optional)" style={inp}/>
+        <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.text,marginBottom:8}}>Jumla / Total: TZS {money(cTot)}</div>
+        <button disabled={busy} onClick={saveCount} style={{width:"100%",minHeight:48,background:t.gold,color:"#06132E",border:"none",borderRadius:10,padding:"12px 8px",fontFamily:"sans-serif",fontWeight:800,fontSize:14,cursor:"pointer",opacity:busy?0.6:1}}>💾 Hifadhi Hesabu / Save Count</button>
+      </Card>
+
+      <Card fold="wk-add" style={{padding:"12px 14px",marginBottom:12}}>
+        <div style={head}>➕ WEKA MUAMALA / ADD ENTRY</div>
+        <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:10}}>
+          {WK_KIND.map(([k,ic,sw,en])=>(<button key={k} onClick={()=>setKind(k)} aria-pressed={kind===k} style={pill(kind===k,k==="loss"?t.rd:k==="withdraw"?t.bl:t.gr)}>{ic} {sw} / {en}</button>))}
+        </div>
+        <label style={lab} htmlFor="wk-amt">Kiasi / Amount (TZS)</label>
+        <input id="wk-amt" value={amt} onChange={e=>setAmt(e.target.value)} inputMode="decimal" placeholder="mf. 25000" style={inp}/>
+        <label style={lab} htmlFor="wk-net">Mtandao / Network</label>
+        <select id="wk-net" value={net} onChange={e=>setNet(e.target.value)} style={inp}>{WK_NET.map(([k,l])=>(<option key={k} value={k}>{l}</option>))}</select>
+        <label style={lab} htmlFor="wk-day">Tarehe / Date</label>
+        <input id="wk-day" type="date" value={day} onChange={e=>setDay(e.target.value)} style={inp}/>
+        <input value={nt} onChange={e=>setNt(e.target.value)} aria-label="Maelezo / Note" placeholder="Maelezo (hiari) / Note (optional)" style={inp}/>
+        <button disabled={busy} onClick={saveEntry} style={{width:"100%",minHeight:48,background:t.gr,color:t.onGr,border:"none",borderRadius:10,padding:"12px 8px",fontFamily:"sans-serif",fontWeight:800,fontSize:14,cursor:"pointer",opacity:busy?0.6:1}}>💾 Hifadhi / Save</button>
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}><b>Mtaji</b> = pesa unayoweka kwenye Wakala. <b>Kamisheni</b> = unacholipwa. <b>Hasara</b> = pesa feki, kosa, wizi. <b>Toa</b> = unachochukua kutoka Wakala. / <b>Capital</b> = money you put in. <b>Commission</b> = what you earn. <b>Loss</b> = fake note, mistake, theft. <b>Take out</b> = what you withdraw.</p>
+      </Card>
+
+      <Card fold="wk-hist" foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
+        <div style={head}>📜 HISTORIA / HISTORY</div>
+        {hist.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi. / Nothing recorded yet.</p>}
+        {hist.map(h=>{ const x=h.x; const isE=h.t==="e"; const k=isE?WK_KIND.find(q=>q[0]===x.kind):null;
+          return (<div key={h.k} style={{padding:"8px 0",borderBottom:"1px solid "+t.border}}>
+            <div style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:12.5,color:t.text}}>
+              <span><b>{dShow(h.day)}</b> · {isE?(k?k[1]+" "+k[2]:x.kind)+(x.network?" · "+netName(x.network):""):"🔢 Hesabu / Count"}</span>
+              <b style={{color:isE?(sgn(x)>=0?t.gr:t.rd):t.text,whiteSpace:"nowrap"}}>{isE?(sgn(x)>=0?"+":"−"):""}{money(isE?x.amount:tot(x))}</b>
+            </div>
+            {(x.note||!isE)&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginTop:2}}>{!isE&&WK_FIELDS.filter(([f])=>Number(x[f])>0).map(([f,l])=>l.split(" /")[0]+" "+money(x[f])).join(" · ")}{x.note?(!isE?" — ":"")+x.note:""}</div>}
+            {delK===h.k
+              ?<div style={{display:"flex",gap:8,marginTop:6}}><button disabled={busy} onClick={()=>del(h)} style={{...pill(true,t.rd),minHeight:40}}>🗑 Ndiyo, futa / Yes, delete</button><button onClick={()=>setDelK(null)} style={{...pill(false,t.dim2),minHeight:40}}>Ghairi / Cancel</button></div>
+              :<button onClick={()=>setDelK(h.k)} aria-label="Futa / Delete" style={{background:"transparent",border:"none",color:t.dim2,fontFamily:"sans-serif",fontSize:11.5,padding:"8px 0",minHeight:40,cursor:"pointer"}}>🗑 Futa / Delete</button>}
+          </div>); })}
+      </Card>
+      </>)}
+
+      <Card fold="wk-ask" foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
+        <div style={head}>📋 MASWALI YA KUULIZA WATOA HUDUMA / QUESTIONS FOR PROVIDERS</div>
+        <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 6px",lineHeight:1.5}}>Kabla ya kuweka mtaji mkubwa, uliza Vodacom (M-Pesa), Tigo, Airtel na Halotel. Andika majibu. / Before putting in big capital, ask Vodacom (M-Pesa), Tigo, Airtel and Halotel, and write down the answers.</p>
+        {WK_ASK.map(([h,q],i)=>(<div key={i} style={{padding:"7px 0",borderBottom:i<WK_ASK.length-1?"1px solid "+t.border:"none"}}><div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:800,color:t.text}}>{i+1}. {h}</div><div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim2,lineHeight:1.5,marginTop:2}}>{q}</div></div>))}
+      </Card>
+    </div>
+  );
+}
+
 function StampsTab(){
   const {t}=useT();
   const [goal,setGoal]=useState(10);
@@ -6775,6 +6955,7 @@ export default function AdminPage({onExit}) {
     {key:"burudani", icon:"ti-confetti", label:"Burudani", sub:"Fun"},
     {key:"malipo", icon:"ti-cash", label:"Malipo", sub:"Staff Pay"},
     {key:"mihuri", icon:"ti-star", label:"Mihuri", sub:"Stamps"},
+    {key:"wakala", icon:"ti-coin", label:"Wakala", sub:"Digital Money"},
     {key:"tovuti", icon:"ti-world", label:"Tovuti", sub:"Website"},
     {key:"backup", icon:"ti-cloud-download",  label:"Hifadhi", sub:"Backup"},
     {key:"chuo", icon:"ti-school", label:"Chuo", sub:"Training"},
@@ -6916,7 +7097,7 @@ export default function AdminPage({onExit}) {
         )}
         {uid&&<OrderAlert orders={rootOrders} onOpen={()=>setTab("maagizo")}/>}
         {uid&&<AttRequestBanner/>}
-        {["leo","ingiza","ripoti","malengo","akili","waombaji","mahudhurio","pointi","malipo","mihuri","tovuti"].includes(tab)&&<FoldBar/>}
+        {["leo","ingiza","ripoti","malengo","akili","waombaji","mahudhurio","pointi","malipo","mihuri","wakala","tovuti"].includes(tab)&&<FoldBar/>}
         {tab==="leo"    &&<LeoTab onGoTo={setTab} flags={mixFlags}/>}
         {tab==="ingiza" &&<IngizaTab/>}
         {tab==="kikasha" &&<KikashaWrap/>}
@@ -6933,6 +7114,7 @@ export default function AdminPage({onExit}) {
         {tab==="pointi" &&<PointsTab/>}
         {tab==="malipo" &&<PayReportTab/>}
         {tab==="mihuri" &&<StampsTab/>}
+        {tab==="wakala" &&<WakalaTab/>}
         {tab==="mshauri" &&<AdvisorTab/>}
         {tab==="tovuti" &&<StorefrontTab/>}
         {tab==="ajira" &&<AjiraTab/>}
