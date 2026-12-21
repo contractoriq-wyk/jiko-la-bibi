@@ -1,4 +1,4 @@
-import { startNameMask } from "../lib/namePrivacy";
+import { startNameMask, shortName } from "../lib/namePrivacy";
 import { useState, useMemo, useEffect, useContext, createContext, useRef, Children } from "react";
 import { menu, sections } from "../data/menu";
 import { business } from "../data/businessConfig";
@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-106 · 20 Dec 2026, Wakala: vitabu vya pesa za kidijitali";
+const APP_VERSION = "V4.0-107 · 20 Dec 2026, Wakala kwenye /kazi";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -2545,6 +2545,7 @@ function WakalaTab(){
   const [amt,setAmt]=useState(""); const [net,setNet]=useState(""); const [nt,setNt]=useState(""); const [day,setDay]=useState(darISO());
   const [cf,setCf]=useState({cash:"",mpesa:"",tigo:"",airtel:"",halo:"",bank:""}); const [cday,setCday]=useState(darISO()); const [cnote,setCnote]=useState("");
   const [delK,setDelK]=useState(null);
+  const [kaziOn,setKaziOn]=useState(null);   // owner switch: may staff type the daily count on /kazi? (null = unknown / not set up yet)
   const money=n=>PRES?MASK:Number(n||0).toLocaleString("en-US");
   const num=v=>{ const n=parseFloat(String(v==null?"":v).replace(/[,\s]/g,"")); return Number.isFinite(n)?n:0; };
   const inp={width:"100%",boxSizing:"border-box",padding:"10px 10px",minHeight:44,borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14,marginBottom:8};
@@ -2561,6 +2562,7 @@ function WakalaTab(){
       const bad=[a,b].find(r=>r.error);
       if(bad){ const m=String(bad.error.message||""); if(/wakala_|schema cache|does not exist|42P01|PGRST205/i.test(m+(bad.error.code||""))){ setSetup(true); setEnt([]); setCnt([]); return; } setErr(m); setEnt([]); return; }
       setSetup(false); setEnt(a.data||[]); setCnt(b.data||[]);
+      try{ const c=await supabase.from("wakala_cfg").select("kazi_on").eq("id","main").limit(1); setKaziOn(c.error?null:!!(c.data&&c.data[0]&&c.data[0].kazi_on)); }catch{ setKaziOn(null); }
     }catch(e){ setErr(String(e.message||e)); setEnt([]); }
   }
   useEffect(()=>{ load(); },[]);
@@ -2608,6 +2610,12 @@ function WakalaTab(){
     setBusy(true);
     try{ const supabase=await sb(); const {error}=await supabase.from(h.t==="e"?"wakala_entries":"wakala_counts").delete().eq("id",h.x.id); if(error) throw error; setDelK(null); flash(true,"✓ Imefutwa / Deleted"); await load(); }
     catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function flipKazi(){
+    const nv=!kaziOn; setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("wakala_cfg").upsert({id:"main",kazi_on:nv}); if(error) throw error; setKaziOn(nv); flash(true,nv?"✓ Wafanyakazi sasa wanaweza kuweka hesabu kwenye /kazi / Staff can now enter the count on /kazi":"✓ Imezimwa / Switched off"); }
+    catch(e){ flash(false,/wakala_cfg|schema cache|does not exist/i.test(String(e.message||e))?"✗ Endesha SQL ya /kazi kwenye Supabase kwanza / Run the /kazi SQL in Supabase first":"✗ "+String(e.message||e)); }
     setBusy(false);
   }
   const cTot=WK_FIELDS.reduce((a,[k])=>a+num(cf[k]),0);
@@ -2673,13 +2681,19 @@ function WakalaTab(){
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}><b>Mtaji</b> = pesa unayoweka kwenye Wakala. <b>Kamisheni</b> = unacholipwa. <b>Hasara</b> = pesa feki, kosa, wizi. <b>Toa</b> = unachochukua kutoka Wakala. / <b>Capital</b> = money you put in. <b>Commission</b> = what you earn. <b>Loss</b> = fake note, mistake, theft. <b>Take out</b> = what you withdraw.</p>
       </Card>
 
+      <Card fold="wk-kazi" style={{padding:"12px 14px",marginBottom:12}}>
+        <div style={head}>📲 /KAZI — WAFANYAKAZI WAWEKE HESABU / LET STAFF ENTER THE COUNT</div>
+        <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Ukiwasha, mfanyakazi anaweka PIN yake kwenye <b>/kazi</b> na kuona kitufe <b>💵 Hesabu ya Wakala</b>. Anaandika pesa taslimu na salio la kila simu. Hawaoni "inayotarajiwa", wala hawawezi kufuta. / When on, a staff member enters their PIN on <b>/kazi</b> and sees the <b>💵 Wakala count</b> button. They type the cash and each wallet balance. They never see "should exist" and cannot delete.</p>
+        <button disabled={busy||kaziOn===null} onClick={flipKazi} aria-pressed={!!kaziOn} style={{width:"100%",minHeight:48,borderRadius:10,border:"1.5px solid "+(kaziOn?t.gr:t.border),background:kaziOn?t.gr+"22":"transparent",color:kaziOn?t.gr:t.text,fontFamily:"sans-serif",fontWeight:800,fontSize:14,cursor:"pointer",opacity:kaziOn===null?0.5:1}}>{kaziOn===null?"⚙️ Endesha SQL ya /kazi kwanza / Run the /kazi SQL first":kaziOn?"🟢 IMEWASHWA — gusa kuzima / ON — tap to switch off":"⚪ IMEZIMWA — gusa kuwasha / OFF — tap to switch on"}</button>
+      </Card>
+
       <Card fold="wk-hist" foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
         <div style={head}>📜 HISTORIA / HISTORY</div>
         {hist.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna rekodi. / Nothing recorded yet.</p>}
         {hist.map(h=>{ const x=h.x; const isE=h.t==="e"; const k=isE?WK_KIND.find(q=>q[0]===x.kind):null;
           return (<div key={h.k} style={{padding:"8px 0",borderBottom:"1px solid "+t.border}}>
             <div style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:12.5,color:t.text}}>
-              <span><b>{dShow(h.day)}</b> · {isE?(k?k[1]+" "+k[2]:x.kind)+(x.network?" · "+netName(x.network):""):"🔢 Hesabu / Count"}</span>
+              <span><b>{dShow(h.day)}</b> · {isE?(k?k[1]+" "+k[2]:x.kind)+(x.network?" · "+netName(x.network):""):"🔢 Hesabu / Count"+(x.by_name?" · "+shortName(x.by_name):"")}</span>
               <b style={{color:isE?(sgn(x)>=0?t.gr:t.rd):t.text,whiteSpace:"nowrap"}}>{isE?(sgn(x)>=0?"+":"−"):""}{money(isE?x.amount:tot(x))}</b>
             </div>
             {(x.note||!isE)&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,marginTop:2}}>{!isE&&WK_FIELDS.filter(([f])=>Number(x[f])>0).map(([f,l])=>l.split(" /")[0]+" "+money(x[f])).join(" · ")}{x.note?(!isE?" — ":"")+x.note:""}</div>}
