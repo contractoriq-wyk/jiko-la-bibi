@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useLang } from "../lang/LanguageContext";
 import { offerFor, fmtDay } from "../lib/festivals";
+import { menu } from "../data/menu";
 
 const GOLD = "#D4AF37", NAVY = "#0B1F45", NAVY2 = "#06132E";
 
@@ -139,6 +140,8 @@ function FestivalOffer() {
   const [flags, setFlags] = useState(null);
   const [now, setNow] = useState(() => new Date());
   const [pick, setPick] = useState("");
+  const [photos, setPhotos] = useState({});   // item id -> photo URL (from the owner's Menyu), so the gift shows the real picture, not just an emoji
+  const [badPic, setBadPic] = useState({});
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -152,6 +155,25 @@ function FestivalOffer() {
   }, []);
   const items = flags && Array.isArray(flags.festival_free_items) ? flags.festival_free_items.filter(i => i && (i.sw || i.en)).slice(0, 8) : [];
   const f = flags && flags.festival_offer_on && items.length ? offerFor() : null;
+  useEffect(() => {
+    if (!items.length) return;
+    let alive = true;
+    (async () => {
+      try {
+        const { supabase } = await import("../lib/supabase"); if (!supabase) return;
+        const [a, b] = await Promise.all([
+          supabase.from("menu_item_edits").select("item_id,ph"),
+          supabase.from("custom_menu_items").select("*"),
+        ]);
+        const m = {};
+        menu.forEach(x => { if (x.photo) m[String(x.id)] = x.photo; });
+        (a.data || []).forEach(r => { if (r.ph) m[String(r.item_id)] = r.ph; });
+        (b.data || []).forEach(r => { if (r.ph) m[String(r.id)] = r.ph; });
+        if (alive) setPhotos(m);
+      } catch (e) { /* emoji stays */ }
+    })();
+    return () => { alive = false; };
+  }, [items.length]);
   const key = f ? "jiko-fest-pick-" + f.id + "-" + f.endsAt : "";
   useEffect(() => {
     if (!f) return;
@@ -182,7 +204,9 @@ function FestivalOffer() {
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:8, marginTop:12 }}>
               {items.map(i => (
                 <button key={i.id} onClick={() => choose(String(i.id))} style={{ background:"#FFF8E1", border:"1.5px solid #D4AF37", borderRadius:12, padding:"12px 8px", cursor:"pointer", fontFamily:"sans-serif", color:NAVY, fontWeight:800, fontSize:13, lineHeight:1.3 }}>
-                  <div style={{ fontSize:26, marginBottom:4 }}>{i.em || "🎁"}</div>{nm(i)}
+                  {photos[String(i.id)] && !badPic[String(i.id)]
+                    ? <img src={photos[String(i.id)]} alt="" loading="lazy" onError={() => setBadPic(p => ({ ...p, [String(i.id)]: 1 }))} style={{ display:"block", width:"100%", height:92, objectFit:"contain", background:"#fff", borderRadius:8, marginBottom:6 }} />
+                    : <div style={{ fontSize:26, marginBottom:4 }}>{i.em || "🎁"}</div>}{nm(i)}
                 </button>
               ))}
             </div>
@@ -192,7 +216,9 @@ function FestivalOffer() {
         {chosen && (
           <>
             <div style={{ fontSize:12.5, color:NAVY, fontWeight:700, marginTop:8 }}>{sw ? "Zawadi yako bure:" : "Your free gift:"}</div>
-            <div style={{ fontSize:50, margin:"2px 0" }}>{chosen.em || "🎁"}</div>
+            {photos[String(chosen.id)] && !badPic[String(chosen.id)]
+              ? <img src={photos[String(chosen.id)]} alt={nm(chosen)} onError={() => setBadPic(p => ({ ...p, [String(chosen.id)]: 1 }))} style={{ display:"block", margin:"6px auto", width:"100%", maxWidth:220, height:150, objectFit:"contain", background:"#fff", borderRadius:12 }} />
+              : <div style={{ fontSize:50, margin:"2px 0" }}>{chosen.em || "🎁"}</div>}
             <div style={{ fontFamily:"Georgia,serif", fontSize:26, fontWeight:900, color:NAVY, lineHeight:1.15 }}>{nm(chosen)}</div>
             <div style={{ fontSize:19, fontWeight:900, color:"#067647", margin:"4px 0 8px" }}>{sw ? "BURE" : "FREE"}</div>
             <div style={{ background:"rgba(11,31,69,0.06)", borderRadius:10, padding:"8px 10px", fontSize:12.5, color:NAVY, lineHeight:1.5 }}>
