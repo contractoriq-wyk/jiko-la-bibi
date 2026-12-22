@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-108 · 20 Dec 2026, Rudi mwanzo, Chuo na ukaguzi";
+const APP_VERSION = "V4.0-109 · 22 Dec 2026, Inahitaji wewe na picha za menyu";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1064,6 +1064,83 @@ function QuickLook({onGoTo}){
     </div>);
 }
 
+/* ── Menu items that still have no picture (built-in + added items; hidden ones are skipped) ── */
+function missingPhotoList(menuEdits,customItems){
+  const ed=menuEdits||{};
+  const b=menu.filter(m=>!(ed[m.id]&&ed[m.id].hidden)&&!((ed[m.id]&&ed[m.id].ph)||m.photo)).map(m=>({k:"b-"+m.id,id:m.id,kind:"b",name:(ed[m.id]&&ed[m.id].sw)||m.name.sw,em:(ed[m.id]&&ed[m.id].em)||m.emoji||"🍽️"}));
+  const c=(customItems||[]).filter(x=>!(x.ph&&String(x.ph).trim())).map(x=>({k:"c-"+x.id,id:x.id,kind:"c",name:x.sw,em:x.em||"🍽️"}));
+  return [...b,...c];
+}
+
+/* ── Leo: "Needs you" list. One place that says what wants the owner today; every row opens the right tab. ── */
+function NeedsYouPanel({onGoTo}){
+  const {t}=useT();
+  const {menuEdits={},customItems=[]}=useAdmin();
+  const [d,setD]=useState(null);   // null = still loading (show nothing, no flash)
+  useEffect(()=>{
+    let alive=true;
+    async function load(){
+      const out={};
+      try{
+        const {supabase}=await Promise.resolve(SUPA); if(!supabase) return;
+        const since=new Date(Date.now()-20*36e5).toISOString();
+        const [a,k,e,c,m]=await Promise.all([
+          supabase.from("attendance_log").select("*").gte("at",since).order("at",{ascending:true}).limit(300),
+          supabase.from("sales_inbox").select("id",{count:"exact",head:true}).eq("status","new"),
+          supabase.from("wakala_entries").select("day,kind,amount").limit(3000),
+          supabase.from("wakala_counts").select("day,cash,mpesa,tigo,airtel,halo,bank").order("day",{ascending:false}).order("id",{ascending:false}).limit(30),
+          supabase.from("staff_members").select("id,active"),
+        ]);
+        if(!a.error) out.open=attShifts((a.data||[]).filter(x=>x.status!=="rejected"),Date.now()).filter(x=>x.flag==="hakutoka").length;
+        if(!k.error) out.inbox=k.count||0;
+        if(!e.error&&!c.error){
+          const E=e.data||[], C=c.data||[];
+          out.wkUse=E.length>0||C.length>0;
+          if(C.length){
+            const l=C[0], tot=["cash","mpesa","tigo","airtel","halo","bank"].reduce((q,f)=>q+Number(l[f]||0),0);
+            const exp=E.filter(x=>x.day<=l.day).reduce((q,x)=>q+(x.kind==="seed"||x.kind==="commission"?1:-1)*Number(x.amount||0),0);
+            out.wkDiff=Math.round(tot-exp);
+          }
+          out.wkToday=C.some(x=>x.day===darISO());
+        }
+        if(!m.error){
+          const act=(m.data||[]).filter(x=>x.active!==false).map(x=>String(x.id));
+          let on=null; try{ const r=await supabase.rpc("push_status"); if(!r.error&&r.data&&r.data.ok) on=new Set((r.data.staff||[]).map(String)); }catch(x){ /* quiet */ }
+          if(on&&act.length) out.push={n:act.length,on:act.filter(i=>on.has(i)).length};
+        }
+      }catch(x){ /* the list just stays short */ }
+      if(alive) setD(out);
+    }
+    load(); const id=setInterval(load,90000);
+    return ()=>{ alive=false; clearInterval(id); };
+  },[]);
+  if(d===null) return null;
+  const darH=Number(new Intl.DateTimeFormat("en-US",{timeZone:"Africa/Dar_es_Salaam",hour:"numeric",hourCycle:"h23"}).format(new Date()));
+  const money=n=>"TZS "+(PRES?MASK:Math.abs(n).toLocaleString("en-US"));
+  const miss=missingPhotoList(menuEdits,customItems);
+  const rows=[];
+  if(d.open>0) rows.push({k:"clk",c:t.rd,ic:"⏱️",sw:d.open+" mfanyakazi hajatoka (amesahau kutoka)",en:d.open+" shift"+(d.open>1?"s":"")+" with no clock-out",go:"mahudhurio"});
+  if(d.wkDiff!=null&&d.wkDiff<0) rows.push({k:"wks",c:t.rd,ic:"💵",sw:"Wakala: upungufu "+money(d.wkDiff),en:"Wakala count is short",go:"wakala"});
+  if(d.wkDiff!=null&&d.wkDiff>0) rows.push({k:"wke",c:"#ff9800",ic:"💵",sw:"Wakala: ziada "+money(d.wkDiff),en:"Wakala count is over, check the entries",go:"wakala"});
+  if(d.wkUse&&!d.wkToday&&darH>=20) rows.push({k:"wkn",c:t.gold,ic:"💵",sw:"Hesabu ya Wakala ya leo bado haijaingia",en:"Today's Wakala count is not in yet",go:"wakala"});
+  if(d.inbox>0) rows.push({k:"inb",c:t.gold,ic:"📥",sw:"Ujumbe "+d.inbox+" mpya kwenye Kikasha",en:d.inbox+" new in Sales Inbox",go:"kikasha"});
+  if(miss.length>0) rows.push({k:"pic",c:t.gold,ic:"📷",sw:"Vitu "+miss.length+" kwenye menyu havina picha",en:miss.length+" menu item"+(miss.length>1?"s":"")+" without a photo",go:"menu",pre:()=>{ try{ localStorage.setItem("jlb_fold_mnphotos","1"); }catch(x){ /* ignore */ } }});
+  if(d.push&&d.push.on<d.push.n) rows.push({k:"psh",c:t.dim2,ic:"🔔",sw:"Wafanyakazi "+d.push.on+"/"+d.push.n+" wamewasha taarifa za simu",en:d.push.on+" of "+d.push.n+" staff have phone alerts on",go:"mahudhurio"});
+  const hot=rows.some(r=>r.c===t.rd);
+  const col=rows.length===0?t.gr:hot?t.rd:t.gold;
+  return (
+    <div style={{border:"2px solid "+col,background:col+"12",borderRadius:14,padding:"10px 10px 6px",marginBottom:10,fontFamily:"sans-serif"}}>
+      <div style={{fontSize:11,fontWeight:800,letterSpacing:"0.5px",textTransform:"uppercase",color:rows.length===0?t.gr:t.text,marginBottom:6}}>🧭 Inahitaji wewe / Needs you{rows.length>0?" · "+rows.length:""}</div>
+      {rows.length===0&&<div style={{fontSize:12.5,color:t.text,padding:"4px 2px 8px",lineHeight:1.4}}>✅ Kila kitu kiko sawa sasa. / All clear right now.</div>}
+      {rows.map(r=>(
+        <button key={r.k} type="button" onClick={()=>{ if(r.pre) r.pre(); onGoTo(r.go); }} style={{display:"flex",alignItems:"center",gap:9,width:"100%",boxSizing:"border-box",minHeight:48,textAlign:"left",cursor:"pointer",background:t.cardBg||"transparent",border:"1px solid "+r.c+"88",borderLeft:"4px solid "+r.c,borderRadius:10,padding:"7px 10px",marginBottom:6,color:t.text,fontFamily:"sans-serif"}}>
+          <span aria-hidden="true" style={{fontSize:18,flexShrink:0}}>{r.ic}</span>
+          <span style={{flex:1,minWidth:0,overflowWrap:"anywhere"}}><span style={{display:"block",fontSize:12.5,fontWeight:700,lineHeight:1.3}}>{r.sw}</span><span style={{display:"block",fontSize:10.5,color:t.dim2,lineHeight:1.3}}>{r.en}</span></span>
+          <span aria-hidden="true" style={{color:t.dim2,fontSize:16,flexShrink:0}}>›</span>
+        </button>))}
+    </div>);
+}
+
 function LeoTab({onGoTo,flags=[]}) {
   const {t, presenterMode} = useT();
   const {todaySales,todayGross,todayNet,todayOverhead,todayCosts,goals,updateSale,deleteSale,updateCost,deleteCost,allSales,allCosts,fetchRange,customItems} = useAdmin();
@@ -1125,6 +1202,7 @@ function LeoTab({onGoTo,flags=[]}) {
           {flags.slice(0,2).map((f,i)=><div key={i} style={{fontSize:12,lineHeight:1.45,marginTop:i?5:0}}>{f.msg}</div>)}
           {flags.length>2&&<div style={{fontSize:10,color:t.dim2,marginTop:5}}>+{flags.length-2} zaidi / more — bonyeza / tap</div>}
         </button>);})()}
+      <NeedsYouPanel onGoTo={onGoTo}/>
       <div style={{background:t.heroBg,borderRadius:16,padding:"1.4rem",marginBottom:10,position:"relative",overflow:"hidden"}}>
         <div style={{position:"absolute",top:0,left:0,right:0,height:3,background:"linear-gradient(90deg,"+t.gold+","+t.gr+","+t.gold+")"}}/>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:"rgba(255,255,255,0.5)",margin:"0 0 4px",textTransform:"uppercase",letterSpacing:"2px"}}>Mapato ya Leo / Today's Revenue</p>
@@ -4974,6 +5052,20 @@ function MenuTab() {
   }
   return (
     <div style={{padding:"1rem"}}>
+      {(()=>{ const miss=missingPhotoList(menuEdits,customItems); return (
+        <Fold id="mnphotos" title={miss.length?"📷 PICHA ZINAZOKOSEKANA / MISSING PHOTOS":"📷 PICHA ZA MENYU / MENU PHOTOS"} badge={miss.length} def={false} style={{marginBottom:12}}>
+          {miss.length===0?<div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.45}}>✅ Kila bidhaa ina picha. / Every item has a photo.</div>:<>
+            <p style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim2,lineHeight:1.45,margin:"0 0 8px"}}>Wateja wanachagua kwa kuona picha. Gusa kitufe, chagua picha kutoka simu, kisha bonyeza Hifadhi. / Customers choose by looking. Tap, pick a photo from your phone, then Save.</p>
+            {miss.map(m=><div key={m.k} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border+"55"}}>
+              <span aria-hidden="true" style={{fontSize:20,flexShrink:0}}>{m.em}</span>
+              <span style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{m.name}</span>
+              <button type="button" onClick={()=>{
+                if(m.kind==="b"){ const it=menu.find(x=>x.id===m.id); if(it){ startEditBuiltin(it); setTimeout(()=>{ const el=document.getElementById("mn-"+m.id); if(el&&el.scrollIntoView) el.scrollIntoView({behavior:"smooth",block:"center"}); },150); } }
+                else { const it=customItems.find(x=>x.id===m.id); if(it) startEdit(it); }
+              }} style={{flexShrink:0,minHeight:44,padding:"0 12px",borderRadius:10,border:"1px solid "+t.gold+"88",background:t.gold+"18",color:t.text,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>📷 Weka picha / Add</button>
+            </div>)}
+          </>}
+        </Fold>); })()}
       {orderedSecs.map((o,si)=>{ if(!o.builtin) return renderBlock(o.key,si); const sec=o.builtin; return <div key={sec.id} style={{marginBottom:14}}>
         <div style={{background:t.gold,borderRadius:"12px 12px 0 0",padding:"10px 14px",display:"flex",alignItems:"center",gap:10}}>
           <div style={{background:"#fff",color:t.goldInk,width:24,height:24,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"11px",fontWeight:900,fontFamily:"sans-serif"}}>{si+1}</div>
@@ -4992,7 +5084,7 @@ function MenuTab() {
               <span style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,fontWeight:700}}>IMEONDOLEWA</span>
               <button onClick={()=>editMenuItem(item.id,{hidden:false})} style={{background:t.gr+"18",border:"1px solid "+t.gr+"44",color:t.gr,borderRadius:6,padding:"3px 9px",fontSize:11,fontWeight:700,cursor:"pointer"}}>↩ Rudisha</button>
             </div>;
-            return <div key={item.id} style={{padding:"10px 14px",background:i%2===0?t.bg4:"transparent",borderTop:i>0?"1px solid "+t.border+"55":"none",opacity:oos?0.5:1}}>
+            return <div key={item.id} id={"mn-"+item.id} style={{padding:"10px 14px",background:i%2===0?t.bg4:"transparent",borderTop:i>0?"1px solid "+t.border+"55":"none",opacity:oos?0.5:1}}>
               <div style={{display:"flex",alignItems:"center",gap:8}}>
                 <span style={{fontSize:18}}>{item.emoji}</span>
                 <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.name.sw}</div>{oos&&<span style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,fontWeight:700}}>IMEISHA</span>}</div>
