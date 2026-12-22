@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-109 · 22 Dec 2026, Inahitaji wewe na picha za menyu";
+const APP_VERSION = "V4.0-110 · 22 Dec 2026, Muhtasari wa usiku";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1785,6 +1785,13 @@ function AttendanceTab(){
       setPz(p=>({...p,conf,staff,owners,mine,ready:true}));
     }catch(e){ setPz(p=>({...p,conf:false,ready:true})); }
   }
+  async function setNightly(on){
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("attendance_settings").update({nightly_on:on}).eq("id","main"); if(error) throw error;
+      setCfg(c=>({...(c||{}),nightly_on:on})); flash(true,on?"✓ Muhtasari wa usiku umewashwa / Nightly summary is ON":"✓ Muhtasari wa usiku umezimwa / Nightly summary is OFF"); }
+    catch(e){ const m=String(e.message||e); flash(false,/nightly_on|schema cache|column/i.test(m)?"✗ Endesha SQL ya muhtasari wa usiku kwenye Supabase kwanza / Run the nightly-summary SQL in Supabase first":"✗ "+m); }
+    setBusy(false);
+  }
   async function pzKeys(){
     setBusy(true);
     try{ const supabase=await sb(); const r=await supabase.functions.invoke("push-reminders",{body:{action:"genkeys"}});
@@ -2010,6 +2017,11 @@ function AttendanceTab(){
             <button disabled={busy} onClick={pzOwnerOn} style={{...pill(!pz.mine,t.gold),minHeight:44,opacity:busy?.6:1}}>{pz.mine?"🔔 Simu hii imewashwa ✓":"🔔 Washa kwenye simu hii / Turn on for this phone"}</button>
             <button disabled={busy||pz.owners===0} onClick={pzTest} style={{...pill(false,t.bl),minHeight:44,opacity:(busy||pz.owners===0)?.5:1}}>📨 Tuma jaribio / Send test</button>
           </div>
+          {(()=>{ const nOn=!(cfg&&cfg.nightly_on===false); return (<div style={{marginTop:10,padding:"9px 10px",border:"1px solid "+t.border,borderRadius:12}}>
+            <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text,lineHeight:1.4}}>🌙 Muhtasari wa usiku / Nightly summary</div>
+            <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,lineHeight:1.45,margin:"2px 0 8px"}}>Kila usiku saa 5:30 usiku (Dar) unapata mauzo, gharama, faida, Wakala na Kikasha kwenye simu yako. Wafanyakazi hawaoni. / Each night at 11:30 PM Dar (4:30 PM ET) your phone gets sales, costs, profit, Wakala and inbox. Staff never see it.</div>
+            <button type="button" disabled={busy} aria-pressed={nOn} onClick={()=>setNightly(!nOn)} style={{...pill(nOn,t.gr),minHeight:44,opacity:busy?.6:1}}>{nOn?"🌙 Umewashwa ✓ (gusa kuzima / tap to turn off)":"🌙 Umezimwa (gusa kuwasha / tap to turn on)"}</button>
+          </div>); })()}
           {(()=>{ const on=active.filter(x=>pz.staff.includes(String(x.id))), off=active.filter(x=>!pz.staff.includes(String(x.id))); return (<div style={{marginTop:8,fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.55}}>
             <b>Wafanyakazi waliowasha / staff with alerts on: {on.length}/{active.length}</b>
             {off.length>0&&<div style={{color:t.dim,fontSize:11}}>Bado: {off.map(x=>x.name).join(", ")}</div>}
@@ -7003,6 +7015,7 @@ function ChuoTab() {
         <ChuoBullet title="Zinafanya nini? / What do they do?" body="Mfumo unatuma ujumbe kwenye simu wenyewe: kwa mfanyakazi — kumkumbusha mapumziko akiwa kazini saa 5.5, 6 na 8 bila kupumzika, na kumkumbusha kutoka akisahau (saa 12). Kwako — unaarifiwa mtu akisahau kutoka (saa 12) au akiwa saa 8 bila mapumziko. Hakuna kazi ya ziada kwako. / The system pushes messages to phones by itself: staff get break reminders at 5.5, 6 and 8 hours on duty, and a forgot-to-clock-out reminder at 12 hours. You get an alert when someone forgot to clock out (12 h) or reached 8 h with no break. No extra work for you." />
         <ChuoBullet title="Mfanyakazi anawashaje? / How staff turn it on" body="Kwenye /kazi, anaweka PIN, anabonyeza '🔔 Washa taarifa' na kuchagua Ruhusu. iPhone: lazima kwanza afungue tovuti kisha 'Add to Home Screen' (Ongeza kwenye Skrini ya Nyumbani) na aifungue kutoka hapo. Anafanya mara moja tu kwa kila simu. / On /kazi they enter their PIN, tap '🔔 Washa taarifa' and choose Allow. On iPhone they must first 'Add to Home Screen' and open it from there. Done once per phone." />
         <ChuoBullet title="Kadi yako / Your card" body="Mahudhurio → kadi ya '🔔 TAARIFA ZA SIMU': 'Washa kwenye simu hii' kwa ajili yako, 'Tuma jaribio' kuona ujumbe unafika, na 'wafanyakazi wenye taarifa n/m' kuona nani bado hajawasha. / Mahudhurio → the '🔔 PHONE ALERTS' card: 'Turn on for this phone' for you, 'Send test' to see a message arrive, and 'staff with alerts on n/m' to see who has not switched it on yet." />
+        <ChuoBullet title="Muhtasari wa usiku / Nightly summary" body="Kila usiku saa 5:30 (Dar) simu yako inapata ujumbe mmoja: mauzo, gharama, faida, hesabu ya Wakala na Kikasha. Wafanyakazi hawaoni. Kuzima: Mahudhurio → TAARIFA ZA SIMU → 🌙 Muhtasari wa usiku. / Each night at 11:30 PM Dar your phone gets one message with sales, costs, profit, Wakala and inbox. Staff never see it. Turn off in Mahudhurio → PHONE ALERTS → 🌙 Nightly summary."/>
         <ChuoBullet title="⚠️ Alisahau kutoka / Forgot to clock out" body="Siku ambayo mtu hakutoka inaonekana kwenye kadi nyekundu ya Mahudhurio. Andika saa alizotoka kisha bonyeza Hifadhi — zamu inakamilika na masaa yanahesabiwa. / A day someone didn't clock out shows as a red card in Mahudhurio. Type the time they left and tap Save — the shift is closed and the hours are counted." />
         <ChuoBullet title="Haifiki? / Not arriving?" body="Simu ya mfanyakazi huenda imezuia Taarifa au Mahali. Android: Mipangilio → Programu → Chrome → Ruhusa. iPhone: Mipangilio → Programu ya tovuti → Arifa. Kisha afungue /kazi na abonyeze 'Washa taarifa' tena. / The phone may have blocked Notifications or Location. Android: Settings → Apps → Chrome → Permissions. iPhone: Settings → the web app → Notifications. Then open /kazi and tap 'Washa taarifa' again." />
       </ChuoSection>
