@@ -66,6 +66,60 @@ export function planReminders(nowMs: number, rows: Row[], breaks: Brk[], breakMi
   return out;
 }
 
+// ── Nightly summary (owner only): one alert after closing with the day's sales, costs, profit, Wakala and inbox. ──
+// Dar es Salaam is UTC+3 all year. Closing is 23:00, so the alert is due from 23:30 until 04:00 (after midnight it still reports the day that just ended).
+export function nightlyDay(nowMs: number): string | null {
+  const d = new Date(nowMs + 3 * H), h = d.getUTCHours(), m = d.getUTCMinutes();
+  if (h < 4) return new Date(nowMs + 3 * H - 24 * H).toISOString().slice(0, 10);
+  if (h === 23 && m >= 30) return d.toISOString().slice(0, 10);
+  return null;
+}
+export interface Nightly { sales: number[]; costs: number[]; inbox: number; wakala: null | { entries: { day: string; kind: string; amount: number }[]; counts: Record<string, any>[] } }
+const tz = (n: number) => "TZS " + Math.round(Math.abs(n)).toLocaleString("en-US");
+export function buildNightly(day: string, d: Nightly): Msg {
+  const gross = d.sales.reduce((a, b) => a + Number(b || 0), 0), cost = d.costs.reduce((a, b) => a + Number(b || 0), 0), net = gross - cost;
+  const bits: string[] = [];
+  if (gross > 0) bits.push("Gharama " + tz(cost) + " · " + (net < 0 ? "Hasara " : "Faida ") + tz(net));
+  if (d.wakala && (d.wakala.entries.length || d.wakala.counts.length)) {
+    const c = d.wakala.counts[0];
+    if (!c || c.day !== day) bits.push("⚠️ Wakala: hesabu ya leo haijaingia");
+    else {
+      const tot = ["cash", "mpesa", "tigo", "airtel", "halo", "bank"].reduce((a, f) => a + Number(c[f] || 0), 0);
+      const exp = d.wakala.entries.filter((x) => x.day <= c.day).reduce((a, x) => a + (x.kind === "seed" || x.kind === "commission" ? 1 : -1) * Number(x.amount || 0), 0);
+      const diff = Math.round(tot - exp);
+      bits.push(diff === 0 ? "Wakala ✅ hesabu inalingana" : diff < 0 ? "🔴 Wakala: upungufu " + tz(diff) : "🟠 Wakala: ziada " + tz(diff));
+    }
+  }
+  if (d.inbox > 0) bits.push("Kikasha: " + d.inbox + " bado");
+  if (gross <= 0) return { key: "nightly-" + day, to: "owner", staff_id: "", tag: "nightly", url: "/",
+    title: "⚠️ Leo: hakuna mauzo yaliyoingizwa / No sales entered",
+    body: (bits.length ? bits.join(" · ") + ". " : "") + "Mauzo hayajaingizwa leo. Angalia Kikasha au Ingiza. / No sales were entered today." };
+  return { key: "nightly-" + day, to: "owner", staff_id: "", tag: "nightly", url: "/",
+    title: "🌙 Leo: Mauzo " + tz(gross),
+    body: bits.join(" · ") + ". / Sales " + tz(gross) + ", " + (net < 0 ? "loss " : "profit ") + tz(net) + "." };
+}
+async function nightlyMsg(deps: Deps, nowMs: number): Promise<Msg | null> {
+  const day = nightlyDay(nowMs); if (!day) return null;
+  const key = "nightly-" + day;
+  const dr = await sbReq(deps, "/rest/v1/push_sent?select=key&key=eq." + encodeURIComponent(key));
+  if (dr.ok && (await dr.json()).length) return null;                       // already sent tonight
+  const fr = await sbReq(deps, "/rest/v1/attendance_settings?select=nightly_on&id=eq.main");   // column may not exist yet: then it is simply ON
+  if (fr.ok) { const f: any[] = await fr.json(); if (f[0] && f[0].nightly_on === false) return null; }
+  const q = async (path: string) => { const r = await sbReq(deps, path); return r.ok ? await r.json() : null; };
+  const [sa, co, we, wc, ib] = await Promise.all([
+    q("/rest/v1/sales?select=total_price&sale_date=eq." + day + "&limit=5000"),
+    q("/rest/v1/daily_costs?select=amount&cost_date=eq." + day + "&limit=2000"),
+    q("/rest/v1/wakala_entries?select=day,kind,amount&limit=3000"),
+    q("/rest/v1/wakala_counts?select=day,cash,mpesa,tigo,airtel,halo,bank&order=day.desc&limit=30"),
+    q("/rest/v1/sales_inbox?select=id&status=eq.new&limit=500"),
+  ]);
+  if (!sa) return null;                                                       // cannot read sales: say nothing rather than send a wrong total
+  return buildNightly(day, {
+    sales: sa.map((x: any) => x.total_price), costs: (co || []).map((x: any) => x.amount), inbox: (ib || []).length,
+    wakala: we && wc ? { entries: we, counts: wc } : null,
+  });
+}
+
 async function sbReq(deps: Deps, path: string, init: RequestInit = {}, key?: string) {
   const k = key || deps.env.SUPABASE_SERVICE_ROLE_KEY!;
   return deps.fetch(deps.env.SUPABASE_URL! + path, { ...init, headers: { apikey: k, authorization: "Bearer " + k, "content-type": "application/json", ...(init.headers || {}) } });
@@ -127,6 +181,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (!lr.ok) return json({ ok: false, error: "log_" + lr.status }, 500);
   const rows: Row[] = await lr.json(); const breaks: Brk[] = br.ok ? await br.json() : []; const st: any[] = sr.ok ? await sr.json() : [];
   const plan = planReminders(now, rows, breaks, Number(st[0] && st[0].break_minutes) || 30);
+  const nm = await nightlyMsg(deps, now); if (nm) plan.push(nm);
   if (!plan.length) return json({ ok: true, due: 0, sent: 0 });
   const keys = plan.map((m) => m.key);
   const dr = await sbReq(deps, "/rest/v1/push_sent?select=key&key=in.(" + keys.map((x) => '"' + x.replace(/"/g, "") + '"').join(",") + ")");
