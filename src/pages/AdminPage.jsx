@@ -2862,7 +2862,7 @@ function ManagersTab(){
     }catch(e){ flash(false,"✗ "+String(e.message||e)); setList([]); }
   }
   useEffect(()=>{ load(); },[]);
-  const MSG={not_owner:"Ni mmiliki tu anaweza kuongeza meneja. / Only the owner can add a manager.",bad_email:"Andika email sahihi. / Enter a valid email.",no_user:"Email hii haijatengenezwa bado. Fanya hatua 1 na 2 hapo juu kwenye Supabase kwanza. / That email has no sign-in yet. Do steps 1 and 2 above in Supabase first.",is_you:"Huwezi kujiongeza mwenyewe kama meneja. / You cannot add yourself as manager."};
+  const MSG={not_owner:"Ni mmiliki tu anaweza kuongeza meneja. / Only the owner can add a manager.",bad_email:"Andika email sahihi. / Enter a valid email.",is_owner:"Huyu tayari ni mmiliki — hawezi kuwa meneja. / This person is already an owner, so they cannot be a manager.",no_user:"Email hii haijatengenezwa bado. Fanya hatua 1 na 2 hapo juu kwenye Supabase kwanza. / That email has no sign-in yet. Do steps 1 and 2 above in Supabase first.",is_you:"Huwezi kujiongeza mwenyewe kama meneja. / You cannot add yourself as manager."};
   async function add(){
     if(busy||!em.trim()) return; setBusy(true);
     try{ const supabase=await sb(); const {data,error}=await supabase.rpc("manager_add",{p_email:em.trim(),p_name:nm.trim()||null}); if(error) throw error;
