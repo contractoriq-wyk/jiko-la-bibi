@@ -66,6 +66,7 @@ export default function CheckoutModal({ onClose }) {
   useEffect(() => { if (dl.ready && !dl.on && form.service === "delivery") setForm((f) => ({ ...f, service: "pickup", deliveryZone: "", deliveryFee: 0 })); }, [dl, form.service]);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const [snap, setSnap] = useState(null);   // what was ordered, kept for the confirmation screen (the cart is emptied on send)
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -83,7 +84,8 @@ export default function CheckoutModal({ onClose }) {
     window.open(link, "_blank");
     // 2) Save to DB in background (never blocks the order)
     backgroundSaveOrder(cart, total, form);
-    // 3) Show confirmation
+    // 3) Show confirmation (keep a copy of what was ordered + the link, in case WhatsApp did not open)
+    setSnap({ lines: cart, total, fee: form.service === "delivery" ? (Number(form.deliveryFee) || 0) : 0, link, service: form.service });
     setSent(true);
     saveLastOrder(cart);   // powers "Order Again" on the home screen
     clearCart();
@@ -124,6 +126,42 @@ export default function CheckoutModal({ onClose }) {
                 ? "Oda yako imetumwa WhatsApp!"
                 : "Your order was sent on WhatsApp!"}
             </p>
+            {snap && (
+              <div className="mx-auto mt-4 max-w-sm rounded-xl border border-navy/10 bg-white p-3 text-left" aria-label={lang === "sw" ? "Muhtasari wa oda yako" : "Your order summary"}>
+                {snap.lines.map((l, i) => {
+                  const sub = [l.sizeLabel?.[lang], l.choiceLabel?.[lang]].filter(Boolean).join(" · ");
+                  return (
+                    <div key={i} className="flex justify-between gap-2 text-sm text-navy">
+                      <span>{l.name[lang]}{sub && <span className="text-navy/75"> · {sub}</span>} ×{l.qty}</span>
+                      <span className="shrink-0">{formatMoney((Number(l.unitPrice) || 0) * (Number(l.qty) || 1))}</span>
+                    </div>
+                  );
+                })}
+                {snap.fee > 0 && (
+                  <div className="mt-1 flex justify-between gap-2 text-xs text-navy/75">
+                    <span>{lang === "sw" ? "Ada ya kuleta (unalipa dereva)" : "Delivery fee (you pay the rider)"}</span><span>{formatMoney(snap.fee)}</span>
+                  </div>
+                )}
+                <div className="mt-2 flex justify-between border-t border-navy/10 pt-2 text-sm font-bold text-navy">
+                  <span>{lang === "sw" ? "Jumla" : "Total"}</span><span>{formatMoney(Number(snap.total) + snap.fee)}</span>
+                </div>
+              </div>
+            )}
+            <p className="mt-3 text-sm font-semibold text-navy">
+              {lang === "sw"
+                ? "Oda inakamilika mara tu tutakapokujibu kwenye WhatsApp. Kama WhatsApp haikufunguka, gusa kitufe hapa chini."
+                : "Your order is confirmed once we reply on WhatsApp. If WhatsApp did not open, tap the button below."}
+            </p>
+            {snap && (
+              <div className="mx-auto mt-3 flex max-w-sm flex-col gap-2 sm:flex-row">
+                <a href={snap.link} target="_blank" rel="noopener noreferrer" className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-[#1a7f3c] px-4 py-2 text-sm font-bold text-white">
+                  <WhatsAppIcon /> {lang === "sw" ? "Fungua WhatsApp tena" : "Open WhatsApp again"}
+                </a>
+                <a href={"tel:+" + business.whatsapp} className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full border-2 border-navy px-4 py-2 text-sm font-bold text-navy">
+                  📞 {lang === "sw" ? "Piga simu" : "Call us"}
+                </a>
+              </div>
+            )}
             <p className="mt-2 text-sm text-navy/70">
               {lang === "sw"
                 ? `Scan QR code au ingiza Lipa Namba ${business.lipaNamba} — ${business.lipaName}. Tutakuthibitishia mapema.`
