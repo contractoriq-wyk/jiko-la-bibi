@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-110 · 22 Dec 2026, Muhtasari wa usiku";
+const APP_VERSION = "V4.0-113 · 22 Dec 2026, Meneja (Manager)";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1011,7 +1011,7 @@ function OrderAlert({orders,onOpen}){
   );
 }
 
-function QuickLook({onGoTo}){
+function QuickLook({onGoTo,limited=false}){
   const {t}=useT();
   const {orders=[],stock={}}=useAdmin();
   const [live,setLive]=useState(null);        // names on shift now (null = unknown)
@@ -1053,10 +1053,10 @@ function QuickLook({onGoTo}){
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
         {tile(t.gr,live===null?"–":live.length,"👥 KAZINI SASA / ON SHIFT",live===null?"Hakuna tataarifa / no data":(live.length?live.slice(0,3).join(", ")+(live.length>3?" +"+(live.length-3):""):"Hakuna aliyeingia / nobody clocked in")+(open>0?" · ⚠ "+open+" hakutoka":""),"mahudhurio")}
         {tile(pending>0?t.rd:t.gr,pending,"⏳ ODA ZINAZOSUBIRI / ORDERS WAITING",pending>0?"Bonyeza kuona / tap to see":"Hakuna — safi / none — all clear","maagizo")}
-        {tile(soldOut>0?t.gold:t.gr,soldOut,"⚠️ ZIMEISHA / SOLD OUT",soldOut>0?"Bidhaa zilizowekwa IMEISHA / items marked sold out":"Hakuna kilichoisha / nothing sold out","menu")}
-        {tile(rate>0?t.gold:t.gr,rate===null?"–":rate,"⭐ MAONI MAPYA / NEW FEEDBACK",rate>0?"Wateja wametoa maoni — hesabu pointi / customers left ratings":"Hakuna mapya / nothing new","pointi")}
+        {!limited&&tile(soldOut>0?t.gold:t.gr,soldOut,"⚠️ ZIMEISHA / SOLD OUT",soldOut>0?"Bidhaa zilizowekwa IMEISHA / items marked sold out":"Hakuna kilichoisha / nothing sold out","menu")}
+        {!limited&&tile(rate>0?t.gold:t.gr,rate===null?"–":rate,"⭐ MAONI MAPYA / NEW FEEDBACK",rate>0?"Wateja wametoa maoni — hesabu pointi / customers left ratings":"Hakuna mapya / nothing new","pointi")}
       </div>
-      {fest&&<button onClick={()=>onGoTo("tovuti")} style={{display:"block",width:"100%",textAlign:"left",cursor:"pointer",marginTop:8,background:fest.colors[0]+"18",border:"1.5px solid "+fest.colors[0]+"88",borderRadius:14,padding:"10px 12px",fontFamily:"sans-serif",color:t.text}}>
+      {fest&&!limited&&<button onClick={()=>onGoTo("tovuti")} style={{display:"block",width:"100%",textAlign:"left",cursor:"pointer",marginTop:8,background:fest.colors[0]+"18",border:"1.5px solid "+fest.colors[0]+"88",borderRadius:14,padding:"10px 12px",fontFamily:"sans-serif",color:t.text}}>
         <div style={{fontSize:10,fontWeight:800,letterSpacing:".6px",color:t.gold}}>🎉 SIKUKUU / FESTIVAL</div>
         <div style={{fontSize:13.5,fontWeight:800,marginTop:2}}>{fest.hat} {fest.sw} — {fest.onDay?"leo! / today!":"siku "+fest.daysLeft+" / "+fest.daysLeft+" day"+(fest.daysLeft>1?"s":"")}</div>
         <div style={{fontSize:11,color:t.dim2,marginTop:2}}>Zawadi ya sikukuu / Free gift: <b style={{color:offerOn?t.gr:t.dim2}}>{offerOn===null?"?":(offerOn?"IMEWASHWA / ON":"IMEZIMWA / OFF")}</b> · gusa kubadilisha / tap to change</div>
@@ -1291,7 +1291,7 @@ function LeoTab({onGoTo,flags=[]}) {
 function BurudaniWrap(){const {t}=useT();return <BurudaniAdmin t={t}/>;}
 function MusicWrap(){const {t}=useT();return <MusicDJ t={t}/>;}
 function KikashaWrap(){const {t,dark}=useT();return <Kikasha t={t} fmt={fmt} dark={dark}/>;}
-function IngizaTab() {
+function IngizaTab({mgr=false}) {
   const {t} = useT();
   const {prices,recordSale,recordCost,allCosts,deleteCost,updateCost,customItems,menuEdits={},menuSections={},menuOrder={}} = useAdmin();
   const [mode,setMode]=useState("sale");
@@ -1364,9 +1364,9 @@ function IngizaTab() {
         <input type="date" value={date} onChange={e=>setDate(e.target.value)} style={{...inp,border:"2px solid "+(isToday?t.gr:t.gold),fontWeight:700,fontSize:14,marginBottom:0,display:"block",minWidth:0,maxWidth:"100%",WebkitAppearance:"none",appearance:"none",minHeight:44}}/>
         {!isToday&&<p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.gold,marginTop:5,marginBottom:0}}>Entering data for: {date}</p>}
       </Card>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,margin:"10px 0"}}>
+      <div style={{display:"grid",gridTemplateColumns:mgr?"1fr":"1fr 1fr",gap:8,margin:"10px 0"}}>
         <button onClick={()=>setMode("sale")} style={{padding:12,borderRadius:12,border:"2px solid "+(mode==="sale"?t.gr:t.border),background:mode==="sale"?t.gr+"18":"transparent",color:mode==="sale"?t.gr:t.dim2,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Sales / Mauzo</button>
-        <button onClick={()=>setMode("cost")} style={{padding:12,borderRadius:12,border:"2px solid "+(mode==="cost"?t.rd:t.border),background:mode==="cost"?t.rd+"18":"transparent",color:mode==="cost"?t.rd:t.dim2,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Expense / Gharama</button>
+        {!mgr&&<button onClick={()=>setMode("cost")} style={{padding:12,borderRadius:12,border:"2px solid "+(mode==="cost"?t.rd:t.border),background:mode==="cost"?t.rd+"18":"transparent",color:mode==="cost"?t.rd:t.dim2,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Expense / Gharama</button>}
       </div>
       {mode==="sale"&&(
         <Card fold={"ing-item"} style={{padding:"1rem"}}>
@@ -1404,7 +1404,7 @@ function IngizaTab() {
           </div>}
         </Card>
       )}
-      {mode==="cost"&&(
+      {mode==="cost"&&!mgr&&(
         <Card fold={"ing-cost"} foldDef={false} style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>Record Expense / Ingiza Matumizi</p>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginBottom:8}}>
@@ -1425,7 +1425,7 @@ function IngizaTab() {
           </button>
         </Card>
       )}
-      {recentCosts.length>0&&<Card fold={"ing-recent"} foldDef={false} style={{padding:"1rem",marginTop:10}}>
+      {!mgr&&recentCosts.length>0&&<Card fold={"ing-recent"} foldDef={false} style={{padding:"1rem",marginTop:10}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Expenses for {date} — Tap ✏️ to edit</p>
         {recentCosts.map((c,i)=><CostRow key={c.id||i} cost={c} onEdit={setEditRec} i={i}/>)}
       </Card>}
@@ -2212,6 +2212,13 @@ function PointsTab(){
     catch(e){ flash(false,"✗ "+String(e.message||e)); }
     setBusy(false);
   }
+  async function togglePublic(r){
+    setBusy(true);
+    try{ const supabase=await sb(); const next=!r.public_ok; const {error}=await supabase.from("service_ratings").update({public_ok:next}).eq("id",r.id); if(error) throw error;
+      setRat(arr=>arr.map(x=>x.id===r.id?{...x,public_ok:next}:x)); flash(true,next?"✓ Itaonekana kwenye tovuti / Now showing on the website":"✓ Imefichwa kwenye tovuti / Hidden from the website"); }
+    catch(e){ const m=String(e.message||e); flash(false,/public_ok|schema cache|column/i.test(m)?"✗ Endesha SQL ya maoni kwenye Supabase kwanza / Run the reviews SQL in Supabase first":"✗ "+m); }
+    setBusy(false);
+  }
   async function payBonus(b){
     if(b.est<=0) return;
     if(!window.confirm("Weka alama kuwa umemlipa "+b.s.name+" "+money(b.est)+"? / Mark "+money(b.est)+" as paid to "+b.s.name+"?")) return;
@@ -2306,6 +2313,18 @@ function PointsTab(){
             {list.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna aliyechagua bado. / None selected yet.</p>}
             {list.map(([k,c])=><div key={k} style={{display:"flex",alignItems:"center",gap:6,fontFamily:"sans-serif",fontSize:12,color:t.text,marginBottom:4}}><span style={{width:84}}>{k}</span><div style={{flex:1,height:10,borderRadius:5,background:t.border}}><div style={{width:(c/mx*100)+"%",height:10,borderRadius:5,background:t.gold}}/></div><b style={{width:22,textAlign:"right"}}>{c}</b></div>)}
           </>}
+        </Card>); })()}
+
+      {(()=>{ const cand=(rat||[]).filter(r=>r.stars>=4&&r.comment&&String(r.comment).trim()).slice(0,12); const shown=cand.filter(r=>r.public_ok).length; return (
+        <Card fold={"pt-web"} foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
+          {head("🌐 MAONI KWENYE TOVUTI / REVIEWS ON WEBSITE"+(shown?" · "+shown:""))}
+          <p style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim2,lineHeight:1.45,margin:"0 0 8px"}}>Chagua maoni mazuri (nyota 4–5) yaonekane kwenye ukurasa wa mbele. Hayaonyeshi jina la mteja wala la mfanyakazi isipokuwa liko ndani ya maneno. Hakuna linalotoka bila wewe kuchagua. / Pick good (4–5★) comments to show on the home page. No customer name is shown; no review appears unless you choose it.</p>
+          {cand.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna maoni mazuri yenye maneno. / No good comments with text yet.</p>}
+          {cand.map((r,i)=>(
+            <div key={r.id} style={{padding:"8px 0",borderTop:i?"1px solid "+t.border+"55":"none"}}>
+              <div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.45,overflowWrap:"anywhere"}}><b style={{color:t.gold,letterSpacing:1}}>{stars(r.stars)}</b> “{r.comment}”</div>
+              <button type="button" disabled={busy} aria-pressed={!!r.public_ok} onClick={()=>togglePublic(r)} style={{...pill(!!r.public_ok,t.gr),minHeight:44,marginTop:6,opacity:busy?.6:1}}>{r.public_ok?"✓ Inaonekana kwenye tovuti (gusa kuficha) / Showing — tap to hide":"🌐 Onyesha kwenye tovuti / Show on website"}</button>
+            </div>))}
         </Card>); })()}
 
       <Card fold={"pt-qr"} foldDef={false} style={{padding:"12px 14px",marginBottom:12}}>
@@ -2799,6 +2818,170 @@ function WakalaTab(){
         <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 6px",lineHeight:1.5}}>Kabla ya kuweka mtaji mkubwa, uliza Vodacom (M-Pesa), Tigo, Airtel na Halotel. Andika majibu. / Before putting in big capital, ask Vodacom (M-Pesa), Tigo, Airtel and Halotel, and write down the answers.</p>
         {WK_ASK.map(([h,q],i)=>(<div key={i} style={{padding:"7px 0",borderBottom:i<WK_ASK.length-1?"1px solid "+t.border:"none"}}><div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:800,color:t.text}}>{i+1}. {h}</div><div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim2,lineHeight:1.5,marginTop:2}}>{q}</div></div>))}
       </Card>
+    </div>
+  );
+}
+
+/* ═══ MENEJA / MANAGER — the small, safe home a manager sees (sales, orders, inbox). The database enforces the limits too. ═══ */
+function ManagerHome({onGoTo}){
+  const {t}=useT();
+  const btn=(k,ic,sw,en)=>(<button key={k} type="button" onClick={()=>onGoTo(k)} style={{display:"flex",alignItems:"center",gap:12,width:"100%",boxSizing:"border-box",minHeight:60,textAlign:"left",cursor:"pointer",background:t.cardBg,border:t.cardBorder,borderRadius:14,padding:"10px 14px",marginBottom:8,color:t.text,fontFamily:"sans-serif"}}>
+    <span aria-hidden="true" style={{fontSize:24,flexShrink:0}}>{ic}</span>
+    <span style={{flex:1,minWidth:0}}><span style={{display:"block",fontSize:14,fontWeight:800}}>{sw}</span><span style={{display:"block",fontSize:11,color:t.dim2}}>{en}</span></span>
+    <span aria-hidden="true" style={{color:t.dim2,fontSize:18}}>›</span></button>);
+  return (
+    <div style={{padding:"1rem"}}>
+      <Card style={{padding:"12px 14px"}}>
+        <div style={{fontFamily:"sans-serif",fontSize:14,fontWeight:800,color:t.text,marginBottom:4}}>👤 Karibu, Meneja / Welcome, Manager</div>
+        <div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,lineHeight:1.5}}>Hapa unaingiza mauzo na kushughulikia oda na Kikasha. Bei, mishahara, gharama na ripoti za pesa ni za mmiliki tu. / Here you enter sales and handle orders and the inbox. Prices, pay, costs and money reports are for the owner only.</div>
+      </Card>
+      <QuickLook onGoTo={onGoTo} limited/>
+      {btn("ingiza","➕","Ingiza Mauzo","Enter a sale")}
+      {btn("maagizo","🛎️","Oda za Wateja","Customer orders")}
+      {btn("kikasha","📥","Kikasha cha Mauzo","Sales inbox")}
+    </div>
+  );
+}
+
+/* ═══ MAMENEJA / MANAGERS — owner adds or removes a manager (the person must first have a sign-in made in Supabase) ═══ */
+function ManagersTab(){
+  const {t}=useT();
+  const [list,setList]=useState(null);
+  const [setup,setSetup]=useState(false);
+  const [em,setEm]=useState(""); const [nm,setNm]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [note,setNote]=useState(null);
+  const [delK,setDelK]=useState(null);
+  const noteT=useRef(null);
+  const flash=(ok,msg)=>{ setNote({ok,msg}); clearTimeout(noteT.current); noteT.current=setTimeout(()=>setNote(null),ok?3500:10000); };
+  async function sb(){ const {supabase}=await Promise.resolve(SUPA); return supabase; }
+  async function load(){
+    try{ const supabase=await sb(); const {data,error}=await supabase.rpc("managers_list");
+      if(error){ if(/managers_list|schema cache|does not exist|PGRST202|42883/i.test(String(error.message||"")+(error.code||""))){ setSetup(true); setList([]); return; } flash(false,"✗ "+error.message); setList([]); return; }
+      setSetup(false); setList(Array.isArray(data)?data:[]);
+    }catch(e){ flash(false,"✗ "+String(e.message||e)); setList([]); }
+  }
+  useEffect(()=>{ load(); },[]);
+  const MSG={not_owner:"Ni mmiliki tu anaweza kuongeza meneja. / Only the owner can add a manager.",bad_email:"Andika email sahihi. / Enter a valid email.",no_user:"Email hii haijatengenezwa bado. Fanya hatua 1 na 2 hapo juu kwenye Supabase kwanza. / That email has no sign-in yet. Do steps 1 and 2 above in Supabase first.",is_you:"Huwezi kujiongeza mwenyewe kama meneja. / You cannot add yourself as manager."};
+  async function add(){
+    if(busy||!em.trim()) return; setBusy(true);
+    try{ const supabase=await sb(); const {data,error}=await supabase.rpc("manager_add",{p_email:em.trim(),p_name:nm.trim()||null}); if(error) throw error;
+      if(data&&data.ok){ flash(true,"✓ Meneja ameongezwa. Atumie email na neno la siri ulilotengeneza. / Manager added. Give them the email and password you made."); setEm(""); setNm(""); await load(); }
+      else flash(false,"✗ "+(MSG[data&&data.code]||"Imeshindikana / Failed")); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  async function del(x){
+    if(delK!==x.email){ setDelK(x.email); setTimeout(()=>setDelK(k=>k===x.email?null:k),4000); return; }
+    setBusy(true); setDelK(null);
+    try{ const supabase=await sb(); const {data,error}=await supabase.rpc("manager_remove",{p_email:x.email}); if(error) throw error; if(data&&data.ok){ flash(true,"✓ Meneja ameondolewa. Anakuwa mtumiaji wa kawaida; kama hutaki aingie kabisa, mfute kwenye Supabase → Authentication → Users. / Manager removed. To block sign-in completely, delete the user in Supabase → Authentication → Users."); await load(); } else flash(false,"✗ "+(MSG[data&&data.code]||"Imeshindikana")); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  const inp={width:"100%",boxSizing:"border-box",padding:"10px",minHeight:44,borderRadius:8,border:"1px solid "+t.border,background:t.inputBg||"transparent",color:t.inputColor||t.text,fontFamily:"sans-serif",fontSize:14};
+  const lab={fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,color:t.dim2,margin:"0 0 3px",display:"block"};
+  const head={fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8};
+  const p={fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.55,margin:"0 0 6px"};
+  const step=(n,sw,en)=><div style={{display:"flex",gap:8,margin:"6px 0"}}><span style={{flex:"none",width:24,height:24,borderRadius:"50%",background:t.gold,color:t.onGold||"#06132E",fontFamily:"sans-serif",fontWeight:800,fontSize:12,display:"grid",placeItems:"center"}}>{n}</span><div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.5}}>{sw}<div style={{color:t.dim2,fontSize:11}}>{en}</div></div></div>;
+  return (
+    <div style={{padding:"1rem"}}>
+      {note&&<div role="status" style={{padding:"10px 12px",borderRadius:10,marginBottom:10,background:note.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,lineHeight:1.4}}>{note.msg}</div>}
+      <Card fold="mgr-how" foldDef={false} style={{padding:"12px 14px"}}>
+        <div style={head}>📘 JINSI YA KUMUONGEZA MENEJA / HOW TO ADD A MANAGER</div>
+        {step(1,"Supabase → Authentication → Users → Add user → Create new user. Weka email yake na neno la siri imara; weka tiki 'Auto Confirm User'.","Supabase → Authentication → Users → Add user → Create new user. Use their email and a strong password; tick 'Auto Confirm User'.")}
+        {step(2,"Mpe email na neno la siri hilo. Yeye ataingia Msimamizi kwa kubonyeza 'Email' chini ya PIN.","Give them that email and password. They sign in to Msimamizi with the 'Email' link under the PIN pad.")}
+        {step(3,"Andika email hiyo hapa chini, bonyeza Ongeza.","Type that email below and press Add.")}
+        <p style={{...p,color:t.dim2,fontSize:11,marginTop:8}}>Neno la siri usiliandike kwenye gumzo wala hapa. / Never type the password into chat or into this app.</p>
+      </Card>
+      <Card fold="mgr-can" foldDef={false} style={{padding:"12px 14px"}}>
+        <div style={head}>🔒 MENEJA ANAWEZA NINI / WHAT A MANAGER CAN DO</div>
+        <p style={p}>✅ Kuingiza mauzo · kushughulikia oda za wateja · Kikasha · kuona waliopo kazini. / Enter sales, work customer orders and the inbox, see who is on shift.</p>
+        <p style={p}>🚫 Hawezi kuona mishahara, gharama, faida, Wakala, Mshauri, mabadiliko, wala kubadilisha bei, menyu au mipangilio. Hawezi kufuta wala kubadilisha mauzo. Hii inazuiwa na hifadhidata yenyewe, si skrini tu. / Cannot see pay, costs, profit, Wakala, the AI advisor or the change log, and cannot change prices, menu or settings. Cannot edit or delete sales. The database enforces this, not just the screen.</p>
+      </Card>
+      <Card style={{padding:"12px 14px"}}>
+        <div style={head}>👥 MAMENEJA WALIOPO / CURRENT MANAGERS</div>
+        {setup&&<p style={{...p,color:t.dim2}}>Bado haijawashwa. Endesha SQL ya Meneja kwenye Supabase mara moja (nimekupa kwenye gumzo). / Not switched on yet. Run the Manager SQL in Supabase once (I gave it in chat).</p>}
+        {list===null&&<p style={{...p,color:t.dim2}}>Inapakia… / Loading…</p>}
+        {list&&!setup&&list.length===0&&<p style={{...p,color:t.dim2}}>Hakuna meneja bado. / No managers yet.</p>}
+        {list&&list.map(x=>(<div key={x.email} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border+"55"}}>
+          <div style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,color:t.text,overflowWrap:"anywhere"}}><b>{x.name||x.email.split("@")[0]}</b><div style={{fontSize:11,color:t.dim2}}>{x.email}</div></div>
+          <button type="button" disabled={busy} onClick={()=>del(x)} style={{flexShrink:0,minHeight:44,padding:"0 12px",borderRadius:10,border:"1px solid "+(delK===x.email?t.rd:t.border),background:delK===x.email?t.rd+"22":"transparent",color:t.text,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>{delK===x.email?"Gusa tena kufuta / Tap again":"🗑️ Ondoa / Remove"}</button>
+        </div>))}
+      </Card>
+      {!setup&&<Card style={{padding:"12px 14px"}}>
+        <div style={head}>➕ ONGEZA MENEJA / ADD A MANAGER</div>
+        <label style={lab} htmlFor="mg-em">Email yake / Their email</label>
+        <input id="mg-em" type="email" inputMode="email" autoComplete="off" value={em} onChange={e=>setEm(e.target.value)} placeholder="meneja@example.com" style={{...inp,marginBottom:8}}/>
+        <label style={lab} htmlFor="mg-nm">Jina (si lazima) / Name (optional)</label>
+        <input id="mg-nm" type="text" value={nm} onChange={e=>setNm(e.target.value)} placeholder="Juma" style={{...inp,marginBottom:10}}/>
+        <button type="button" disabled={busy||!em.trim()} onClick={add} style={{width:"100%",minHeight:48,borderRadius:12,border:"none",background:t.gold,color:t.onGold||"#06132E",fontFamily:"sans-serif",fontSize:14,fontWeight:800,cursor:"pointer",opacity:(busy||!em.trim())?.5:1}}>➕ Ongeza / Add</button>
+      </Card>}
+    </div>
+  );
+}
+
+/* ═══ MABADILIKO / CHANGE LOG — who added, changed or deleted important records (filled by the database itself; owner-only) ═══ */
+const CL_GROUPS=[
+  {k:"all",   sw:"Zote",            en:"All",       t:null},
+  {k:"money", sw:"Mauzo na gharama", en:"Sales & costs", t:["sales","daily_costs","item_costs","monthly_overheads"]},
+  {k:"menu",  sw:"Bei na menyu",    en:"Prices & menu", t:["price_overrides","stock_status","stock_quantities","menu_item_edits","custom_menu_items","menu_sections","popular_dishes","site_offers"]},
+  {k:"staff", sw:"Wafanyakazi",     en:"Staff",     t:["staff_members","staff_warnings","staff_points","attendance_log","attendance_settings","signed_contracts","points_settings","job_applicants","service_ratings"]},
+  {k:"wakala",sw:"Wakala",          en:"Wakala",    t:["wakala_entries","wakala_counts","wakala_cfg"]},
+  {k:"set",   sw:"Mipangilio",      en:"Settings",  t:["business_settings","site_flags","customer_orders"]},
+];
+const CL_TBL={sales:"Mauzo",daily_costs:"Gharama",item_costs:"Gharama ya bidhaa",monthly_overheads:"Gharama za mwezi",price_overrides:"Bei",stock_status:"Imeisha/ipo",stock_quantities:"Stoo",menu_item_edits:"Menyu",custom_menu_items:"Bidhaa ya menyu",menu_sections:"Sehemu za menyu",popular_dishes:"Vipendwa",site_offers:"Ofa",site_flags:"Mipangilio ya tovuti",staff_members:"Mfanyakazi",staff_warnings:"Onyo",staff_points:"Pointi",attendance_log:"Mahudhurio",attendance_settings:"Mipangilio ya mahudhurio",signed_contracts:"Mkataba",business_settings:"Mipangilio ya biashara",points_settings:"Mipangilio ya pointi",wakala_entries:"Wakala (rekodi)",wakala_counts:"Wakala (hesabu)",wakala_cfg:"Wakala (kubadili /kazi)",customer_orders:"Oda ya mteja",job_applicants:"Mwombaji kazi",service_ratings:"Maoni"};
+const CL_COL={price:"Bei",total_price:"Jumla",unit_price:"Bei",qty:"Idadi",item_name:"Bidhaa",name:"Jina",sw:"Jina",en:"Name",salary:"Mshahara",amount:"Kiasi",note:"Maelezo",notes:"Maelezo",out_of_stock:"Imeisha",hidden:"Imefichwa",active:"Inatumika",ph:"Picha",em:"Alama",kind:"Aina",day:"Siku",network:"Mtandao",kazi_on:"/kazi imewashwa",status:"Hali",stars:"Nyota",comment:"Maoni",public_ok:"Onyesha tovuti",total:"Jumla",service:"Huduma",cash:"Taslimu",bank:"Benki",mpesa:"M-Pesa",tigo:"Tigo",airtel:"Airtel",halo:"Halo",cost_date:"Siku",sale_date:"Siku",item_id:"Bidhaa",bonus_pct:"Bonasi %",nightly_on:"Muhtasari wa usiku",break_minutes:"Mapumziko (dak)"};
+const clVal=v=>{ const x=String(v==null?"":v); if(x==="true") return "ndiyo"; if(x==="false") return "hapana"; if(x===""||x==="null") return "—"; return /^\d{5,}$/.test(x)?Number(x).toLocaleString("en-US"):x; };
+function ChangeLogTab(){
+  const {t}=useT();
+  const [rows,setRows]=useState(null);
+  const [setup,setSetup]=useState(false);
+  const [err,setErr]=useState("");
+  const [grp,setGrp]=useState("all");
+  const [lim,setLim]=useState(100);
+  async function load(n){
+    setErr("");
+    try{
+      const {supabase}=await Promise.resolve(SUPA);
+      const g=CL_GROUPS.find(x=>x.k===grp);
+      let q=supabase.from("audit_log").select("*").order("at",{ascending:false}).limit(n);
+      if(g&&g.t) q=q.in("tbl",g.t);
+      const {data,error}=await q;
+      if(error){ const m=String(error.message||"")+(error.code||""); if(/audit_log|schema cache|does not exist|42P01|PGRST205/i.test(m)){ setSetup(true); setRows([]); return; } setErr(String(error.message||error)); setRows([]); return; }
+      setSetup(false); setRows(data||[]);
+    }catch(e){ setErr(String(e.message||e)); setRows([]); }
+  }
+  useEffect(()=>{ setRows(null); load(lim); },[grp,lim]);
+  const pill=(on,c)=>({fontFamily:"sans-serif",fontSize:12,fontWeight:700,padding:"9px 12px",minHeight:44,borderRadius:99,cursor:"pointer",border:"1px solid "+(on?c:t.border),background:on?c+"22":"transparent",color:on?t.text:t.dim2});
+  const who=a=>{ const x=String(a||""); return x.includes("@")?x.split("@")[0]:x||"—"; };
+  const OP={insert:["➕","Imeongezwa"],update:["✏️","Imebadilishwa"],delete:["🗑️","Imefutwa"]};
+  const describe=r=>{
+    if(PRES) return "";
+    const sm=r.summary||{};
+    if(r.op==="update"&&sm.changes) return Object.entries(sm.changes).map(([k,v])=>(CL_COL[k]||k)+": "+clVal(v[0])+" → "+clVal(v[1])).join(" · ")+(sm.more?" · +"+sm.more:"");
+    if(sm.row){ const e=Object.entries(sm.row).filter(([,v])=>String(v)!==""&&String(v)!=="null").slice(0,4); return e.map(([k,v])=>(CL_COL[k]||k)+": "+clVal(v)).join(" · "); }
+    return "";
+  };
+  return (
+    <div style={{padding:"1rem"}}>
+      <p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,lineHeight:1.5,margin:"0 0 10px"}}>Nani aliongeza, alibadilisha au alifuta rekodi muhimu — na lini. Mfumo wenyewe unaandika; hakuna anayeweza kufuta hapa. / Who added, changed or deleted important records, and when. The database writes this itself; nobody can edit it here.</p>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
+        {CL_GROUPS.map(g=><button key={g.k} type="button" aria-pressed={grp===g.k} onClick={()=>{ setLim(100); setGrp(g.k); }} style={pill(grp===g.k,t.gold)}>{g.sw} / {g.en}</button>)}
+      </div>
+      {setup&&<Card style={{padding:"14px"}}><div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,marginBottom:4}}>📋 Bado haijawashwa / Not switched on yet</div><div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,lineHeight:1.5}}>Endesha SQL ya Mabadiliko kwenye Supabase mara moja (nimekupa kwenye ujumbe). Baada ya hapo, kila badiliko litaonekana hapa. / Run the change-log SQL once in Supabase (I gave it in chat). After that every change shows here.</div></Card>}
+      {err&&<div role="alert" style={{fontFamily:"sans-serif",fontSize:12,color:t.rd,margin:"0 0 10px"}}>✗ {err}</div>}
+      {rows===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2}}>Inapakia… / Loading…</p>}
+      {rows&&!setup&&rows.length===0&&!err&&<Card style={{padding:"14px"}}><div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.5}}>Bado hakuna mabadiliko yaliyorekodiwa hapa. / No changes recorded here yet.</div></Card>}
+      {rows&&rows.map(r=>{ const o=OP[r.op]||["•",r.op]; const d=describe(r); return (
+        <div key={r.id} style={{padding:"9px 0",borderTop:"1px solid "+t.border+"55",fontFamily:"sans-serif"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
+            <div style={{fontSize:12.5,fontWeight:700,color:t.text,minWidth:0,overflowWrap:"anywhere"}}><span aria-hidden="true">{o[0]}</span> {CL_TBL[r.tbl]||r.tbl} — <span>{o[1]}</span></div>
+            <div style={{fontSize:10.5,color:t.text,flexShrink:0}}><DualT a={r.at} align="right"/></div>
+          </div>
+          <div style={{fontSize:11,color:t.dim2,margin:"2px 0"}}>na / by <b style={{color:t.text}}>{who(r.actor)}</b></div>
+          {d&&<div style={{fontSize:11.5,color:t.text,lineHeight:1.5,overflowWrap:"anywhere"}}>{d}</div>}
+        </div>); })}
+      {rows&&rows.length>=lim&&<button type="button" onClick={()=>setLim(l=>l+100)} style={{...pill(false,t.gold),width:"100%",marginTop:10}}>⬇ Onyesha zaidi / Show more</button>}
     </div>
   );
 }
@@ -7035,6 +7218,8 @@ function ChuoTab() {
         <ChuoBullet title="Zaidi / More (nukta tatu)" body="Tabu za Malengo, Waajiriwa, Waombaji, Ajira, Mihuri, Wakala, Tovuti, Hifadhi na Chuo ziko hapa ili menyu isijae. Bonyeza kufungua orodha kamili. / The Malengo, Waajiriwa (Staff), Waombaji, Ajira, Mihuri (Stamps), Wakala, Tovuti (Website), Hifadhi and Chuo tabs live here to keep the main menu uncluttered. Tap to open the full list." />
         <ChuoBullet title="▸ Kadi zinakunjwa / Folding cards" body="Kwenye kila tabu ya Msimamizi, gusa kichwa cha kadi (au mshale ▸) kukunja au kufungua. Kitufe cha 'Funga zote / Fungua zote' juu ya tabu kinafanya zote kwa mara moja. Simu yako inakumbuka ulichofunga. Kadi za kila siku zinaanza wazi; za mara chache zinaanza zimefungwa. / On every Msimamizi tab, tap a card's title (or its ▸ arrow) to fold or open it. The 'Funga zote / Fungua zote' bar at the top does them all at once. Your phone remembers what you folded. Everyday cards start open; rarely used ones start closed." />
         <ChuoBullet title="🏠 Rudi kwenye tovuti / Back to the website" body="Kurasa za wafanyakazi (/kazi, /mauzo), Maoni na Ajira zina kitufe cha '🏠 Rudi kwenye tovuti' juu (na chini kwenye /kazi) kinachorudisha kwenye ukurasa mkuu wa jikolabibijjj.com. / The staff pages (/kazi, /mauzo), Maoni and Ajira have a '🏠 Back to website' button at the top (and bottom on /kazi) that returns to the jikolabibijjj.com home page." />
+        <ChuoBullet title="📋 Mabadiliko / Change Log" body="Zaidi → Mabadiliko: orodha ya nani aliongeza, alibadilisha au alifuta mauzo, gharama, bei, menyu, wafanyakazi na Wakala — na lini. Mfumo wenyewe unaandika, hakuna anayeweza kuifuta. Chagua kundi juu kupunguza orodha. / More → Change Log: who added, changed or deleted sales, costs, prices, menu, staff and Wakala, and when. The database writes it; nobody can delete from it."/>
+        <ChuoBullet title="👤 Mameneja / Managers" body="Zaidi → Mameneja: mpe msaidizi wako kuingia na email na neno lake la siri. Anaona tu Leo (wafanyakazi walio kazini + oda), Ingiza mauzo, Kikasha na Oda — hana pesa, faida, mishahara, bei wala mipangilio, na hawezi kubadilisha mauzo. Wewe ndiye unayetengeneza akaunti yake Supabase; usiandike neno lake la siri popote. / More → Managers: let a helper sign in with their own email and password. They only see Today (who is on shift + orders), Enter sales, Inbox and Orders — no money, profit, pay, prices or settings, and they cannot edit sales. You create their account in Supabase; never write their password anywhere."/>
         <ChuoBullet title="Back / Rudi" body="Juu kushoto — kinarudisha kwenye tovuti kuu ya wateja bila kutoka Msimamizi kabisa. / Top-left — returns to the main customer-facing website without fully exiting Msimamizi." />
         <ChuoBullet title="Exit / Toka" body="Kinafunga kikao cha Msimamizi kabisa — utahitaji PIN tena kuingia. / Fully closes the Msimamizi session — you'll need the PIN again to re-enter." />
       </ChuoSection>
@@ -7067,7 +7252,18 @@ export default function AdminPage({onExit}) {
   useEffect(()=>{ if(!uid||favSynced.current||!rootSales||rootSales.length<1) return; favSynced.current=true; syncFavorites(rootSales,rootCustom); },[uid,rootSales]);
   const [emailMode,setEmailMode]=useState(false);
   const [authed,setAuthed]=useState(false);
-  const [tab,setTab]=useState("leo");
+  const [tabRaw,setTab]=useState("leo");
+  // Who is signed in: "manager" gets a small, safe set of screens; anyone else (or if the check fails) is the owner exactly as before.
+  const [role,setRole]=useState(null);
+  const isMgr=role==="manager";
+  const MGR_TABS=["leo","ingiza","kikasha","maagizo"];
+  const tab=isMgr&&!MGR_TABS.includes(tabRaw)?"leo":tabRaw;
+  useEffect(()=>{
+    if(!uid){ setRole(null); return undefined; }
+    let live=true; const tm=setTimeout(()=>{ if(live) setRole(r=>r||"owner"); },4000);
+    (async()=>{ try{ const {supabase}=await Promise.resolve(SUPA); const {data,error}=await supabase.rpc("my_role"); if(live) setRole(!error&&data==="manager"?"manager":"owner"); }catch(e){ if(live) setRole("owner"); } })();
+    return ()=>{ live=false; clearTimeout(tm); };
+  },[uid]);
   // new job applicants (Waombaji) — pulse the More button so you notice them
   useEffect(()=>{ if(!uid||tab==="waombaji") return; let off=false; (async()=>{ try{ const {supabase}=await Promise.resolve(SUPA); if(!supabase) return; const {count,error}=await supabase.from("job_applicants").select("id",{count:"exact",head:true}).eq("status","new"); if(!off&&!error&&typeof count==="number") setNewApps(count); }catch{} })(); return ()=>{off=true;}; },[uid,tab]);
   const [dark,setDark]=useState(()=>localStorage.getItem("jiko-theme")==="dark");
@@ -7101,6 +7297,8 @@ export default function AdminPage({onExit}) {
     {key:"malipo", icon:"ti-cash", label:"Malipo", sub:"Staff Pay"},
     {key:"mihuri", icon:"ti-star", label:"Mihuri", sub:"Stamps"},
     {key:"wakala", icon:"ti-coin", label:"Wakala", sub:"Digital Money"},
+    {key:"mabadiliko", icon:"ti-history", label:"Mabadiliko", sub:"Change Log"},
+    {key:"mameneja", icon:"ti-user-shield", label:"Mameneja", sub:"Managers"},
     {key:"tovuti", icon:"ti-world", label:"Tovuti", sub:"Website"},
     {key:"backup", icon:"ti-cloud-download",  label:"Hifadhi", sub:"Backup"},
     {key:"chuo", icon:"ti-school", label:"Chuo", sub:"Training"},
@@ -7121,8 +7319,8 @@ export default function AdminPage({onExit}) {
     return ()=>{ alive=false; document.removeEventListener("visibilitychange",vis); };
   },[session&&session.user&&session.user.id]);
   const mainList=(()=>{ const known=new Set(BASE_TABS.map(x=>x.key)); const base=Array.isArray(mainKeys)?mainKeys.filter(k=>known.has(k)):DEF_PRIMARY.map(x=>x.key); const uniq=[...new Set(base)]; if(!uniq.includes("leo")) uniq.unshift("leo"); return uniq.slice(0,MAX_MAIN); })();
-  const PRIMARY_TABS=mainList.map(k=>BASE_TABS.find(x=>x.key===k));
-  const MORE_TABS=BASE_TABS.filter(x=>!mainList.includes(x.key));
+  const PRIMARY_TABS=isMgr?BASE_TABS.filter(x=>MGR_TABS.includes(x.key)):mainList.map(k=>BASE_TABS.find(x=>x.key===k));
+  const MORE_TABS=isMgr?[]:BASE_TABS.filter(x=>!mainList.includes(x.key));
   const [arrange,setArrange]=useState(false);
   async function saveMain(keys){
     setMainKeys(keys); try{ localStorage.setItem("jiko-tab-main",JSON.stringify(keys)); }catch{}
@@ -7155,7 +7353,7 @@ export default function AdminPage({onExit}) {
   // With Supabase connected: staff sign in with email + password (the session is remembered on the device).
   // Without it (local/dev): fall back to the old PIN screen.
   const locked = authEnabled ? !session : !authed;
-  if(authEnabled && !authReady) return (
+  if((authEnabled && !authReady)||(authEnabled && session && role===null)) return (
     <ThemeCtx.Provider value={{t,dark,toggle,presenterMode,togglePresenter}}>
       <div style={{minHeight:"100vh",background:t.pinBg,display:"flex",alignItems:"center",justifyContent:"center",color:"rgba(255,255,255,0.6)",fontFamily:"sans-serif",fontSize:13}}>Inapakia… / Loading…</div>
     </ThemeCtx.Provider>
@@ -7189,7 +7387,7 @@ export default function AdminPage({onExit}) {
               <i className={"ti "+(presenterMode?"ti-eye-off":"ti-eye")} style={{fontSize:14}}/>{presenterMode?"Presenter":""}
             </button>
             <ThemeToggle/>
-            <button onClick={()=>setTab("backup")} style={{background:"none",border:"none",color:t.dim,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,padding:"4px 6px",display:"flex",alignItems:"center",gap:3}} title="Backup"><i className="ti ti-cloud-download" style={{fontSize:14}}/></button>
+            {!isMgr&&<button onClick={()=>setTab("backup")} style={{background:"none",border:"none",color:t.dim,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,padding:"4px 6px",display:"flex",alignItems:"center",gap:3}} title="Backup"><i className="ti ti-cloud-download" style={{fontSize:14}}/></button>}
             <button onClick={()=>{ if(authEnabled) signOut(); else setAuthed(false); }} title="Toka / Sign out" aria-label="Toka / Sign out" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,display:"flex",alignItems:"center",gap:3,padding:"4px 6px"}}><i className="ti ti-logout" style={{fontSize:15}}/><span className="adm-bk">Exit</span></button>
           </div>
         </div>
@@ -7202,12 +7400,12 @@ export default function AdminPage({onExit}) {
             <span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:tab===tb.key?t.gold:t.text,whiteSpace:"nowrap"}}>{tb.label}</span>
             <span style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:600,color:tab===tb.key?t.gold:t.dim,whiteSpace:"nowrap"}}>{tb.sub}</span>
           </button>)}
-          <button onClick={()=>setShowMore(true)} aria-label="Zaidi / More" style={{position:"sticky",right:0,marginLeft:"auto",zIndex:3,flex:"0 0 auto",padding:"8px 12px",border:"none",background:t.tabBar,boxShadow:"-10px 0 10px -6px rgba(0,0,0,0.22)",cursor:"pointer",borderBottom:activeIsMore?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:56,transition:"all 0.2s"}}>
+          {!isMgr&&<button onClick={()=>setShowMore(true)} aria-label="Zaidi / More" style={{position:"sticky",right:0,marginLeft:"auto",zIndex:3,flex:"0 0 auto",padding:"8px 12px",border:"none",background:t.tabBar,boxShadow:"-10px 0 10px -6px rgba(0,0,0,0.22)",cursor:"pointer",borderBottom:activeIsMore?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:56,transition:"all 0.2s"}}>
             {newApps>0&&!activeIsMore&&<span className="jiko-pulse" aria-label="new applicants" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:"#ffb300",boxShadow:"0 0 8px 2px #ffb300"}}/>}
             <i className="ti ti-dots" style={{fontSize:17,color:activeIsMore?t.gold:t.dim2}}/>
             <span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:activeIsMore?t.gold:t.text,whiteSpace:"nowrap"}}>{activeIsMore ? (MORE_TABS.find(tb=>tb.key===tab)||{}).label : "Zaidi"}</span>
             <span style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:600,color:activeIsMore?t.gold:t.dim,whiteSpace:"nowrap"}}>More</span>
-          </button>
+          </button>}
         </div>
         {showMore && (
           <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.7)",zIndex:200,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={e=>{if(e.target===e.currentTarget){setShowMore(false);setArrange(false);}}}>
@@ -7243,8 +7441,8 @@ export default function AdminPage({onExit}) {
         {uid&&<OrderAlert orders={rootOrders} onOpen={()=>setTab("maagizo")}/>}
         {uid&&<AttRequestBanner/>}
         {["leo","ingiza","ripoti","malengo","akili","waombaji","mahudhurio","pointi","malipo","mihuri","wakala","tovuti"].includes(tab)&&<FoldBar/>}
-        {tab==="leo"    &&<LeoTab onGoTo={setTab} flags={mixFlags}/>}
-        {tab==="ingiza" &&<IngizaTab/>}
+        {tab==="leo"    &&(isMgr?<ManagerHome onGoTo={k=>{ if(MGR_TABS.includes(k)) setTab(k); }}/>:<LeoTab onGoTo={setTab} flags={mixFlags}/>)}
+        {tab==="ingiza" &&<IngizaTab mgr={isMgr}/>}
         {tab==="kikasha" &&<KikashaWrap/>}
         {tab==="muziki" &&<MusicWrap/>}
         {tab==="burudani" &&<BurudaniWrap/>}
@@ -7260,6 +7458,8 @@ export default function AdminPage({onExit}) {
         {tab==="malipo" &&<PayReportTab/>}
         {tab==="mihuri" &&<StampsTab/>}
         {tab==="wakala" &&<WakalaTab/>}
+        {tab==="mabadiliko" &&<ChangeLogTab/>}
+        {tab==="mameneja" &&!isMgr&&<ManagersTab/>}
         {tab==="mshauri" &&<AdvisorTab/>}
         {tab==="tovuti" &&<StorefrontTab/>}
         {tab==="ajira" &&<AjiraTab/>}
