@@ -8,6 +8,7 @@ import { formatMoney } from "../utils/order";
 import { bizStatus } from "../lib/bizHours";
 import OpenClockCard from "./OpenClockCard";
 import { loadDelivery } from "../lib/delivery";
+import { business } from "../data/businessConfig";
 
 const GOLD = "#D4AF37", NAVY = "#0B1F45", NAVY2 = "#06132E";
 
@@ -45,12 +46,25 @@ export function OpenStrip() {
   useEffect(() => { const id = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(id); }, []);
   const open = st.open;
   return (
+    <>
     <div style={{ background:NAVY, color:"#FDF5E4", padding:"9px 14px", display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:"4px 10px", fontFamily:"sans-serif", fontSize:12, borderBottom:"1px solid rgba(212,175,55,0.25)" }}>
       <span style={{ minWidth:0 }}>📍 <b>Goba Njia Nne</b>, Dar es Salaam</span>
       <span style={{ flexShrink:0, fontWeight:700, color: open ? "#6EE7A0" : "#FFD27A" }}>
         {open ? "🔥 " + (sw ? "Tumefunguliwa hadi saa 5 usiku" : "Open until 11 PM") : "🌙 " + (sw ? "Tunafungua saa 6 mchana" : "Opens at 12 noon")}
       </span>
     </div>
+    <div style={{ background:NAVY, padding:"0 14px 10px", display:"flex", gap:8, fontFamily:"sans-serif" }}>
+      <a href={"tel:+" + business.whatsapp} aria-label={sw ? "Piga simu " + business.phoneDisplay : "Call " + business.phoneDisplay}
+        style={{ flex:1, minHeight:44, display:"flex", alignItems:"center", justifyContent:"center", gap:6, borderRadius:99, border:"1.5px solid " + GOLD, color:GOLD, background:"transparent", fontSize:13, fontWeight:800, textDecoration:"none" }}>
+        <span aria-hidden="true">📞</span> {sw ? "Piga Simu" : "Call"}
+      </a>
+      <a href={business.mapsLink || "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(business.shortName + " " + business.area + " " + business.city)} target="_blank" rel="noopener noreferrer"
+       
+        style={{ flex:1, minHeight:44, display:"flex", alignItems:"center", justifyContent:"center", gap:6, borderRadius:99, border:"1.5px solid " + GOLD, color:GOLD, background:"transparent", fontSize:13, fontWeight:800, textDecoration:"none" }}>
+        <span aria-hidden="true">🧭</span> {sw ? "Njia / Ramani" : "Directions"}
+      </a>
+    </div>
+    </>
   );
 }
 
@@ -94,17 +108,26 @@ export function OrderAgain() {
   const { addLine } = useCart();
   const [lines, setLines] = useState([]);
   const [added, setAdded] = useState({});
+  const [allAdded, setAllAdded] = useState(false);
   useEffect(() => { try { const r = JSON.parse(localStorage.getItem(LAST_KEY) || "[]"); if (Array.isArray(r)) setLines(r.filter(l => l && l.name && l.unitPrice)); } catch (e) {} }, []);
   if (!lines.length) return null;
   return (
     <div style={{ padding:"14px 0 4px" }}>
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, margin:"0 14px 8px" }}>
         <h2 style={{ margin:0, fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Agiza Tena" : "Order Again"}</h2>
+        <div style={{ display:"flex", gap:8, alignItems:"center", flexShrink:0 }}>
+        {lines.length > 1 && (
+          <button type="button" onClick={() => { lines.forEach(l => addLine({ ...l, qty:1 })); setAllAdded(true); setTimeout(() => setAllAdded(false), 1400); }}
+            style={{ background: allAdded ? "#2E7D32" : NAVY, color: allAdded ? "#fff" : GOLD, border:"none", borderRadius:99, padding:"7px 14px", minHeight:44, fontFamily:"sans-serif", fontSize:12, fontWeight:800, cursor:"pointer" }}>
+            {allAdded ? "✓ " + (lang === "sw" ? "Zimeongezwa" : "Added") : "+ " + (lang === "sw" ? "Weka zote" : "Add all")}
+          </button>
+        )}
         <button onClick={() => { try { localStorage.removeItem(LAST_KEY); } catch (e) {} setLines([]); }}
           aria-label={lang === "sw" ? "Futa orodha ya Agiza Tena" : "Clear Order Again list"}
           style={{ background:"transparent", border:"1px solid rgba(11,31,69,0.35)", color:"rgba(11,31,69,0.78)", borderRadius:99, padding:"7px 14px", minHeight:36, fontFamily:"sans-serif", fontSize:12, fontWeight:700, cursor:"pointer" }}>
           ✕ {lang === "sw" ? "Futa" : "Clear"}
         </button>
+        </div>
       </div>
       <div style={{ display:"flex", gap:10, overflowX:"auto", padding:"2px 14px 8px", scrollSnapType:"x proximity" }}>
         {lines.map((l, i) => {
