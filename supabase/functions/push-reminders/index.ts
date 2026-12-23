@@ -129,7 +129,11 @@ async function isAdmin(deps: Deps, jwt: string): Promise<boolean> {
     const anon = deps.env.SUPABASE_ANON_KEY!;
     const u = await deps.fetch(deps.env.SUPABASE_URL! + "/auth/v1/user", { headers: { apikey: anon, authorization: "Bearer " + jwt } }); if (!u.ok) return false;
     const r = await deps.fetch(deps.env.SUPABASE_URL! + "/rest/v1/rpc/is_admin", { method: "POST", body: "{}", headers: { apikey: anon, authorization: "Bearer " + jwt, "content-type": "application/json" } });
-    return r.ok && (await r.json()) === true;
+    if (!(r.ok && (await r.json()) === true)) return false;
+    // A limited Meneja (manager) login must never manage owner phone alerts (is_manager() missing = not set up = allow).
+    const m = await deps.fetch(deps.env.SUPABASE_URL! + "/rest/v1/rpc/is_manager", { method: "POST", body: "{}", headers: { apikey: anon, authorization: "Bearer " + jwt, "content-type": "application/json" } });
+    if (m.ok && (await m.json()) === true) return false;
+    return true;
   } catch { return false; }
 }
 
