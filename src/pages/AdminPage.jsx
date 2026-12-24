@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-114 · 23 Dec 2026, Alert opens Leo";
+const APP_VERSION = "V4.0-115 · 23 Dec 2026, Goal by date";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1051,7 +1051,7 @@ function QuickLook({onGoTo,limited=false}){
     <div style={{marginBottom:10}}>
       <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,margin:"2px 2px 6px"}}>⚡ MUHTASARI WA HARAKA / QUICK LOOK</div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-        {tile(t.gr,live===null?"–":live.length,"👥 KAZINI SASA / ON SHIFT",live===null?"Hakuna tataarifa / no data":(live.length?live.slice(0,3).join(", ")+(live.length>3?" +"+(live.length-3):""):"Hakuna aliyeingia / nobody clocked in")+(open>0?" · ⚠ "+open+" hakutoka":""),"mahudhurio")}
+        {tile(t.gr,live===null?"–":live.length,"👥 KAZINI SASA / ON SHIFT",live===null?"Hakuna tataarifa / no data":(live.length?live.slice(0,3).join(", ")+(live.length>3?" +"+(live.length-3):""):"Hakuna aliyeingia / nobody clocked in")+(open>0?" · ⚠ "+open+" amesahau kutoka / forgot":""),"mahudhurio")}
         {tile(pending>0?t.rd:t.gr,pending,"⏳ ODA ZINAZOSUBIRI / ORDERS WAITING",pending>0?"Bonyeza kuona / tap to see":"Hakuna — safi / none — all clear","maagizo")}
         {!limited&&tile(soldOut>0?t.gold:t.gr,soldOut,"⚠️ ZIMEISHA / SOLD OUT",soldOut>0?"Bidhaa zilizowekwa IMEISHA / items marked sold out":"Hakuna kilichoisha / nothing sold out","menu")}
         {!limited&&tile(rate>0?t.gold:t.gr,rate===null?"–":rate,"⭐ MAONI MAPYA / NEW FEEDBACK",rate>0?"Wateja wametoa maoni — hesabu pointi / customers left ratings":"Hakuna mapya / nothing new","pointi")}
@@ -1091,7 +1091,7 @@ function NeedsYouPanel({onGoTo}){
           supabase.from("wakala_counts").select("day,cash,mpesa,tigo,airtel,halo,bank").order("day",{ascending:false}).order("id",{ascending:false}).limit(30),
           supabase.from("staff_members").select("id,active"),
         ]);
-        if(!a.error) out.open=attShifts((a.data||[]).filter(x=>x.status!=="rejected"),Date.now()).filter(x=>x.flag==="hakutoka").length;
+        if(!a.error){ const fg=attShifts((a.data||[]).filter(x=>x.status!=="rejected"),Date.now()).filter(x=>x.flag==="hakutoka"); out.open=fg.length; out.openNames=[...new Set(fg.map(x=>(x.name||"?").split(" ")[0]))]; }
         if(!k.error) out.inbox=k.count||0;
         if(!e.error&&!c.error){
           const E=e.data||[], C=c.data||[];
@@ -1119,7 +1119,7 @@ function NeedsYouPanel({onGoTo}){
   const money=n=>"TZS "+(PRES?MASK:Math.abs(n).toLocaleString("en-US"));
   const miss=missingPhotoList(menuEdits,customItems);
   const rows=[];
-  if(d.open>0) rows.push({k:"clk",c:t.rd,ic:"⏱️",sw:d.open+" mfanyakazi hajatoka (amesahau kutoka)",en:d.open+" shift"+(d.open>1?"s":"")+" with no clock-out",go:"mahudhurio"});
+  if(d.open>0){ const nm=(d.openNames||[]).slice(0,4).join(", "); rows.push({k:"clk",c:t.rd,ic:"⏱️",sw:"Zamu "+d.open+" hazijafungwa — amesahau kutoka"+(nm?": "+nm:""),en:d.open+" shift"+(d.open>1?"s":"")+" never clocked out (forgot)"+(nm?": "+nm:""),go:"mahudhurio"}); }
   if(d.wkDiff!=null&&d.wkDiff<0) rows.push({k:"wks",c:t.rd,ic:"💵",sw:"Wakala: upungufu "+money(d.wkDiff),en:"Wakala count is short",go:"wakala"});
   if(d.wkDiff!=null&&d.wkDiff>0) rows.push({k:"wke",c:"#ff9800",ic:"💵",sw:"Wakala: ziada "+money(d.wkDiff),en:"Wakala count is over, check the entries",go:"wakala"});
   if(d.wkUse&&!d.wkToday&&darH>=20) rows.push({k:"wkn",c:t.gold,ic:"💵",sw:"Hesabu ya Wakala ya leo bado haijaingia",en:"Today's Wakala count is not in yet",go:"wakala"});
@@ -1186,6 +1186,26 @@ function LeoTab({onGoTo,flags=[]}) {
     } finally { setWaSending(false); }
   }
   const catMixL=useMemo(()=>computeCatMix(todaySales,todayCosts,customItems),[todaySales,todayCosts,customItems]);
+  // Goal ring follows the day (or week / month) chosen in "Tuma Ripoti" below
+  const selR=getReportRange();
+  const selIsToday=selR.start===today()&&selR.end===today();
+  const [selG,setSelG]=useState(null);
+  useEffect(()=>{
+    if(selIsToday) return;
+    let alive=true; const key=selR.start+"|"+selR.end;
+    (async()=>{
+      try{
+        const {sales}=await fetchRange(selR.start,selR.end);
+        const v=(sales||[]).filter(x=>x.sale_date>=selR.start&&x.sale_date<=selR.end).reduce((a,x)=>a+Number(x.total_price||0),0);
+        if(alive) setSelG({key,val:v});
+      }catch{ if(alive) setSelG({key,val:null}); }
+    })();
+    return ()=>{ alive=false; };
+  },[selR.start,selR.end,selIsToday,fetchRange]);
+  const selKey=selR.start+"|"+selR.end;
+  const selGross=selIsToday?todayGross:(selG&&selG.key===selKey?selG.val:null);
+  const selGoal=selR.start===selR.end?goals.daily:(reportMode==="week"?goals.weekly:(reportMode==="month"?goals.monthly:0));
+  const selShort=selIsToday?"Leo/Today":(reportMode==="yesterday"?"Jana/Yday":(reportMode==="week"?"Wiki/Week":(reportMode==="month"?"Mwezi/Month":selR.start.slice(5))));
   const h=new Date().getHours();
   const alerts=[];
   if(todayGross===0&&h>9) alerts.push({c:t.rd,msg:"No sales yet today — is the menu ready? / Hakuna mauzo bado leo."});
@@ -1216,10 +1236,19 @@ function LeoTab({onGoTo,flags=[]}) {
       <OpenClockCard lang="both"/>
       <QuickLook onGoTo={onGoTo}/>
       <RunCostCard/>
-      {goals.daily>0&&(
-        <Card style={{padding:"1rem",display:"flex",justifyContent:"space-around",alignItems:"center"}}>
-          <Ring label="Leo/Today" current={todayGross} goal={goals.daily} color={goalColor(todayGross,goals.daily,t)} size={80}/>
-          <div style={{textAlign:"center"}}><div style={{fontFamily:"Georgia,serif",fontSize:15,fontWeight:900,color:t.gold}}>{presenterMode?"Lengo/Target":fmt(goals.daily)}</div><div style={{fontFamily:"sans-serif",fontSize:"9px",color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",marginTop:2}}>Daily Goal</div></div>
+      {selGoal>0&&(
+        <Card style={{padding:"1rem"}}>
+          <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:700,color:t.dim2,textAlign:"center",marginBottom:6}}>{selR.label}</div>
+          <div style={{display:"flex",justifyContent:"space-around",alignItems:"center"}}>
+            <Ring label={selShort} current={selGross||0} goal={selGoal} color={goalColor(selGross||0,selGoal,t)} size={80}/>
+            <div style={{textAlign:"center"}}>
+              <div style={{fontFamily:"Georgia,serif",fontSize:15,fontWeight:900,color:t.gold}}>{presenterMode?"Lengo/Target":fmt(selGoal)}</div>
+              <div style={{fontFamily:"sans-serif",fontSize:"9px",color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",marginTop:2}}>{selR.start===selR.end?"Daily Goal":(reportMode==="week"?"Weekly Goal":"Monthly Goal")}</div>
+              <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:800,marginTop:6,color:selGross==null?t.dim2:(selGross>=selGoal?t.gr:t.rd)}}>
+                {selGross==null?"Inapakia… / Loading…":(selGross>=selGoal?"✅ Lengo limefikiwa / Goal cleared":(presenterMode?"Bado / Not yet":"Bado "+fmt(selGoal-selGross)+" / to go"))}
+              </div>
+            </div>
+          </div>
         </Card>
       )}
       <FoodDrinkCard mix={catMixL}/>
@@ -1594,7 +1623,7 @@ function attShifts(rows,nowMs){
         }
       }
     });
-    if(cur){ const live=(nowMs-new Date(cur.inAt))<16*36e5; push({...cur,flag:live?"live":"hakutoka"}); }
+    if(cur){ const live=(nowMs-new Date(cur.inAt))<12*36e5; push({...cur,flag:live?"live":"hakutoka"}); }   /* 12 h = same rule as the "forgot to clock out" phone alert */
   });
   return out.sort((a,b)=>new Date(b.inAt||b.outAt)-new Date(a.inAt||a.outAt));
 }
