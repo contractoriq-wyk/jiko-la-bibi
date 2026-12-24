@@ -91,10 +91,10 @@ export function buildNightly(day: string, d: Nightly): Msg {
     }
   }
   if (d.inbox > 0) bits.push("Kikasha: " + d.inbox + " bado");
-  if (gross <= 0) return { key: "nightly-" + day, to: "owner", staff_id: "", tag: "nightly", url: "/",
+  if (gross <= 0) return { key: "nightly-" + day, to: "owner", staff_id: "", tag: "nightly", url: "/?open=leo",
     title: "⚠️ Leo: hakuna mauzo yaliyoingizwa / No sales entered",
     body: (bits.length ? bits.join(" · ") + ". " : "") + "Mauzo hayajaingizwa leo. Angalia Kikasha au Ingiza. / No sales were entered today." };
-  return { key: "nightly-" + day, to: "owner", staff_id: "", tag: "nightly", url: "/",
+  return { key: "nightly-" + day, to: "owner", staff_id: "", tag: "nightly", url: "/?open=leo",
     title: "🌙 Leo: Mauzo " + tz(gross),
     body: bits.join(" · ") + ". / Sales " + tz(gross) + ", " + (net < 0 ? "loss " : "profit ") + tz(net) + "." };
 }
