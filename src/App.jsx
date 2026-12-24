@@ -372,6 +372,18 @@ export default function App() {
   useEffect(() => { if ((page === "fun" && !funCfg.tab) || (page === "wakala" && !funCfg.wakala)) setPage("home"); }, [page, funCfg.tab, funCfg.wakala]);
   function navigate(p) { setPage(p); window.scrollTo(0,0); }
 
+  // Owner phone alerts open the admin (Leo tab) directly: /?open=leo  (the admin still asks for the owner sign-in as usual)
+  useEffect(() => {
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.get("open") === "leo") {
+        u.searchParams.delete("open");
+        window.history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
+        navigate("admin");
+      }
+    } catch { /* ignore */ }
+  }, []);
+
   // Secret admin access — 5 rapid taps on logo
   useEffect(() => {
     let taps = 0, timer;
