@@ -13,8 +13,14 @@ self.addEventListener("push", function (e) {
 self.addEventListener("notificationclick", function (e) {
   e.notification.close();
   var u = (e.notification.data && e.notification.data.url) || "/kazi";
+  var deep = u.indexOf("open=") !== -1;   // owner alerts that must land on a specific screen (e.g. /?open=leo)
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
-    for (var i = 0; i < list.length; i++) { var c = list[i]; if (c.url.indexOf(u.split("?")[0]) !== -1 && "focus" in c) return c.focus(); }
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (deep) {
+        if ("focus" in c) return c.focus().then(function (w) { return (w || c).navigate(u); }).catch(function () { return self.clients.openWindow(u); });
+      } else if (c.url.indexOf(u.split("?")[0]) !== -1 && "focus" in c) return c.focus();
+    }
     return self.clients.openWindow(u);
   }));
 });
