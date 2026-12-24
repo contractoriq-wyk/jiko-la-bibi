@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-113 · 22 Dec 2026, Meneja (Manager)";
+const APP_VERSION = "V4.0-114 · 23 Dec 2026, Alert opens Leo";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -2019,7 +2019,7 @@ function AttendanceTab(){
           </div>
           {(()=>{ const nOn=!(cfg&&cfg.nightly_on===false); return (<div style={{marginTop:10,padding:"9px 10px",border:"1px solid "+t.border,borderRadius:12}}>
             <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text,lineHeight:1.4}}>🌙 Muhtasari wa usiku / Nightly summary</div>
-            <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,lineHeight:1.45,margin:"2px 0 8px"}}>Kila usiku saa 5:30 usiku (Dar) unapata mauzo, gharama, faida, Wakala na Kikasha kwenye simu yako. Wafanyakazi hawaoni. / Each night at 11:30 PM Dar (4:30 PM ET) your phone gets sales, costs, profit, Wakala and inbox. Staff never see it.</div>
+            <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,lineHeight:1.45,margin:"2px 0 8px"}}>Kila usiku saa 5:30 usiku (Dar) unapata mauzo, gharama, faida, Wakala na Kikasha kwenye simu yako. Wafanyakazi hawaoni. / Each night at 11:30 PM Dar (3:30 PM ET) your phone gets sales, costs, profit, Wakala and inbox. Staff never see it.</div>
             <button type="button" disabled={busy} aria-pressed={nOn} onClick={()=>setNightly(!nOn)} style={{...pill(nOn,t.gr),minHeight:44,opacity:busy?.6:1}}>{nOn?"🌙 Umewashwa ✓ (gusa kuzima / tap to turn off)":"🌙 Umezimwa (gusa kuwasha / tap to turn on)"}</button>
           </div>); })()}
           {(()=>{ const on=active.filter(x=>pz.staff.includes(String(x.id))), off=active.filter(x=>!pz.staff.includes(String(x.id))); return (<div style={{marginTop:8,fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.55}}>
