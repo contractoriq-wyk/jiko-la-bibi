@@ -95,10 +95,22 @@ var OWNER_WA="255655709024";
 function SN(n){var p=String(n||"").trim().split(/\s+/).filter(Boolean);if(p.length<2)return p[0]||"";return p[0]+" "+p[p.length-1].charAt(0).toUpperCase()+"."}
 var $=function(i){return document.getElementById(i)};
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+var curName="",REPD={};
+// Quiet problem report to the owner (no PIN, no location). Same problem is sent once per 5 minutes; a failed report is ignored.
+function rep(kind,detail){
+  try{
+    var d=String(detail||"").slice(0,150),k=kind+"|"+d,t=Date.now();
+    if(REPD[k]&&t-REPD[k]<300000)return;REPD[k]=t;
+    fetch(SB_URL+"/rest/v1/rpc/report_issue",{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify({p_kind:String(kind).slice(0,24),p_detail:d,p_name:curName||"",p_ua:String(navigator.userAgent||"").slice(0,160)})}).catch(function(){});
+  }catch(e){}
+}
+function repc(k,c){if(c){if(!/^(bad_pin|slow_down|bad_amount|off)$/.test(c))rep(k,c)}else rep(k,"unknown")}
 function rpc(fn,body){
   return fetch(SB_URL+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify(body)})
-    .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()});
+    .then(function(r){if(!r.ok){rep("server",fn+" HTTP "+r.status);throw new Error("HTTP "+r.status)}return r.json()});
 }
+window.addEventListener("error",function(e){var m=String(e&&e.message||"");if(!m||/^Script error/i.test(m)||/ResizeObserver/i.test(m))return;rep("js",m+(e.lineno?" @"+e.lineno:""))});
+window.addEventListener("unhandledrejection",function(e){var m=String(e&&e.reason&&(e.reason.message||e.reason)||"");if(!m||/Failed to fetch|Load failed|NetworkError|HTTP \d+/i.test(m))return;rep("js",m)});
 function etTime(iso){var d=new Date(iso);function f(z){return d.toLocaleTimeString("en-US",{timeZone:z,hour:"numeric",minute:"2-digit"})}return f("Africa/Dar_es_Salaam")+" TZ · "+f("America/New_York")+" ET";}
 function etDay(iso){return new Date(iso).toLocaleDateString("en-US",{timeZone:"Africa/Dar_es_Salaam",weekday:"short",month:"short",day:"numeric"});}
 var PUSH_FN=SB_URL+"/functions/v1/push-reminders";
@@ -135,7 +147,7 @@ function pushClick(){
   if(pushOK()===false){pushMsg(isIOS()?"iPhone: bonyeza Share → Add to Home Screen, kisha fungua kutoka hapo. / On iPhone tap Share → Add to Home Screen, then open it from there.":"");return}
   if(!curPin)return;var b=$("pushb");b.disabled=true;pushMsg("…");
   pushSubscribe(curPin,true).then(function(){pushMsg("✅ Sawa! Utaambiwa wakati wa mapumziko. / Done! You will be reminded to take your break.");pushLabel()})
-  .catch(function(e){var m=String(e&&e.message||e);
+  .catch(function(e){var m=String(e&&e.message||e);if(m!=="nogrant")rep("alerts",m);
     pushMsg(m==="denied"?"❌ Taarifa zimezuiwa. Ruhusu kwenye mipangilio ya kivinjari (Site settings → Notifications). / Notifications are blocked — allow them in browser Site settings. Pia: Settings ya simu → Apps → Chrome → Notifications → Washa. / Also: phone Settings → Apps → Chrome → Notifications → On.":m==="nogrant"?"🔔 Hukuruhusu taarifa. Bonyeza tena kisha ubonyeze 'Ruhusu / Allow'. / You did not allow notifications. Tap again, then tap Allow.":m==="novapid"?"⚙️ Taarifa bado hazijawekwa na mmiliki. / The owner has not set up alerts yet.":"⚠️ Imeshindwa. Jaribu tena. / Could not turn on. Try again."+(inAppBrowser()?" Fungua ukurasa huu kwenye Chrome (si ndani ya WhatsApp). / Open this page in Chrome, not inside WhatsApp.":"")+(/NotAllowed|denied/i.test(m)?" Angalia pia: Settings ya simu → Apps → Chrome → Notifications → Washa. / Also check phone Settings → Apps → Chrome → Notifications → On.":"")+" [kod: "+m.slice(0,48)+"]");})
   .then(function(){b.disabled=false});
 }
@@ -191,10 +203,10 @@ function verify(){
   busy=true;var b=$("go");b.disabled=true;b.innerHTML='<span class="spin"></span>Inahakiki… / Checking…';$("msg").innerHTML="";
   rpc("attendance_peek_pin",{p_pin:pin}).then(function(r){
     busy=false;
-    if(r&&r.ok){curPin=pin;curIn=!!r.in;curBrk=null;$("idName").textContent=SN(r.name);$("pin").value="";showIdent(true);pushLabel();pushMsg("");wkCheck();try{if(pushOK()&&Notification.permission==="granted"&&ls("jlb_push")==="1")pushSubscribe(pin,false).catch(function(){})}catch(e){}
+    if(r&&r.ok){curPin=pin;curIn=!!r.in;curBrk=null;curName=SN(r.name);$("idName").textContent=SN(r.name);$("pin").value="";showIdent(true);pushLabel();pushMsg("");wkCheck();try{if(pushOK()&&Notification.permission==="granted"&&ls("jlb_push")==="1")pushSubscribe(pin,false).catch(function(){})}catch(e){}
       if(curIn){rpc("attendance_break_pin",{p_pin:pin,p_dry:true}).then(function(x){if(x&&x.ok&&curPin===pin){curBrk={on:!!x.on_break};setBrk();showCdIdent(x)}}).catch(function(){})}
       return}
-    refreshBtn();var c=r&&r.code;
+    refreshBtn();var c=r&&r.code;repc("pin",c);
     if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
     else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+" kisha ujaribu tena. / Too many tries. Wait "+r.minutes+" min.");
     else if(c==="ambiguous")showMsg("warn","PIN hii inatumiwa na zaidi ya mtu. Mwambie mmiliki akupe PIN mpya. / This PIN is shared by more than one person. Ask the owner for a new PIN.");
@@ -247,7 +259,7 @@ function sendReq(){
   rpc("attendance_request_pin",{p_pin:curPin,p_lat:lastFix.lat,p_lng:lastFix.lng,p_acc:lastFix.acc,p_reason:why}).then(function(r){
     busy=false;
     if(r&&r.ok){showWait(r);return}
-    var c=r&&r.code;
+    var c=r&&r.code;repc("request",c);
     if(c==="slow_down")showMsg("warn","Umetuma maombi mengi. Subiri kidogo. / Too many requests. Wait a little.");
     else if(c==="bad_pin"||c==="locked")showMsg("bad","PIN si sahihi au imefungwa. / PIN wrong or locked.");
     else showMsg("warn","Hitilafu. Jaribu tena. / Something went wrong. Try again.");
@@ -274,7 +286,7 @@ function go(){
       return;
     }
     refreshBtn();
-    var c=r&&r.code;
+    var c=r&&r.code;repc("clock",c);
     if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
     else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+" kisha ujaribu tena. / Too many tries. Wait "+r.minutes+" min.");
     else if(c==="too_far"){tooFar={name:r.name,distance:r.distance};showMsg("warn","📍 Mfumo unaona uko mita <b>"+r.distance+"</b> kutoka mgahawani (ruhusa ni mita "+r.radius+"). Ukiwa mgahawani, jaribu tena. Ukiwa kazini nje (mf. sokoni), omba idhini hapa.<br>The system sees you "+r.distance+" m from the restaurant (limit "+r.radius+" m). If you are at the restaurant, try again. If you are on a work errand, ask for approval below.<label for=\"why\" style=\"display:block;margin-top:10px;font-weight:700\">Sababu / Reason</label><input id=\"why\" maxlength=\"200\" placeholder=\"mf. Niko supermarket kununua mahitaji\" style=\"width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1.5px solid #D0A94A;font-size:15px;margin-top:4px\"><button class=\"go\" id=\"rq\" type=\"button\" style=\"margin-top:10px;padding:14px;font-size:15px\" onclick=\"sendReq()\">🙋 Omba idhini ya mmiliki / Ask the owner to approve</button>")}
@@ -285,7 +297,7 @@ function go(){
     else showMsg("warn","Hitilafu. Jaribu tena. / Something went wrong. Try again.");
   }).catch(function(e){
     busy=false;refreshBtn();
-    var c=e&&e.code;
+    var c=e&&e.code;if(c==="denied"||c==="nogeo"||c==="timeout")rep("gps",c);
     if(c==="denied")showMsg("bad","📍 Location imezuiwa. Washa <b>Location / Mahali</b> kwa tovuti hii (kitufe cha kufuli kando ya anwani → Ruhusa → Mahali → Ruhusu), kisha ujaribu tena.<br>Location is blocked. Allow Location for this site, then try again.");
     else if(c==="nogeo")showMsg("bad","Simu hii haitumii GPS kwenye kivinjari hiki. Tumia Chrome. / This browser has no GPS. Use Chrome.");
     else if(c==="timeout")showMsg("warn","Imeshindwa kupata mahali. Washa GPS, simama karibu na dirisha, jaribu tena. / Could not get location. Turn on GPS, move near a window, try again.");
@@ -305,7 +317,7 @@ function doBreak(){
       if(st)startCd($("cdDone"),r.at,r.now,Number(r.break_min)||30);
       return;
     }
-    setBrk();var c=r&&r.code;
+    setBrk();var c=r&&r.code;repc("break",c);
     if(c==="not_in")showMsg("warn","Ingia kazini kwanza kabla ya mapumziko. / Clock in first before a break.");
     else if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. / Wrong PIN.");
     else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+". / Too many tries. Wait "+r.minutes+" min.");
@@ -325,7 +337,7 @@ function showPts(){
   rpc("staff_points_pin",{p_pin:pin}).then(function(r){
     busy=false;$("pt").disabled=false;
     if(!r||!r.ok){
-      var c=r&&r.code;
+      var c=r&&r.code;repc("points",c);
       if(c==="bad_pin")showMsg("bad","❌ PIN si sahihi. Umebakiwa na majaribio "+r.left+". / Wrong PIN. "+r.left+" tries left.");
       else if(c==="locked")showMsg("bad","🔒 Majaribio mengi. Subiri dakika "+r.minutes+". / Too many tries. Wait "+r.minutes+" min.");
       else if(c==="inactive"||c==="no_pin")showMsg("bad","Akaunti hii haifanyi kazi. / This account is not active.");
@@ -380,7 +392,7 @@ function showWk(){
         d.innerHTML='<div class="ok"><div class="big">✅</div><h2>Hesabu imehifadhiwa / Count saved</h2><p>'+esc(SN(r.name))+' · '+tzs(r.total)+'<br>Asante! Mmiliki ataiona. / Thank you! The owner will see it.</p></div><div style="text-align:center"><button class="bk" id="wk_done" type="button">← Rudi / Back</button></div>';
         $("wk_done").addEventListener("click",back);return}
       sv.disabled=false;sv.textContent="💾 Hifadhi Hesabu / Save count";
-      var c=r&&r.code,msg="Hitilafu. Jaribu tena. / Something went wrong. Try again.";
+      var c=r&&r.code,msg="Hitilafu. Jaribu tena. / Something went wrong. Try again.";repc("wakala",c);
       if(c==="off")msg="Huduma hii bado haijawashwa. Muulize mmiliki. / This is not switched on yet. Ask the owner.";
       else if(c==="bad_pin")msg="❌ PIN si sahihi. / Wrong PIN.";
       else if(c==="locked")msg="🔒 Majaribio mengi. Subiri kidogo. / Too many tries. Wait a little.";
