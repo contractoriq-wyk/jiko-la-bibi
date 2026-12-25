@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-117 · 25 Dec 2026, Staff alert codes+";
+const APP_VERSION = "V4.0-118 · 25 Dec 2026, Remote staff quiet alerts";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1030,7 +1030,7 @@ function QuickLook({onGoTo,limited=false}){
           supabase.from("site_flags").select("*").eq("id","main").limit(1),
         ]);
         if(!alive) return;
-        if(!a.error){ const sh=attShifts((a.data||[]).filter(x=>x.status!=="rejected"),Date.now()); setLive(sh.filter(x=>x.flag==="live").map(x=>x.name)); setOpen(sh.filter(x=>x.flag==="hakutoka").length); }
+        if(!a.error){ const rs=await remoteSet(supabase); const sh=attShifts((a.data||[]).filter(x=>x.status!=="rejected"),Date.now()); setLive(sh.filter(x=>x.flag==="live").map(x=>x.name)); setOpen(sh.filter(x=>x.flag==="hakutoka"&&!rs.has(String(x.staff_id))).length); }
         if(!r.error) setRate(r.count||0);
         if(!f.error&&f.data&&f.data[0]&&"festival_offer_on" in f.data[0]) setOfferOn(!!f.data[0].festival_offer_on);
       }catch(e){ /* tiles just stay quiet */ }
@@ -1091,7 +1091,7 @@ function NeedsYouPanel({onGoTo}){
           supabase.from("wakala_counts").select("day,cash,mpesa,tigo,airtel,halo,bank").order("day",{ascending:false}).order("id",{ascending:false}).limit(30),
           supabase.from("staff_members").select("id,active"),
         ]);
-        if(!a.error){ const fg=attShifts((a.data||[]).filter(x=>x.status!=="rejected"),Date.now()).filter(x=>x.flag==="hakutoka"); out.open=fg.length; out.openNames=[...new Set(fg.map(x=>(x.name||"?").split(" ")[0]))]; }
+        if(!a.error){ const rs=await remoteSet(supabase); const fg=attShifts((a.data||[]).filter(x=>x.status!=="rejected"),Date.now()).filter(x=>x.flag==="hakutoka"&&!rs.has(String(x.staff_id))); out.open=fg.length; out.openNames=[...new Set(fg.map(x=>(x.name||"?").split(" ")[0]))]; }
         if(!k.error) out.inbox=k.count||0;
         if(!e.error&&!c.error){
           const E=e.data||[], C=c.data||[];
@@ -1603,6 +1603,9 @@ function parseLatLng(s){
   return (Math.abs(lat)<=90&&Math.abs(lng)<=180&&!(lat===0&&lng===0))?{lat,lng}:null;
 }
 // rows (ascending, not rejected) -> shifts per person
+async function remoteSet(supabase){ /* staff on remote_ok work on US time: never counted as "forgot to clock out" */
+  try{ const m=await supabase.from("staff_members").select("id").eq("remote_ok",true); if(m.error) return new Set(); return new Set((m.data||[]).map(x=>String(x.id))); }catch{ return new Set(); }
+}
 function attShifts(rows,nowMs){
   const by={}; rows.forEach(r=>{ (by[r.staff_id]=by[r.staff_id]||[]).push(r); });
   const out=[];
