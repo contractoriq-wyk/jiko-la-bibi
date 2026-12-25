@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-118 · 25 Dec 2026, Remote staff quiet alerts";
+const APP_VERSION = "V4.0-119 · 25 Dec 2026, Staff phone problem reports";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1103,6 +1103,7 @@ function NeedsYouPanel({onGoTo}){
           }
           out.wkToday=C.some(x=>x.day===darISO());
         }
+        try{ const q=await supabase.from("client_issues").select("id",{count:"exact",head:true}).eq("cleared",false).gte("at",new Date(Date.now()-24*36e5).toISOString()); if(!q.error) out.issues=q.count||0; }catch(x){ /* table not made yet: no row */ }
         if(!m.error){
           const act=(m.data||[]).filter(x=>x.active!==false).map(x=>String(x.id));
           let on=null; try{ const r=await supabase.rpc("push_status"); if(!r.error&&r.data&&r.data.ok) on=new Set((r.data.staff||[]).map(String)); }catch(x){ /* quiet */ }
@@ -1125,6 +1126,7 @@ function NeedsYouPanel({onGoTo}){
   if(d.wkUse&&!d.wkToday&&darH>=20) rows.push({k:"wkn",c:t.gold,ic:"💵",sw:"Hesabu ya Wakala ya leo bado haijaingia",en:"Today's Wakala count is not in yet",go:"wakala"});
   if(d.inbox>0) rows.push({k:"inb",c:t.gold,ic:"📥",sw:"Ujumbe "+d.inbox+" mpya kwenye Kikasha",en:d.inbox+" new in Sales Inbox",go:"kikasha"});
   if(miss.length>0) rows.push({k:"pic",c:t.gold,ic:"📷",sw:"Vitu "+miss.length+" kwenye menyu havina picha",en:miss.length+" menu item"+(miss.length>1?"s":"")+" without a photo",go:"menu",pre:()=>{ try{ localStorage.setItem("jlb_fold_mnphotos","1"); }catch(x){ /* ignore */ } }});
+  if(d.issues>0) rows.push({k:"iss",c:t.gold,ic:"📱",sw:"Matatizo "+d.issues+" kwenye simu za wafanyakazi (saa 24)",en:d.issues+" staff phone problem"+(d.issues>1?"s":"")+" in the last 24 h",go:"mahudhurio",pre:()=>{ try{ localStorage.setItem("jlb_fold_issues","1"); }catch(x){ /* ignore */ } }});
   if(d.push&&d.push.on<d.push.n) rows.push({k:"psh",c:t.dim2,ic:"🔔",sw:"Wafanyakazi "+d.push.on+"/"+d.push.n+" wamewasha taarifa za simu",en:d.push.on+" of "+d.push.n+" staff have phone alerts on",go:"mahudhurio"});
   const hot=rows.some(r=>r.c===t.rd);
   const col=rows.length===0?t.gr:hot?t.rd:t.gold;
@@ -1603,6 +1605,11 @@ function parseLatLng(s){
   return (Math.abs(lat)<=90&&Math.abs(lng)<=180&&!(lat===0&&lng===0))?{lat,lng}:null;
 }
 // rows (ascending, not rejected) -> shifts per person
+/* Phone problems reported quietly by the staff page (table client_issues). Plain words for the owner. */
+const ISSUE_LBL={alerts:"Taarifa za simu / Phone alerts",gps:"Mahali (GPS) / Location",clock:"Kuingia/Kutoka / Clock in-out",pin:"PIN / Akaunti / Account",request:"Ombi la idhini / Approval request",break:"Mapumziko / Break",points:"Pointi / Points",wakala:"Hesabu ya Wakala / Wakala count",server:"Seva / Server",js:"Hitilafu ya ukurasa / Page error"};
+const ISSUE_HINT={denied:"Taarifa/Location imezuiwa kwenye simu. / Blocked on the phone.",timeout:"GPS haikupata mahali. / GPS found no position.",nogeo:"Kivinjari hakina GPS. / No GPS in this browser.",too_far:"Yuko mbali na mgahawa. / Far from the restaurant.",weak_gps:"GPS dhaifu. / Weak GPS.",locked:"PIN imefungwa kwa majaribio mengi. / PIN locked after many tries.",ambiguous:"PIN inatumiwa na watu wawili. / Two people share this PIN.",inactive:"Akaunti haifanyi kazi. / Account not active.",no_pin:"Hana PIN. / No PIN set."};
+function uaShort(ua){ const u=String(ua||""); const os=/iPhone|iPad/.test(u)?"iPhone":/Android/.test(u)?"Android":"?"; const model=(u.match(/Android [\d.]+; ([^;)]+)/)||[])[1]; const br=/FBAN|FBAV/.test(u)?"Facebook":/Instagram/.test(u)?"Instagram":/WhatsApp/.test(u)?"WhatsApp":/SamsungBrowser/.test(u)?"Samsung Browser":/Firefox/.test(u)?"Firefox":/Chrome/.test(u)?"Chrome":/Safari/.test(u)?"Safari":"?"; return os+(model?" "+model.trim():"")+" · "+br; }
+function issueWhen(iso){ const d=new Date(iso); const f=z=>d.toLocaleString("en-GB",{timeZone:z,day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}); return f("Africa/Dar_es_Salaam")+" TZ · "+f("America/New_York")+" ET"; }
 async function remoteSet(supabase){ /* staff on remote_ok work on US time: never counted as "forgot to clock out" */
   try{ const m=await supabase.from("staff_members").select("id").eq("remote_ok",true); if(m.error) return new Set(); return new Set((m.data||[]).map(x=>String(x.id))); }catch{ return new Set(); }
 }
@@ -1670,6 +1677,7 @@ function AttendanceTab(){
   const [mStaff,setMStaff]=useState("");
   const [fixT,setFixT]=useState({});
   const [pz,setPz]=useState({conf:null,staff:[],owners:0,keys:null,mine:false}); // phone alerts (web push)
+  const [iss,setIss]=useState(null);           // open staff-phone problems; null = table not made yet
   const [mDate,setMDate]=useState(dateStrET());
   const [mIn,setMIn]=useState("09:00");
   const [mOut,setMOut]=useState("");
@@ -1712,7 +1720,16 @@ function AttendanceTab(){
     }catch(e){ setErr(String(e.message||e)); setRows([]); }
   }
   useEffect(()=>{ load(); const h=()=>load(); window.addEventListener("att-refresh",h); return ()=>window.removeEventListener("att-refresh",h); },[]);
-  useEffect(()=>{ pzLoad(); },[]);  
+  async function issLoad(){
+    try{ const supabase=await sb(); const {data,error}=await supabase.from("client_issues").select("*").eq("cleared",false).order("at",{ascending:false}).limit(30); setIss(error?null:(data||[])); }catch(e){ setIss(null); }
+  }
+  async function issClear(){
+    setBusy(true);
+    try{ const supabase=await sb(); const {error}=await supabase.from("client_issues").update({cleared:true}).eq("cleared",false); if(error) throw error; setIss([]); flash(true,"✓ Imefutwa / Cleared"); }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    setBusy(false);
+  }
+  useEffect(()=>{ pzLoad(); issLoad(); },[]);  
   async function toggleRem(st){
     const on=!rem[String(st.id)]; setBusy(true);
     try{ const supabase=await sb(); const {error}=await supabase.from("staff_members").update({remote_ok:on}).eq("id",st.id); if(error) throw error; setRem(p=>({...p,[String(st.id)]:on})); flash(true,on?"✓ "+st.name.split(" ")[0]+" sasa anaweza kuingia popote / can now clock in from anywhere":"✓ "+st.name.split(" ")[0]+" lazima awe mgahawani / must be at the restaurant"); }
@@ -1744,6 +1761,19 @@ function AttendanceTab(){
   const byDay={}; shifts.forEach(s=>{ const k=attDay(s.inAt||s.outAt); (byDay[k]=byDay[k]||[]).push(s); });
   const dayKeys=Object.keys(byDay).sort().reverse().slice(0,10);
   const nm=id=>{ const s=active.find(x=>String(x.id)===String(id)); return s?s.name:"?"; };
+  const issFold=iss===null?null:(
+<Fold id="issues" def={false} badge={iss.length} title="📱 MATATIZO YA SIMU ZA WAFANYAKAZI / STAFF PHONE PROBLEMS" style={{padding:"12px 14px",marginBottom:12}}>
+        <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Ukurasa wa wafanyakazi (/kazi) hukutumia ujumbe mfupi wenyewe kitu kikishindikana. Hakuna PIN wala mahali pa mtu vinavyotumwa. / The staff page quietly reports when something fails. No PINs or locations are sent.</p>
+        {iss.length===0&&<div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,padding:"2px 0 4px"}}>✅ Hakuna matatizo. / No problems.</div>}
+        {iss.map(x=>(<div key={x.id} style={{fontFamily:"sans-serif",borderTop:"1px solid "+t.gold+"22",padding:"8px 0",fontSize:12,color:t.text,lineHeight:1.45,overflowWrap:"anywhere"}}>
+          <div style={{fontWeight:700}}>{x.staff_name?x.staff_name:"(hajajulikana / unknown)"} · {ISSUE_LBL[x.kind]||x.kind}</div>
+          {ISSUE_HINT[x.detail]&&<div>{ISSUE_HINT[x.detail]}</div>}
+          <div style={{fontSize:10.5,color:t.dim2}}>{issueWhen(x.at)} · {uaShort(x.ua)}</div>
+          <div style={{fontSize:10.5,color:t.dim2}}>kod / code: {x.detail||"–"}</div>
+        </div>))}
+        {iss.length>0&&<button disabled={busy} onClick={issClear} style={{...pill(true,t.gold),marginTop:8,minHeight:44,opacity:busy?.6:1}}>🧹 Futa zote / Clear all</button>}
+      </Fold>
+  );
 
   async function saveLocation(lat,lng){
     setBusy(true);
@@ -1942,6 +1972,7 @@ function AttendanceTab(){
 
       {!configured&&!err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.gold}}><p style={{fontFamily:"sans-serif",fontSize:12,color:t.text,margin:0,lineHeight:1.6}}>👇 <b>Hatua ya 1:</b> weka mahali pa mgahawa hapa chini kwanza. / <b>Step 1:</b> set the restaurant location below first.</p></Card>}
 
+      {iss&&iss.length>0&&issFold}
       <Fold id="now" def={true} badge={live.length} title="🟢 MGAHAWANI SASA / IN NOW" style={{padding:"12px 14px",marginBottom:12}}>
         {rows===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
         {rows&&live.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna aliyeingia sasa. / Nobody is clocked in right now.</p>}
@@ -2027,6 +2058,8 @@ function AttendanceTab(){
         <button disabled={busy} onClick={addManual} style={{...pill(true,t.gold),opacity:busy?.6:1}}>➕ Ongeza / Add</button>
       </Fold>
 
+
+      {iss&&iss.length===0&&issFold}
 
       <Fold id="alerts" def={false} badge={""} title="🔔 TAARIFA ZA SIMU / PHONE ALERTS" style={{padding:"12px 14px",marginBottom:12}}>
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 8px",lineHeight:1.5}}>Mfumo unatuma taarifa wenyewe: <b>mapumziko</b> (saa 5.5, 6 na 8 kazini) kwa mfanyakazi, na <b>alisahau kutoka</b> (saa 12) kwa mfanyakazi na kwako. Kila mfanyakazi awashe mara moja kwenye ukurasa wa /kazi. / The system sends alerts by itself: a <b>break</b> reminder (5.5, 6 and 8 h on duty) to the worker, and <b>forgot clock-out</b> (12 h) to the worker and to you. Each worker turns it on once on the /kazi page.</p>
