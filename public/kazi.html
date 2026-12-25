@@ -112,29 +112,31 @@ function pushLabel(){
   b.textContent=(Notification.permission==="granted"&&ls("jlb_push")==="1")?"🔔 Taarifa zimewashwa ✓ / Alerts on":"🔔 Washa taarifa / Turn on alerts";
 }
 function pushMsg(t){var m=$("pushm");if(m)m.textContent=t||""}
+function pTag(step,e){var n=typeof e==="string"?e:((e&&e.name&&e.name!=="Error")?e.name:(e&&e.message)||"error");var x=new Error(step+"-"+String(n).replace(/[^A-Za-z0-9 _:.-]/g,"").slice(0,40));x.tagged=true;return x}
 function pushSubscribe(pin,askPerm){
   return Promise.resolve().then(function(){
     if(Notification.permission==="denied")throw new Error("denied");
     return Notification.permission==="granted"?"granted":(askPerm?Notification.requestPermission():"default");
   }).then(function(p){
     if(p!=="granted")throw new Error(p==="denied"?"denied":"nogrant");
-    return fetch(PUSH_FN,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify({action:"key"})}).then(function(r){return r.json()});
+    return fetch(PUSH_FN,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:"Bearer "+SB_KEY},body:JSON.stringify({action:"key"})}).then(function(r){return r.json()}).catch(function(e){throw pTag("key",e)});
   }).then(function(k){
     if(!k||!k.publicKey)throw new Error("novapid");
-    return navigator.serviceWorker.register("/sw-push.js").then(function(){return navigator.serviceWorker.ready}).then(function(reg){
-      return reg.pushManager.getSubscription().then(function(sub){return sub||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(k.publicKey)})});
+    return navigator.serviceWorker.register("/sw-push.js").then(function(){return navigator.serviceWorker.ready}).catch(function(e){throw pTag("sw",e)}).then(function(reg){
+      return reg.pushManager.getSubscription().then(function(sub){return sub||reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(k.publicKey)})}).catch(function(e){throw pTag("sub",e)});
     });
   }).then(function(sub){
     var j=sub.toJSON();
-    return rpc("push_subscribe_staff",{p_pin:pin,p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
-  }).then(function(r){if(!r||!r.ok)throw new Error("save");ls("jlb_push","1");return true});
+    return rpc("push_subscribe_staff",{p_pin:pin,p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth}).catch(function(e){throw pTag("save",e)});
+  }).then(function(r){if(!r||!r.ok)throw pTag("save","refused"+((r&&r.code)?"-"+r.code:""));ls("jlb_push","1");return true});
 }
+function inAppBrowser(){return /FBAN|FBAV|Instagram|WhatsApp|; wv\)|Line\/|MiuiBrowser/i.test(navigator.userAgent)}
 function pushClick(){
   if(pushOK()===false){pushMsg(isIOS()?"iPhone: bonyeza Share → Add to Home Screen, kisha fungua kutoka hapo. / On iPhone tap Share → Add to Home Screen, then open it from there.":"");return}
   if(!curPin)return;var b=$("pushb");b.disabled=true;pushMsg("…");
   pushSubscribe(curPin,true).then(function(){pushMsg("✅ Sawa! Utaambiwa wakati wa mapumziko. / Done! You will be reminded to take your break.");pushLabel()})
   .catch(function(e){var m=String(e&&e.message||e);
-    pushMsg(m==="denied"?"❌ Taarifa zimezuiwa. Ruhusu kwenye mipangilio ya kivinjari (Site settings → Notifications). / Notifications are blocked — allow them in browser Site settings.":m==="novapid"?"⚙️ Taarifa bado hazijawekwa na mmiliki. / The owner has not set up alerts yet.":"⚠️ Imeshindwa. Jaribu tena. / Could not turn on. Try again.");})
+    pushMsg(m==="denied"?"❌ Taarifa zimezuiwa. Ruhusu kwenye mipangilio ya kivinjari (Site settings → Notifications). / Notifications are blocked — allow them in browser Site settings.":m==="nogrant"?"🔔 Hukuruhusu taarifa. Bonyeza tena kisha ubonyeze 'Ruhusu / Allow'. / You did not allow notifications. Tap again, then tap Allow.":m==="novapid"?"⚙️ Taarifa bado hazijawekwa na mmiliki. / The owner has not set up alerts yet.":"⚠️ Imeshindwa. Jaribu tena. / Could not turn on. Try again."+(inAppBrowser()?" Fungua ukurasa huu kwenye Chrome (si ndani ya WhatsApp). / Open this page in Chrome, not inside WhatsApp.":"")+(e&&e.tagged?" [kod: "+m+"]":""));})
   .then(function(){b.disabled=false});
 }
 function pinVal(){return $("pin").value.replace(/[^A-Za-z0-9]/g,"").toUpperCase()}
