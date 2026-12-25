@@ -23,7 +23,7 @@ export function shortName(n: string): string {
 }
 
 // Pure: which alerts are due right now. rows = attendance_log (not rejected), any order.
-export function planReminders(nowMs: number, rows: Row[], breaks: Brk[], breakMin = 30): Msg[] {
+export function planReminders(nowMs: number, rows: Row[], breaks: Brk[], breakMin = 30, remote: Set<string> = new Set()): Msg[] {
   const by: Record<string, Row[]> = {};
   rows.forEach((r) => { (by[String(r.staff_id)] = by[String(r.staff_id)] || []).push(r); });
   const out: Msg[] = [];
@@ -54,13 +54,13 @@ export function planReminders(nowMs: number, rows: Row[], breaks: Brk[], breakMi
       if (h >= 8 && taken < req) {
         out.push({ key: k("brk3"), to: "staff", staff_id: sid, tag: "brk", url: "/kazi",
           title: "🚨 Saa " + hh + " bila mapumziko / " + hh + " h without a break", body: "Chukua mapumziko SASA (dakika " + bm + "). Mmiliki ameambiwa. / Take your break NOW — the owner was told." });
-        out.push({ key: k("brk3o"), to: "owner", staff_id: sid, tag: "brk-o", url: "/",
+        if (!remote.has(sid)) out.push({ key: k("brk3o"), to: "owner", staff_id: sid, tag: "brk-o", url: "/",
           title: "🚨 " + name + ": saa " + hh + " bila mapumziko", body: name + " ana saa " + hh + " kazini bila mapumziko kamili (anatakiwa dak " + req + "). / " + name + " is " + hh + " h in without the full break." });
       }
     }
     if (h >= 12 && h <= 30) out.push({ key: k("fog12"), to: "staff", staff_id: sid, tag: "fog", url: "/kazi",
       title: "🕘 Umesahau kutoka? / Forgot to clock out?", body: "Umekuwa kwenye mfumo saa " + hh + ". Kama umemaliza kazi, bonyeza TOKA kwenye jikolabibijjj.com/kazi. / You have been clocked in for " + hh + " h — tap CLOCK OUT if you are done." });
-    if (h >= 12) out.push({ key: k("fogo12"), to: "owner", staff_id: sid, tag: "fog-o", url: "/",
+    if (h >= 12 && !remote.has(sid)) out.push({ key: k("fogo12"), to: "owner", staff_id: sid, tag: "fog-o", url: "/",
       title: "⚠️ " + name + " bado hajatoka — saa " + hh, body: "Hajabonyeza TOKA kwa saa " + hh + ". Fungua Msimamizi → Mahudhurio uweke saa ya kutoka. / Still clocked in after " + hh + " h — open Mahudhurio to fix." });
   });
   return out;
@@ -177,14 +177,18 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   // ── cron run ──
   const now = deps.now().getTime();
   const since = new Date(now - 41 * H).toISOString();
-  const [lr, br, sr] = await Promise.all([
+  const [lr, br, sr, rr] = await Promise.all([
     sbReq(deps, "/rest/v1/attendance_log?select=id,staff_id,staff_name,action,at,status&status=neq.rejected&at=gte." + encodeURIComponent(since) + "&order=at.asc&limit=3000"),
     sbReq(deps, "/rest/v1/attendance_breaks?select=staff_id,started_at,ended_at&started_at=gte." + encodeURIComponent(since) + "&limit=3000"),
     sbReq(deps, "/rest/v1/attendance_settings?select=break_minutes&id=eq.main"),
+    sbReq(deps, "/rest/v1/staff_members?select=id&remote_ok=eq.true").catch(() => null),
   ]);
   if (!lr.ok) return json({ ok: false, error: "log_" + lr.status }, 500);
   const rows: Row[] = await lr.json(); const breaks: Brk[] = br.ok ? await br.json() : []; const st: any[] = sr.ok ? await sr.json() : [];
-  const plan = planReminders(now, rows, breaks, Number(st[0] && st[0].break_minutes) || 30);
+  // Remote staff (remote_ok) work on US time, so the owner is not told "forgot to clock out" / "no break" for them. If the column is missing, nothing is skipped.
+  let remote: Set<string> = new Set();
+  try { if (rr && rr.ok) remote = new Set(((await rr.json()) as any[]).map((x) => String(x.id))); } catch (_e) { /* keep empty */ }
+  const plan = planReminders(now, rows, breaks, Number(st[0] && st[0].break_minutes) || 30, remote);
   const nm = await nightlyMsg(deps, now); if (nm) plan.push(nm);
   if (!plan.length) return json({ ok: true, due: 0, sent: 0 });
   const keys = plan.map((m) => m.key);
