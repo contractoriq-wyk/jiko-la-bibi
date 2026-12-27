@@ -59,7 +59,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-126 · 27 Dec 2026, HR: Imebaki wording, assign payments, skip month";
+const APP_VERSION = "V4.0-127 · 27 Dec 2026, HR: bonus by % of salary, add several bonuses";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -2620,6 +2620,7 @@ function PayReportTab({onNav}){
   const [bonFor,setBonFor]=useState(null);         // staff id whose "add bonus" box is open
   const [bonAmt,setBonAmt]=useState("");
   const [bonWhy,setBonWhy]=useState("");
+  const [bonPct,setBonPct]=useState(0);               // % of salary chosen for the bonus (0 = typed amount)
   const [busy,setBusy]=useState(false);
   const [okMsg,setOkMsg]=useState("");
   const [doc,setDoc]=useState(null);               // printable document: {kind:"one",id} | {kind:"team"}
@@ -2720,11 +2721,11 @@ function PayReportTab({onNav}){
     try{ await recordCost("staff",c.s.name+" — Mshahara "+(monthly?monthName:"wiki "+label)+" ["+tag+"]",amt,monthly?undefined:pastEnd,"daily"); setOkMsg("✓ Malipo ya "+c.s.name+" yamehifadhiwa / Payment saved"); setPayFor(null); setPayAmt(""); setTimeout(()=>setOkMsg(""),4000); }catch(e){ setOkMsg("✗ Imeshindwa. Jaribu tena. / Failed. Try again."); }
     setBusy(false);
   }
-  async function recordBonus(c){
+  async function recordBonus(c,more){
     const amt=Math.round(Number(bonAmt)), why=bonWhy.trim();
     if(!(amt>0)||!why||busy) return;
     setBusy(true);
-    try{ await recordCost("staff",c.s.name+" — Bonasi: "+why+" ["+tag+"]",amt,monthly?undefined:pastEnd,"daily"); setOkMsg("✓ Bonasi ya "+c.s.name+" imehifadhiwa / Bonus saved"); setBonFor(null); setBonAmt(""); setBonWhy(""); setTimeout(()=>setOkMsg(""),4000); }catch(e){ setOkMsg("✗ Imeshindwa. Jaribu tena. / Failed. Try again."); }
+    try{ await recordCost("staff",c.s.name+" — Bonasi: "+why+(bonPct?" ("+bonPct+"%)":"")+" ["+tag+"]",amt,monthly?undefined:pastEnd,"daily"); setOkMsg("✓ Bonasi ya "+c.s.name+" imehifadhiwa / Bonus saved"); if(more){ setBonAmt(""); setBonWhy(""); setBonPct(0); } else { setBonFor(null); setBonAmt(""); setBonWhy(""); setBonPct(0); } setTimeout(()=>setOkMsg(""),4000); }catch(e){ setOkMsg("✗ Imeshindwa. Jaribu tena. / Failed. Try again."); }
     setBusy(false);
   }
   const dOf=x=>String(x||"").slice(0,10);
@@ -2957,7 +2958,7 @@ function PayReportTab({onNav}){
             </div>}
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}>
               {payFor!==sid&&<button type="button" onClick={()=>{setBonFor(null);setPayFor(sid);setPayAmt(monthly&&c.left>0?String(c.left):"");}} style={ghost}>💵 Weka malipo / Record payment</button>}
-              {bonFor!==sid&&<button type="button" onClick={()=>{setPayFor(null);setBonFor(sid);setBonAmt("");setBonWhy("");}} style={ghost}>🎁 Ongeza bonasi / Add bonus</button>}
+              {bonFor!==sid&&<button type="button" onClick={()=>{setPayFor(null);setBonFor(sid);setBonAmt("");setBonWhy("");setBonPct(0);}} style={ghost}>🎁 Ongeza bonasi / Add bonus</button>}
             </div>
             {payFor===sid&&<div style={{marginTop:8,display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
               <input value={payAmt} inputMode="numeric" onChange={e=>setPayAmt(e.target.value.replace(/[^0-9]/g,""))} aria-label={"Kiasi kilicholipwa / Amount paid — "+c.s.name} placeholder="TZS" style={inp}/>
@@ -2966,14 +2967,20 @@ function PayReportTab({onNav}){
             </div>}
             {bonFor===sid&&<div style={{marginTop:8}}>
               <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:6}}>{HR_WHY.map(([sw,en])=><button type="button" key={sw} onClick={()=>setBonWhy(sw)} aria-pressed={bonWhy===sw} style={{...pill(bonWhy===sw),fontSize:11.5}}>{sw} / {en}</button>)}</div>
+              {(Number(c.s.monthly_salary)||0)>0&&<div style={{marginBottom:6}}>
+                <div style={lbl}>ASILIMIA YA MSHAHARA / % OF SALARY ({money(Number(c.s.monthly_salary)||0)})</div>
+                <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}}>{[5,10,15,20,25].map(pc=><button type="button" key={pc} aria-pressed={bonPct===pc} onClick={()=>{setBonPct(pc);setBonAmt(String(Math.round((Number(c.s.monthly_salary)||0)*pc/100)));}} style={{...pill(bonPct===pc),fontSize:12}}>{pc}%</button>)}</div>
+                {bonPct>0&&Number(bonAmt)>0&&<div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim,marginTop:4}}>{bonPct}% × {money(Number(c.s.monthly_salary)||0)} = <b style={{color:t.gold}}>{money(Number(bonAmt))}</b></div>}
+              </div>}
               <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
                 <input value={bonWhy} onChange={e=>setBonWhy(e.target.value.slice(0,60))} aria-label={"Sababu ya bonasi / Bonus reason — "+c.s.name} placeholder="Sababu / Reason" style={{...inp,flex:"2 1 150px"}}/>
-                <input value={bonAmt} inputMode="numeric" onChange={e=>setBonAmt(e.target.value.replace(/[^0-9]/g,""))} aria-label={"Kiasi cha bonasi / Bonus amount — "+c.s.name} placeholder="TZS" style={inp}/>
+                <input value={bonAmt} inputMode="numeric" onChange={e=>{setBonPct(0);setBonAmt(e.target.value.replace(/[^0-9]/g,""));}} aria-label={"Kiasi cha bonasi / Bonus amount — "+c.s.name} placeholder="TZS" style={inp}/>
               </div>
               <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"6px 0 6px",lineHeight:1.5}}>Bonasi inahesabiwa kama imelipwa leo na inaingia kwenye gharama za wafanyakazi. / The bonus counts as paid today and goes into staff costs.</p>
               <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-                <button type="button" disabled={busy||!(Number(bonAmt)>0)||!bonWhy.trim()} onClick={()=>recordBonus(c)} style={{...solid(t.gr,t.onGr),opacity:busy||!(Number(bonAmt)>0)||!bonWhy.trim()?.5:1}}>✓ Hifadhi / Save</button>
-                <button type="button" onClick={()=>{setBonFor(null);setBonAmt("");setBonWhy("");}} style={{...ghost,borderColor:t.border,color:t.dim}}>Ghairi / Cancel</button>
+                <button type="button" disabled={busy||!(Number(bonAmt)>0)||!bonWhy.trim()} onClick={()=>recordBonus(c,false)} style={{...solid(t.gr,t.onGr),opacity:busy||!(Number(bonAmt)>0)||!bonWhy.trim()?.5:1}}>✓ Hifadhi / Save</button>
+                <button type="button" disabled={busy||!(Number(bonAmt)>0)||!bonWhy.trim()} onClick={()=>recordBonus(c,true)} style={{...ghost,opacity:busy||!(Number(bonAmt)>0)||!bonWhy.trim()?.5:1}}>➕ Hifadhi na ongeza nyingine / Save &amp; add another</button>
+                <button type="button" onClick={()=>{setBonFor(null);setBonAmt("");setBonWhy("");setBonPct(0);}} style={{...ghost,borderColor:t.border,color:t.dim}}>Ghairi / Cancel</button>
               </div>
             </div>}
             <div style={{borderTop:"1px solid "+t.border,marginTop:12,paddingTop:10}}>
