@@ -58,7 +58,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-119 · 25 Dec 2026, Staff phone problem reports";
+const APP_VERSION = "V4.0-120 · 27 Dec 2026, Alerts count fix";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1089,7 +1089,7 @@ function NeedsYouPanel({onGoTo}){
           supabase.from("sales_inbox").select("id",{count:"exact",head:true}).eq("status","new"),
           supabase.from("wakala_entries").select("day,kind,amount").limit(3000),
           supabase.from("wakala_counts").select("day,cash,mpesa,tigo,airtel,halo,bank").order("day",{ascending:false}).order("id",{ascending:false}).limit(30),
-          supabase.from("staff_members").select("id,active"),
+          supabase.from("staff_members").select("id,active,name"),
         ]);
         if(!a.error){ const rs=await remoteSet(supabase); const fg=attShifts((a.data||[]).filter(x=>x.status!=="rejected"),Date.now()).filter(x=>x.flag==="hakutoka"&&!rs.has(String(x.staff_id))); out.open=fg.length; out.openNames=[...new Set(fg.map(x=>(x.name||"?").split(" ")[0]))]; }
         if(!k.error) out.inbox=k.count||0;
@@ -1105,9 +1105,9 @@ function NeedsYouPanel({onGoTo}){
         }
         try{ const q=await supabase.from("client_issues").select("id",{count:"exact",head:true}).eq("cleared",false).gte("at",new Date(Date.now()-24*36e5).toISOString()); if(!q.error) out.issues=q.count||0; }catch(x){ /* table not made yet: no row */ }
         if(!m.error){
-          const act=(m.data||[]).filter(x=>x.active!==false).map(x=>String(x.id));
-          let on=null; try{ const r=await supabase.rpc("push_status"); if(!r.error&&r.data&&r.data.ok) on=new Set((r.data.staff||[]).map(String)); }catch(x){ /* quiet */ }
-          if(on&&act.length) out.push={n:act.length,on:act.filter(i=>on.has(i)).length};
+          const actRows=(m.data||[]).filter(x=>x.active!==false); const act=actRows.map(x=>String(x.id));
+          let on=null,ow=0; try{ const r=await supabase.rpc("push_status"); if(!r.error&&r.data&&r.data.ok){ on=new Set((r.data.staff||[]).map(String)); ow=Number(r.data.owners)||0; } }catch(x){ /* quiet */ }
+          if(on&&act.length){ const ownIds=new Set(actRows.filter(isOwnerStaff).map(x=>String(x.id))); out.push={n:act.length,on:act.filter(i=>on.has(i)||(ow>0&&ownIds.has(i))).length}; }
         }
       }catch(x){ /* the list just stays short */ }
       if(alive) setD(out);
@@ -1610,6 +1610,8 @@ const ISSUE_LBL={alerts:"Taarifa za simu / Phone alerts",gps:"Mahali (GPS) / Loc
 const ISSUE_HINT={denied:"Taarifa/Location imezuiwa kwenye simu. / Blocked on the phone.",timeout:"GPS haikupata mahali. / GPS found no position.",nogeo:"Kivinjari hakina GPS. / No GPS in this browser.",too_far:"Yuko mbali na mgahawa. / Far from the restaurant.",weak_gps:"GPS dhaifu. / Weak GPS.",locked:"PIN imefungwa kwa majaribio mengi. / PIN locked after many tries.",ambiguous:"PIN inatumiwa na watu wawili. / Two people share this PIN.",inactive:"Akaunti haifanyi kazi. / Account not active.",no_pin:"Hana PIN. / No PIN set."};
 function uaShort(ua){ const u=String(ua||""); const os=/iPhone|iPad/.test(u)?"iPhone":/Android/.test(u)?"Android":"?"; const model=(u.match(/Android [\d.]+; ([^;)]+)/)||[])[1]; const br=/FBAN|FBAV/.test(u)?"Facebook":/Instagram/.test(u)?"Instagram":/WhatsApp/.test(u)?"WhatsApp":/SamsungBrowser/.test(u)?"Samsung Browser":/Firefox/.test(u)?"Firefox":/Chrome/.test(u)?"Chrome":/Safari/.test(u)?"Safari":"?"; return os+(model?" "+model.trim():"")+" · "+br; }
 function issueWhen(iso){ const d=new Date(iso); const f=z=>d.toLocaleString("en-GB",{timeZone:z,day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}); return f("Africa/Dar_es_Salaam")+" TZ · "+f("America/New_York")+" ET"; }
+/* The owner's own staff entry (Mshauri) is covered by the owner phone alerts, so it counts as "on" when an owner phone is subscribed. */
+const isOwnerStaff=x=>String((x&&x.name)||"").trim().toLowerCase()==="mshauri";
 async function remoteSet(supabase){ /* staff on remote_ok work on US time: never counted as "forgot to clock out" */
   try{ const m=await supabase.from("staff_members").select("id").eq("remote_ok",true); if(m.error) return new Set(); return new Set((m.data||[]).map(x=>String(x.id))); }catch{ return new Set(); }
 }
@@ -2087,7 +2089,7 @@ function AttendanceTab(){
             <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,lineHeight:1.45,margin:"2px 0 8px"}}>Kila usiku saa 5:30 usiku (Dar) unapata mauzo, gharama, faida, Wakala na Kikasha kwenye simu yako. Wafanyakazi hawaoni. / Each night at 11:30 PM Dar (3:30 PM ET) your phone gets sales, costs, profit, Wakala and inbox. Staff never see it.</div>
             <button type="button" disabled={busy} aria-pressed={nOn} onClick={()=>setNightly(!nOn)} style={{...pill(nOn,t.gr),minHeight:44,opacity:busy?.6:1}}>{nOn?"🌙 Umewashwa ✓ (gusa kuzima / tap to turn off)":"🌙 Umezimwa (gusa kuwasha / tap to turn on)"}</button>
           </div>); })()}
-          {(()=>{ const on=active.filter(x=>pz.staff.includes(String(x.id))), off=active.filter(x=>!pz.staff.includes(String(x.id))); return (<div style={{marginTop:8,fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.55}}>
+          {(()=>{ const isOn=x=>pz.staff.includes(String(x.id))||(pz.owners>0&&isOwnerStaff(x)); const on=active.filter(isOn), off=active.filter(x=>!isOn(x)); return (<div style={{marginTop:8,fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.55}}>
             <b>Wafanyakazi waliowasha / staff with alerts on: {on.length}/{active.length}</b>
             {off.length>0&&<div style={{color:t.dim,fontSize:11}}>Bado: {off.map(x=>x.name).join(", ")}</div>}
           </div>); })()}
