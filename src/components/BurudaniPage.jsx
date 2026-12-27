@@ -13,6 +13,10 @@ function fmtWhen(iso, sw) {
   } catch (e) { return ""; }
 }
 
+function dayHead(iso, sw) {
+  try { return new Date(iso).toLocaleDateString(sw ? "sw-TZ" : "en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" }); } catch (e) { return ""; }
+}
+
 function Card({ children }) {
   return <div style={{ background: "#fff", borderRadius: 14, marginBottom: 12, overflow: "hidden", boxShadow: "0 2px 10px rgba(11,31,69,0.08)", border: "1px solid rgba(212,175,55,0.25)" }}>
     <div style={{ height: 5, background: "repeating-linear-gradient(45deg,#D4AF37 0,#D4AF37 7px,#06132E 7px,#06132E 14px)" }} />
@@ -128,8 +132,12 @@ export default function BurudaniPage() {
           {cfg.sports && <>
             <H2>⚽ {sw ? "Michezo na Matukio Makubwa" : "Sports & Main Events"}</H2>
             {items === null ? <p style={txt}>…</p> : sports.length ? <>
-              {(showAll ? sports : sports.slice(0, 4)).map((i) => render(i, "⚽"))}
-              {sports.length > 4 && <button onClick={() => setShowAll(!showAll)} aria-expanded={showAll} style={{ width: "100%", minHeight: 48, borderRadius: 99, border: "2px solid " + NAVY, background: "transparent", color: NAVY, fontFamily: "sans-serif", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>{showAll ? (sw ? "Onyesha chache ▲" : "Show fewer ▲") : (sw ? "Ratiba kamili — mechi " + sports.length + " ▼" : "Full schedule — " + sports.length + " matches ▼")}</button>}
+              {(showAll ? sports : sports.slice(0, 6)).map((i, k, arr) => {
+                const day = i.starts_at ? dayHead(i.starts_at, sw) : "";
+                const prev = k && arr[k - 1].starts_at ? dayHead(arr[k - 1].starts_at, sw) : null;
+                return <div key={i.id}>{day && day !== prev && <div style={{ fontFamily: "sans-serif", fontWeight: 900, fontSize: 12, letterSpacing: "1px", color: "#7a5c00", textTransform: "uppercase", margin: k ? "16px 2px 8px" : "2px 2px 8px" }}>📅 {day}</div>}{render(i, "⚽")}</div>;
+              })}
+              {sports.length > 6 && <button onClick={() => setShowAll(!showAll)} aria-expanded={showAll} style={{ width: "100%", minHeight: 48, borderRadius: 99, border: "2px solid " + NAVY, background: "transparent", color: NAVY, fontFamily: "sans-serif", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>{showAll ? (sw ? "Onyesha chache ▲" : "Show fewer ▲") : (sw ? "Ratiba kamili — mechi " + sports.length + " ▼" : "Full schedule — " + sports.length + " matches ▼")}</button>}
             </> : empty(sw ? "Hakuna mechi iliyopangwa sasa — tutatangaza hivi karibuni!" : "No match scheduled right now — we will announce soon!")}
           </>}
           {cfg.other && other.length > 0 && <><H2>🎉 {sw ? "Zaidi" : "More"}</H2>{other.map((i) => render(i, "🎉"))}</>}

@@ -55,6 +55,33 @@ export default function BurudaniAdmin({ t }) {
   const [bulk, setBulk] = useState("");
   const [bulkKind, setBulkKind] = useState("sports");
   const flash = (ok, msg) => { setNote({ ok, msg }); setTimeout(() => setNote(null), 4500); };
+  const [fx, setFx] = useState(null);        // auto-fixtures status: null = loading, {configured,last,tableOk} or {off:true}
+  const [fxBusy, setFxBusy] = useState(false);
+  const [fxMsg, setFxMsg] = useState("");
+  // The function answers with a JSON body even on an error status (400 no_key / 502 feed down): read it so the owner sees the real reason.
+  const fxCall = async (action) => {
+    const { data, error } = await supabase.functions.invoke("fixtures-sync", { body: { action } });
+    if (!error) return data || {};
+    try { const b = await error.context.json(); return b || { ok: false, error: "call" }; } catch { return { ok: false, error: "call" }; }
+  };
+  const loadFx = useCallback(async () => {
+    if (!supabase) return;
+    try { const r = await fxCall("status"); setFx(r && r.ok ? r : { off: true }); } catch { setFx({ off: true }); }
+  }, []);
+  const fxWhy = (e) => /no_key/.test(e || "") ? "Weka FOOTBALL_DATA_KEY kwenye Supabase (Secrets) kwanza. / Add the FOOTBALL_DATA_KEY secret in Supabase first."
+    : /run_sql/.test(e || "") ? "Endesha SQL ya mechi kwanza. / Run the fixtures SQL first."
+    : /feed .*40[13]/.test(e || "") ? "Ufunguo wa mechi si sahihi au haujaruhusiwa. / The match-feed key is wrong or not allowed."
+    : /feed .*429/.test(e || "") ? "Subiri dakika moja kisha jaribu tena. / Wait a minute and try again."
+    : "Imeshindwa: " + (e || "tatizo") + " / Failed. Try again.";
+  async function syncNow() {
+    setFxBusy(true); setFxMsg("");
+    try {
+      const r = await fxCall("sync");
+      if (r && r.ok) { flash(true, "✓ Mechi mpya " + (r.added || 0) + ", zilizosasishwa " + (r.updated || 0) + " / new " + (r.added || 0) + ", updated " + (r.updated || 0)); setFxMsg(r.error ? "⚠ " + r.error : ""); }
+      else { const m = fxWhy(r && r.error); setFxMsg("✗ " + m); flash(false, "✗ " + m); }
+    } catch { setFxMsg("✗ " + fxWhy("")); }
+    setFxBusy(false); loadFx(); load();
+  }
 
   const load = useCallback(async () => {
     if (!supabase) { setErr("Hakuna muunganisho / not connected"); return; }
@@ -62,7 +89,7 @@ export default function BurudaniAdmin({ t }) {
     if (error) { setErr(error.message); return; }
     setErr(""); setRows(data || []);
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); loadFx(); }, [load, loadFx]);
 
   async function save() {
     if (!f.title.trim()) { flash(false, "Weka jina / Enter a title"); return; }
@@ -105,6 +132,8 @@ export default function BurudaniAdmin({ t }) {
     if (error) flash(false, "✗ " + error.message); else { if (f.id === r.id) setF(blank); load(); }
   }
 
+  // Matches filled in by the auto feed pile up fast: once they are over, they stay out of this list (customers never see them either).
+  const shown = rows.filter((r) => !(r.source_key && r.starts_at && new Date(r.starts_at).getTime() < Date.now() - 4 * 3600e3));
   const card = { background: t.cardBg, border: t.cardBorder, borderRadius: 16, padding: 14, marginBottom: 12, boxShadow: t.cardShadow };
   const h = { fontFamily: "sans-serif", fontSize: 11, fontWeight: 800, letterSpacing: 1.2, color: t.gold, margin: "0 0 10px" };
   const lab = { display: "block", fontFamily: "sans-serif", fontSize: 12, fontWeight: 800, color: t.dim, margin: "10px 0 4px" };
@@ -127,6 +156,20 @@ export default function BurudaniAdmin({ t }) {
             <span style={{ flex: "none", width: 34, fontWeight: 800, fontSize: 12, color: cfg[k] ? t.gr : t.dim2 }}>{cfg[k] ? "ON" : "OFF"}</span>
           </button>
         ))}
+      </div>
+
+      <div style={card}>
+        <p style={h}>📡 MECHI ZA KIOTOMATIKI / AUTO FIXTURES</p>
+        <p style={{ fontFamily: "sans-serif", fontSize: 12, color: t.dim2, lineHeight: 1.5, margin: "0 0 8px" }}>Mechi kubwa za Premier League (Arsenal, Man City, Liverpool, Man Utd, Chelsea, Spurs), Champions League, Barcelona/Real Madrid, Bayern/Dortmund na Kombe la Dunia zinaingia zenyewe. Mechi za Ligi Kuu ya Tanzania (Simba, Yanga, Azam) ongeza kwa "Ongeza mechi nyingi" hapa chini. / Big EPL, Champions League, Barcelona/Real Madrid, Bayern/Dortmund and World Cup matches fill in by themselves. Add Tanzanian league games (Simba, Yanga, Azam) with Quick Add below.</p>
+        <div style={{ fontFamily: "sans-serif", fontSize: 12.5, color: t.text, fontWeight: 700, margin: "0 0 8px" }}>
+          {fx === null ? "…" : fx.off ? "⚠ Haijasanidiwa / Not set up (function not deployed)"
+            : !fx.configured ? "⚠ Ufunguo haujawekwa / Key not set (FOOTBALL_DATA_KEY)"
+            : !fx.tableOk ? "⚠ SQL haijaendeshwa / SQL not run yet"
+            : fx.last ? (fx.last.ok ? "✓ " : "✗ ") + "Mara ya mwisho / Last sync: " + fmt(fx.last.at).replace(" TZ", "") + " · +" + (fx.last.added || 0) + (fx.last.error ? " · ⚠ " + fx.last.error : "")
+            : "Bado haijasasishwa / Not synced yet"}
+        </div>
+        <button disabled={fxBusy} onClick={syncNow} style={{ ...btn(t.gold2, "#1a1200"), width: "100%", opacity: fxBusy ? 0.6 : 1 }}>{fxBusy ? "… Inasasisha / Syncing" : "🔄 Sasisha mechi sasa / Sync matches now"}</button>
+        {fxMsg && <p role="status" style={{ fontFamily: "sans-serif", fontSize: 12.5, fontWeight: 700, color: fxMsg.startsWith("✗") ? t.rd : t.gold, margin: "8px 0 0", lineHeight: 1.5, wordBreak: "break-word" }}>{fxMsg}</p>}
       </div>
 
       <div style={card}>
@@ -171,12 +214,12 @@ export default function BurudaniAdmin({ t }) {
       </div>
 
       <div style={card}>
-        <p style={h}>📋 ZOTE / ALL ({rows.length})</p>
-        {!rows.length && <p style={{ fontFamily: "sans-serif", fontSize: 12, color: t.dim2 }}>Bado hakuna kitu. / Nothing yet.</p>}
-        {rows.map((r) => (
+        <p style={h}>📋 ZOTE / ALL ({shown.length})</p>
+        {!shown.length && <p style={{ fontFamily: "sans-serif", fontSize: 12, color: t.dim2 }}>Bado hakuna kitu. / Nothing yet.</p>}
+        {shown.map((r) => (
           <div key={r.id} style={{ padding: "10px 0", borderTop: "1px solid " + t.border, borderLeft: r.active ? "none" : "4px dashed " + t.rd, paddingLeft: r.active ? 0 : 8 }}>
             <div style={{ fontFamily: "sans-serif", fontSize: 14, fontWeight: 800, color: t.text, wordBreak: "break-word" }}>{r.title}</div>
-            <div style={{ fontFamily: "sans-serif", fontSize: 11, color: t.dim2, margin: "2px 0 8px" }}>{KINDS[r.kind]}{r.starts_at ? " · " + fmt(r.starts_at) : ""}{r.coming_soon ? " · 🔜 INAKUJA / COMING SOON" : ""}{r.active ? "" : " · 🙈 IMEFICHWA / HIDDEN"}</div>
+            <div style={{ fontFamily: "sans-serif", fontSize: 11, color: t.dim2, margin: "2px 0 8px" }}>{r.source_key ? "📡 " : ""}{KINDS[r.kind]}{r.starts_at ? " · " + fmt(r.starts_at) : ""}{r.coming_soon ? " · 🔜 INAKUJA / COMING SOON" : ""}{r.active ? "" : " · 🙈 IMEFICHWA / HIDDEN"}</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <button onClick={() => { setF({ id: r.id, kind: r.kind, title: r.title, details: r.details || "", starts: toInput(r.starts_at), price_text: r.price_text || "", active: r.active, coming_soon: !!r.coming_soon }); window.scrollTo(0, 0); }} aria-label={"Hariri / Edit: " + r.title} style={btn(t.bg3, t.text)}>✏️ Hariri</button>
               <button onClick={() => toggle(r)} aria-label={(r.active ? "Ficha / Hide: " : "Onyesha / Show: ") + r.title} style={btn(t.bg3, t.text)}>{r.active ? "🙈 Ficha" : "👁 Onyesha"}</button>
