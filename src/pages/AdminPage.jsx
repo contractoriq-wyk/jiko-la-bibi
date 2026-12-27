@@ -59,7 +59,8 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-133 · 27 Dec 2026, Akili business intelligence + Leo polish";
+const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
+const APP_VERSION = "V4.0-134 · 27 Dec 2026, Ripoti & Malengo visual overhaul";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -680,7 +681,7 @@ function PinGate({onAuth,check,onEmail}) {
 }
 
 /* ═══ DAILY WHATSAPP SUMMARY ═══ */
-function buildDailyReportText(daySales, gross, overhead, net, dateLabel, dayCosts, mix) {
+function buildDailyReportText(daySales, gross, overhead, net, dateLabel, dayCosts, mix, item=0, staff=true) {
   const dateStr = dateLabel || new Date().toLocaleDateString("sw-TZ", {day:"numeric", month:"long", year:"numeric", timeZone:BIZ_TZ});
   const itemMap = {};
   daySales.forEach(s => {
@@ -706,9 +707,12 @@ function buildDailyReportText(daySales, gross, overhead, net, dateLabel, dayCost
   return [
     `📊 *RIPOTI — ${dateStr}*`,
     ``,
-    `💰 Mapato Ghafi: ${fmt(gross)}`,
-    `💸 Gharama: ${fmt(overhead)}`,
-    net !== null ? `📈 Faida Halisi: ${fmt(net)}` : ``,
+    "💰 Mauzo / Sales: "+fmt(gross),
+    "💸 Gharama / Costs: "+fmt(overhead+item),
+    "Gharama za siku / Daily expenses: "+fmt(overhead),
+    "Gharama za bidhaa / Item costs: "+fmt(item),
+    "📈 Faida / Profit: "+fmt(net),
+    FINANCE_FORMULA, staff?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded",
     `🧾 Idadi ya Mauzo: ${daySales.length}`,
     ``,
     mix && mix.total>0 ? `🍽️ *Chakula vs Vinywaji / Food vs Beverages:*` : ``,
@@ -1078,7 +1082,8 @@ function missingPhotoList(menuEdits,customItems){
 function NeedsYouPanel({onGoTo}){
   const {t}=useT();
   const {menuEdits={},customItems=[]}=useAdmin();
-  const [d,setD]=useState(null);   // null = still loading (show nothing, no flash)
+  const [d,setD]=useState(null);
+  const [expanded,setExpanded]=useState(false);   // null = still loading (show nothing, no flash)
   useEffect(()=>{
     let alive=true;
     async function load(){
@@ -1117,7 +1122,7 @@ function NeedsYouPanel({onGoTo}){
     load(); const id=setInterval(load,90000);
     return ()=>{ alive=false; clearInterval(id); };
   },[]);
-  if(d===null) return null;
+  if(d===null) return <div style={{fontSize:12,padding:"8px 10px",border:"1px solid "+t.border,borderRadius:10,marginBottom:8,color:t.dim}}>Inahitaji wewe / Needs you · Inapakia / Loading</div>;
   const darH=Number(new Intl.DateTimeFormat("en-US",{timeZone:"Africa/Dar_es_Salaam",hour:"numeric",hourCycle:"h23"}).format(new Date()));
   const money=n=>"TZS "+(PRES?MASK:Math.abs(n).toLocaleString("en-US"));
   const miss=missingPhotoList(menuEdits,customItems);
@@ -1136,12 +1141,13 @@ function NeedsYouPanel({onGoTo}){
     <div style={{border:"2px solid "+col,background:col+"12",borderRadius:14,padding:"10px 10px 6px",marginBottom:10,fontFamily:"sans-serif"}}>
       <div style={{fontSize:11,fontWeight:800,letterSpacing:"0.5px",textTransform:"uppercase",color:rows.length===0?t.gr:t.text,marginBottom:6}}>🧭 Inahitaji wewe / Needs you{rows.length>0?" · "+rows.length:""}</div>
       {rows.length===0&&<div style={{fontSize:12.5,color:t.text,padding:"4px 2px 8px",lineHeight:1.4}}>✅ Kila kitu kiko sawa sasa. / All clear right now.</div>}
-      {rows.map(r=>(
-        <button key={r.k} type="button" onClick={()=>{ if(r.pre) r.pre(); onGoTo(r.go); }} style={{display:"flex",alignItems:"center",gap:9,width:"100%",boxSizing:"border-box",minHeight:48,textAlign:"left",cursor:"pointer",background:t.cardBg||"transparent",border:"1px solid "+r.c+"88",borderLeft:"4px solid "+r.c,borderRadius:10,padding:"7px 10px",marginBottom:6,color:t.text,fontFamily:"sans-serif"}}>
+      {(expanded?rows:rows.slice(0,2)).map(r=>(
+        <button key={r.k} type="button" onClick={()=>{ if(r.pre) r.pre(); onGoTo(r.go); }} style={{display:"flex",alignItems:"center",gap:9,width:"100%",boxSizing:"border-box",minHeight:48,textAlign:"left",cursor:"pointer",background:t.cardBg||"transparent",border:"1px solid "+r.c,borderLeft:"4px solid "+r.c,borderRadius:10,padding:"7px 10px",marginBottom:6,color:t.text,fontFamily:"sans-serif"}}>
           <span aria-hidden="true" style={{fontSize:18,flexShrink:0}}>{r.ic}</span>
           <span style={{flex:1,minWidth:0,overflowWrap:"anywhere"}}><span style={{display:"block",fontSize:12.5,fontWeight:700,lineHeight:1.3}}>{r.sw}</span><span style={{display:"block",fontSize:10.5,color:t.dim2,lineHeight:1.3}}>{r.en}</span></span>
           <span aria-hidden="true" style={{color:t.dim2,fontSize:16,flexShrink:0}}>›</span>
         </button>))}
+      {rows.length>2&&<button type="button" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded} style={{minHeight:32,width:"100%",background:"none",color:t.gold,border:"none",fontWeight:700,fontSize:11,cursor:"pointer"}}>{expanded?"Fupisha / Show fewer":"Tazama tahadhari zote / All alerts ("+rows.length+")"}</button>}
     </div>);
 }
 
@@ -1314,7 +1320,7 @@ function LeoMoneyHero({dark,presenterMode,synced,gross,net,overhead,itemCost,inc
 
 function LeoTab({onGoTo,flags=[]}) {
   const {t, dark, presenterMode} = useT();
-  const {todaySales,todayGross,todayNet,todayOverhead,todayItemCost,todayCosts,itemCosts,includeStaffCosts,synced,goals,updateSale,deleteSale,updateCost,deleteCost,allCosts,fetchRange,customItems} = useAdmin();
+  const {todaySales,todayGross,todayNet,todayOverhead,todayItemCost,todayCosts,itemCosts,includeStaffCosts,synced,goals,updateSale,deleteSale,updateCost,deleteCost,customItems} = useAdmin();
   const [editRec,setEditRec]=useState(null);
   const [editType,setEditType]=useState("sale");
   const [reportMode,setReportMode]=useState("today");
@@ -1339,20 +1345,10 @@ function LeoTab({onGoTo,flags=[]}) {
     setWaSending(true);
     try{
       const {start,end,label} = getReportRange();
-      let text;
-      if(start===today()&&end===today()){
-        const todayCosts = allCosts.filter(c=>c.cost_date===today());
-        text = buildDailyReportText(todaySales,todayGross,todayOverhead,todayNet,label,todayCosts,computeCatMix(todaySales,todayCosts,customItems));
-      } else {
-        const {sales:freshSales, costs:freshCosts} = await fetchRange(start,end);
-        const rangeSales=freshSales.filter(s=>s.sale_date>=start&&s.sale_date<=end);
-        const rangeCosts=freshCosts.filter(c=>c.cost_date>=start&&c.cost_date<=end);
-        const gross=rangeSales.reduce((s,r)=>s+r.total_price,0);
-        const overhead=rangeCosts.reduce((s,c)=>s+c.amount,0);
-        const net=gross-overhead;
-        text = buildDailyReportText(rangeSales,gross,overhead,net,label,rangeCosts,computeCatMix(rangeSales,rangeCosts,customItems));
-      }
-      setPreviewText(text);
+      const [rangeSales,rangeCosts]=await Promise.all([pagedFinanceRows("sales","sale_date",start,end),pagedFinanceRows("daily_costs","cost_date",start,end)]);
+      const f=financeTotals(rangeSales,rangeCosts,itemCosts,includeStaffCosts);
+      setPreviewText(buildDailyReportText(rangeSales,f.gross,f.overhead,f.net,label,f.included,computeCatMix(rangeSales,f.included,customItems),f.item,includeStaffCosts));
+    } catch {setPreviewText("Imeshindwa kupakia ripoti / Could not load complete report. Jaribu tena / Try again.");
     } finally { setWaSending(false); }
   }
   const catMixL=useMemo(()=>computeCatMix(todaySales,todayCosts,customItems),[todaySales,todayCosts,customItems]);
@@ -1365,13 +1361,13 @@ function LeoTab({onGoTo,flags=[]}) {
     let alive=true; const key=selR.start+"|"+selR.end;
     (async()=>{
       try{
-        const {sales}=await fetchRange(selR.start,selR.end);
+        const sales=await pagedFinanceRows("sales","sale_date",selR.start,selR.end);
         const v=(sales||[]).filter(x=>x.sale_date>=selR.start&&x.sale_date<=selR.end).reduce((a,x)=>a+Number(x.total_price||0),0);
         if(alive) setSelG({key,val:v});
       }catch{ if(alive) setSelG({key,val:null}); }
     })();
     return ()=>{ alive=false; };
-  },[selR.start,selR.end,selIsToday,fetchRange]);
+  },[selR.start,selR.end,selIsToday]);
   const selKey=selR.start+"|"+selR.end;
   const selGross=selIsToday?todayGross:(selG&&selG.key===selKey?selG.val:null);
   const selGoal=selR.start===selR.end?goals.daily:(reportMode==="week"?goals.weekly:(reportMode==="month"?goals.monthly:0));
@@ -1587,7 +1583,7 @@ function IngizaTab({mgr=false}) {
               {[["pickup","Kuchukua"],["delivery","Delivery"],["dinein","Kula Hapa"]].map(([k,l])=><button key={k} onClick={()=>setSvc(k)} style={{flex:1,padding:"6px 4px",borderRadius:8,border:"1px solid "+(svc===k?t.gold:t.border),background:svc===k?t.gold+"18":"transparent",color:svc===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"10px",fontWeight:svc===k?700:400,cursor:"pointer"}}>{l}</button>)}
             </div>
             <button onClick={doSale} disabled={saleBusy} style={{width:"100%",background:saleOk?"linear-gradient(135deg,"+t.gr+",#009940)":saleBusy?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:saleBusy?t.dim2:t.onGr,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:saleBusy?"default":"pointer",transition:"all 0.3s"}}>
-              {saleOk?"✓ Saved! / Imehifadhiwa!":saleBusy?"Saving...":"SAVE — "+item.name.sw+(serve==="tot"&&item.tot>0?" (Toti)":"")+" x"+qty}
+              {saleOk?"✓ Imehifadhiwa! / Saved!":saleBusy?"Saving...":"SAVE — "+item.name.sw+(serve==="tot"&&item.tot>0?" (Toti)":"")+" x"+qty}
             </button>
           </div>}
         </Card>
@@ -1609,7 +1605,7 @@ function IngizaTab({mgr=false}) {
           <input type="number" inputMode="numeric" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="Amount / Kiasi (TZS)" style={{...inp,marginBottom:6,minHeight:44}}/>
           <p style={{fontFamily:"Georgia,serif",fontSize:"15px",fontWeight:700,color:amount?t.rd:t.dim2,margin:"0 0 12px",minHeight:20}}>{amount?fmt(parseInt(amount)||0):"\u00a0"}</p>
           <button onClick={doCost} disabled={costBusy||!amount} style={{width:"100%",background:costOk?"linear-gradient(135deg,"+t.gr+",#009940)":!amount?t.bg4:"linear-gradient(135deg,"+t.rd+",#a80018)",color:!amount?t.dim2:t.onGr,border:"none",borderRadius:12,padding:14,minHeight:48,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:!amount?"default":"pointer",transition:"all 0.3s"}}>
-            {costOk?"✓ Saved! / Imehifadhiwa!":costBusy?"Saving...":"SAVE EXPENSE / HIFADHI GHARAMA"}
+            {costOk?"✓ Imehifadhiwa! / Saved!":costBusy?"Saving...":"SAVE EXPENSE / HIFADHI GHARAMA"}
           </button>
         </Card>
       )}
@@ -1629,44 +1625,43 @@ function ComparisonRow({range, cStart, cEnd, currentGross}) {
   const [loaded,setLoaded] = useState(false);
 
   function getPreviousPeriod(){
-    const fmt = d => dateStrET(d);
-    const now = new Date();
-    if(range==="today"){const y=new Date(now);y.setDate(y.getDate()-1);return {start:fmt(y),end:fmt(y),label:"yesterday"};}
-    if(range==="yesterday"){const y=new Date(now);y.setDate(y.getDate()-2);return {start:fmt(y),end:fmt(y),label:"day before"};}
-    if(range==="last7"){const e=new Date(now);e.setDate(e.getDate()-7);const s=new Date(e);s.setDate(s.getDate()-6);return {start:fmt(s),end:fmt(e),label:"previous 7 days"};}
-    if(range==="month"){const s=new Date(now.getFullYear(),now.getMonth()-1,1);const e=new Date(now.getFullYear(),now.getMonth(),0);return {start:fmt(s),end:fmt(e),label:"last month"};}
+    const day=today();
+    if(range==="today")return {start:hrAdd(day,-1),end:hrAdd(day,-1),label:"Jana / Yesterday"};
+    if(range==="yesterday")return {start:hrAdd(day,-2),end:hrAdd(day,-2),label:"Juzi / Day before"};
+    if(range==="last7")return {start:hrAdd(day,-13),end:hrAdd(day,-7),label:"Siku 7 zilizopita / Previous 7 days"};
+    if(range==="month"){
+      const e=hrAdd(day.slice(0,7)+"-01",-1);
+      return {start:e.slice(0,7)+"-01",end:e.slice(0,7)+"-"+String(Math.min(Number(day.slice(8)),Number(e.slice(8)))).padStart(2,"0"),label:"Mwezi uliopita hadi siku sawa / Prior month to same day"};
+    }
     return null;
   }
 
   useEffect(()=>{
-    async function fetchPrev(){
-      const p = getPreviousPeriod(); if(!p) return;
-      const {supabase} = await Promise.resolve(SUPA);
-      if(!supabase) return;
-      const {data} = await supabase.from("sales").select("total_price").gte("sale_date",p.start).lte("sale_date",p.end);
-      const sum = (data||[]).reduce((s,r)=>s+r.total_price,0);
-      setPrevGross(sum);
-      setLoaded(true);
-    }
-    fetchPrev();
+    let alive=true;setLoaded(false);setPrevGross(null);
+    async function fetchPrev(){try{
+      const p=getPreviousPeriod();if(!p)return;
+      const data=await pagedFinanceRows("sales","sale_date",p.start,p.end,"id,total_price,sale_date");
+      if(alive){setPrevGross(data.reduce((s,r)=>s+Number(r.total_price||0),0));setLoaded(true);}
+    }catch{if(alive)setLoaded(false);}}
+    fetchPrev();return()=>{alive=false;};
   },[range,cStart,cEnd]);
 
   if(range==="custom"||prevGross===null||!loaded) return null;
   const period = getPreviousPeriod(); if(!period) return null;
-  const change = prevGross>0 ? Math.round((currentGross-prevGross)/prevGross*100) : (currentGross>0?100:0);
-  const flat = Math.abs(change) <= 3;
+  const change = prevGross>0 ? Math.round((currentGross-prevGross)/prevGross*100) : null;
+  const flat = change==null||Math.abs(change)<=3;
   const up = change >= 0;
   const trendColor = flat ? t.gold : (up ? t.gr : t.rd);
   const arrow = flat ? "→" : (up ? "▲" : "▼");
   return (
     <Card style={{padding:"12px 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
       <div>
-        <div style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"0.5px"}}>vs {period.label}</div>
-        <div style={{fontFamily:"sans-serif",fontSize:"11px",color:t.dim,marginTop:2}}>Previous: {fmt(prevGross)}</div>
+        <div style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"0.5px"}}>Linganisha / Compare: {period.label}</div>
+        <div style={{fontFamily:"sans-serif",fontSize:"11px",color:t.dim,marginTop:2}}>Awali / Previous: {fmt(prevGross)}</div>
       </div>
       <div style={{display:"flex",alignItems:"center",gap:5}}>
         <span style={{fontSize:18,color:trendColor}}>{arrow}</span>
-        <span style={{fontFamily:"Georgia,serif",fontSize:22,fontWeight:900,color:trendColor}}>{Math.abs(change)}%</span>
+        <span style={{fontFamily:"Georgia,serif",fontSize:22,fontWeight:900,color:trendColor}}>{change==null?"—":Math.abs(change)+"%"}</span>
       </div>
     </Card>
   );
@@ -2578,7 +2573,7 @@ function PointsTab(){
           <p style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim2,lineHeight:1.45,margin:"0 0 8px"}}>Chagua maoni mazuri (nyota 4–5) yaonekane kwenye ukurasa wa mbele. Hayaonyeshi jina la mteja wala la mfanyakazi isipokuwa liko ndani ya maneno. Hakuna linalotoka bila wewe kuchagua. / Pick good (4–5★) comments to show on the home page. No customer name is shown; no review appears unless you choose it.</p>
           {cand.length===0&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna maoni mazuri yenye maneno. / No good comments with text yet.</p>}
           {cand.map((r,i)=>(
-            <div key={r.id} style={{padding:"8px 0",borderTop:i?"1px solid "+t.border+"55":"none"}}>
+            <div key={r.id} style={{padding:"8px 0",borderTop:i?"1px solid "+t.border:"none"}}>
               <div style={{fontFamily:"sans-serif",fontSize:12,color:t.text,lineHeight:1.45,overflowWrap:"anywhere"}}><b style={{color:t.gold,letterSpacing:1}}>{stars(r.stars)}</b> “{r.comment}”</div>
               <button type="button" disabled={busy} aria-pressed={!!r.public_ok} onClick={()=>togglePublic(r)} style={{...pill(!!r.public_ok,t.gr),minHeight:44,marginTop:6,opacity:busy?.6:1}}>{r.public_ok?"✓ Inaonekana kwenye tovuti (gusa kuficha) / Showing — tap to hide":"🌐 Onyesha kwenye tovuti / Show on website"}</button>
             </div>))}
@@ -3585,7 +3580,7 @@ function ManagersTab(){
         {setup&&<p style={{...p,color:t.dim2}}>Bado haijawashwa. Endesha SQL ya Meneja kwenye Supabase mara moja (nimekupa kwenye gumzo). / Not switched on yet. Run the Manager SQL in Supabase once (I gave it in chat).</p>}
         {list===null&&<p style={{...p,color:t.dim2}}>Inapakia… / Loading…</p>}
         {list&&!setup&&list.length===0&&<p style={{...p,color:t.dim2}}>Hakuna meneja bado. / No managers yet.</p>}
-        {list&&list.map(x=>(<div key={x.email} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border+"55"}}>
+        {list&&list.map(x=>(<div key={x.email} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 0",borderTop:"1px solid "+t.border}}>
           <div style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,color:t.text,overflowWrap:"anywhere"}}><b>{x.name||x.email.split("@")[0]}</b><div style={{fontSize:11,color:t.dim2}}>{x.email}</div></div>
           <button type="button" disabled={busy} onClick={()=>del(x)} style={{flexShrink:0,minHeight:44,padding:"0 12px",borderRadius:10,border:"1px solid "+(delK===x.email?t.rd:t.border),background:delK===x.email?t.rd+"22":"transparent",color:t.text,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>{delK===x.email?"Gusa tena kufuta / Tap again":"🗑️ Ondoa / Remove"}</button>
         </div>))}
@@ -3655,7 +3650,7 @@ function ChangeLogTab(){
       {rows===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2}}>Inapakia… / Loading…</p>}
       {rows&&!setup&&rows.length===0&&!err&&<Card style={{padding:"14px"}}><div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.5}}>Bado hakuna mabadiliko yaliyorekodiwa hapa. / No changes recorded here yet.</div></Card>}
       {rows&&rows.map(r=>{ const o=OP[r.op]||["•",r.op]; const d=describe(r); return (
-        <div key={r.id} style={{padding:"9px 0",borderTop:"1px solid "+t.border+"55",fontFamily:"sans-serif"}}>
+        <div key={r.id} style={{padding:"9px 0",borderTop:"1px solid "+t.border,fontFamily:"sans-serif"}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
             <div style={{fontSize:12.5,fontWeight:700,color:t.text,minWidth:0,overflowWrap:"anywhere"}}><span aria-hidden="true">{o[0]}</span> {CL_TBL[r.tbl]||r.tbl} — <span>{o[1]}</span></div>
             <div style={{fontSize:10.5,color:t.text,flexShrink:0}}><DualT a={r.at} align="right"/></div>
@@ -4266,34 +4261,126 @@ function FoodDrinkCard({mix}){
     {!presenterMode&&mix.buyTotal>0&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"10px 0 0"}}>Stock ya vinywaji iliyonunuliwa / Beverage stock bought: <b>{fmt(mix.buyTotal)}</b></p>}
   </Card>);
 }
+// Finance reads are paged and ordered by date + unique id. No writes or context export changes.
+async function pagedFinanceRows(table,dateColumn,start,end,columns="*"){
+  const {supabase}=SUPA;
+  if(!supabase)throw new Error("No data connection");
+  const rows=[];
+  for(let offset=0;;offset+=1000){
+    const {data,error}=await supabase.from(table).select(columns).gte(dateColumn,start).lte(dateColumn,end).order(dateColumn,{ascending:true}).order("id",{ascending:true}).range(offset,offset+999);
+    if(error||!Array.isArray(data))throw new Error("Could not load complete records");
+    rows.push(...data);
+    if(data.length<1000)return rows;
+  }
+}
+function useFinanceRows(start,end,salesOnly=false){
+  const [revision,setRevision]=useState(0), [state,setState]=useState(null);
+  const key=start+"|"+end+"|"+revision;
+  useEffect(()=>{
+    let alive=true;
+    (async()=>{try{
+      const [sales,costs]=await Promise.all([pagedFinanceRows("sales","sale_date",start,end),salesOnly?Promise.resolve([]):pagedFinanceRows("daily_costs","cost_date",start,end)]);
+      if(alive)setState({key,sales,costs,error:false});
+    }catch{if(alive)setState({key,sales:[],costs:[],error:true});}})();
+    return()=>{alive=false;};
+  },[key,start,end,salesOnly]);
+  const ready=state?.key===key&&!state.error;
+  return {sales:ready?state.sales:[],costs:ready?state.costs:[],ready,loading:state?.key!==key,error:state?.key===key&&state.error,reload:()=>setRevision(v=>v+1)};
+}
+const FINANCE_FORMULA="Faida = mauzo − gharama za siku − gharama za bidhaa / Profit = sales − recorded daily expenses − configured item costs.";
+function financeTotals(sales,costs,itemCosts,includeStaffCosts){
+  const included=costs.filter(c=>includeStaffCosts||c.category!=="staff");
+  const gross=sales.reduce((a,r)=>a+Number(r.total_price||0),0);
+  const overhead=included.reduce((a,r)=>a+Number(r.amount||0),0);
+  const item=sales.reduce((a,r)=>a+Number(itemCosts[r.item_id]||0)*Number(r.quantity||0),0);
+  return {gross,overhead,item,totalCost:overhead+item,net:gross-overhead-item,included,missing:sales.filter(r=>!Object.prototype.hasOwnProperty.call(itemCosts,r.item_id)).length};
+}
+function ReportMoneyPanel({gross,totalCost,net,overhead,item,count,missing,ready,loading,error,staff}){
+  const {presenterMode}=useT();
+  const money=v=>ready?(presenterMode?"TZS •••":fmt(v)):"—";
+  return <section aria-label="Muhtasari wa fedha / Financial report" style={{padding:14,marginBottom:10,borderRadius:17,background:"linear-gradient(135deg,#0B1F45,#101D30)",color:"#F5F7FA",border:"1px solid #D4AF3755",fontFamily:"system-ui,sans-serif"}}>
+    <div style={{fontSize:12,color:"#F0D291",fontWeight:750}}>Ripoti / Reports</div>
+    <div style={{fontSize:11,color:"#CBD5E1",margin:"3px 0 8px"}}>{loading?"Inapakia / Loading":error?"Imeshindwa kupakia / Load failed":count+" rekodi za mauzo / sales records"} · {staff?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"}</div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+      {[["Mauzo / Sales",gross,"#F5D488"],["Gharama / Costs",totalCost,"#FDA4AF"],["Faida / Profit",net,net<0?"#FDA4AF":"#6EE7B7"]].map(([label,value,color],i)=><div key={label} style={{gridColumn:i===2?"1 / -1":undefined,minWidth:0,background:"#FFFFFF0C",border:"1px solid #FFFFFF22",borderRadius:10,padding:9}}><div style={{fontSize:11,color:"#CBD5E1",marginBottom:3}}>{label}</div><b style={{fontSize:i===2?"clamp(22px,6vw,28px)":"clamp(15px,4.3vw,21px)",color,overflowWrap:"anywhere",fontVariantNumeric:"tabular-nums"}}>{money(value)}</b></div>)}
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:5,marginTop:9,fontSize:11,color:"#CBD5E1"}}>
+      <span>Gharama za siku / Daily expenses <b style={{display:"block",color:"#fff",overflowWrap:"anywhere"}}>{money(overhead)}</b></span>
+      <span>Gharama za bidhaa / Item costs <b style={{display:"block",color:"#fff",overflowWrap:"anywhere"}}>{money(item)}</b></span>
+    </div>
+    <p style={{fontSize:10.5,lineHeight:1.4,color:"#CBD5E1",margin:"8px 0 0"}}>{FINANCE_FORMULA}</p>
+    {ready&&missing>0&&<p style={{fontSize:11,color:"#F5D488",margin:"5px 0 0"}}>{missing} rekodi hazina gharama ya bidhaa / sales records lack configured item cost.</p>}
+    {ready&&gross===0&&totalCost===0&&<p style={{fontSize:11,color:"#CBD5E1",margin:"5px 0 0"}}>Hakuna kiasi kilichorekodiwa / No recorded amounts.</p>}
+  </section>;
+}
+function ReportDailyChart({sales,costs,itemCosts,t,start,end}){
+  const {presenterMode}=useT();
+  const [mode,setMode]=useState("sales"),[picked,setPicked]=useState(null);
+  const rows=useMemo(()=>{
+    const m={};const row=d=>m[d]||(m[d]={d,s:0,c:0,p:0});
+    sales.forEach(r=>{const x=row(r.sale_date);x.s+=Number(r.total_price||0);x.c+=Number(itemCosts[r.item_id]||0)*Number(r.quantity||0);});
+    costs.forEach(r=>{row(r.cost_date).c+=Number(r.amount||0);});
+    return Object.values(m).sort((a,b)=>a.d.localeCompare(b.d)).map(r=>({...r,p:r.s-r.c}));
+  },[sales,costs,itemCosts]);
+  const recent=rows.slice(-14),selected=recent.find(r=>r.d===picked)||recent[recent.length-1];
+  const W=320,H=128,l=presenterMode?4:43,r=3,top=6,bottom=22;
+  const values=recent.flatMap(x=>mode==="sales"?[x.s,x.c]:[x.p]),lo=Math.min(0,...values),hi=Math.max(0,...values),span=Math.max(1,hi-lo);
+  const y=v=>top+(hi-v)/span*(H-top-bottom),zero=y(0),slot=(W-l-r)/Math.max(1,recent.length);
+  const money=v=>presenterMode?"TZS •••":fmt(v);
+  const compact=v=>Math.round(v/1000).toLocaleString()+"k";
+  return <Card style={{padding:13}}>
+    <h3 style={{font:"800 15px system-ui,sans-serif",color:t.text,margin:"0 0 4px"}}>Mwenendo / Daily performance</h3>
+    <p style={{fontSize:11,color:t.dim,margin:"0 0 8px"}}>Siku {recent.length} za mwisho zenye rekodi / Last {recent.length} days with records, {start}–{end}.</p>
+    <div role="group" aria-label="Aina ya chati / Chart type" style={{display:"flex",gap:6,marginBottom:8}}>{[["sales","Mauzo & gharama / Sales & costs"],["profit","Faida / Profit"]].map(([k,label])=><button type="button" key={k} aria-pressed={mode===k} onClick={()=>setMode(k)} style={{flex:1,minWidth:0,minHeight:44,borderRadius:9,border:"1px solid "+(mode===k?t.gold:t.border),background:mode===k?t.gold+"16":t.bg4,color:mode===k?t.gold:t.text,fontSize:11,fontWeight:700,padding:6}}>{label}</button>)}</div>
+    {!recent.length?<p style={{fontSize:12,color:t.dim}}>Hakuna rekodi / No records</p>:<>
+      <div style={{display:"flex",gap:12,fontSize:10,color:t.dim,marginBottom:5,flexWrap:"wrap"}}>{mode==="sales"?<><span><i style={{color:t.gold2}}>●</i> Mauzo / Sales</span><span><i style={{color:t.rd}}>●</i> Gharama / Costs</span></>:<><span><i style={{color:t.gr}}>●</i> Faida / Profit</span><span><i style={{color:t.rd}}>●</i> Hasara / Loss</span></>}</div>
+      <svg viewBox={"0 0 "+W+" "+H} width="100%" role="img" aria-label={mode==="sales"?"Mauzo na gharama / Sales and costs":"Faida kwa siku / Daily profit"} style={{display:"block"}}>
+        {[hi,0,lo].filter((v,i,a)=>a.indexOf(v)===i).map(v=><g key={v}><line x1={l} x2={W-r} y1={y(v)} y2={y(v)} stroke={t.border} strokeDasharray={v===0?"4 2":"2 3"}/>{!presenterMode&&<text x={l-3} y={y(v)+3} textAnchor="end" fontSize="9" fill={t.dim}>{compact(v)}</text>}</g>)}
+        {recent.map((x,i)=>{const cx=l+slot*(i+.5),bw=Math.min(10,slot*.35),bars=mode==="sales"?[[x.s,t.gold2,cx-bw],[x.c,t.rd,cx]]:[[x.p,x.p<0?t.rd:t.gr,cx-bw/2]];return <g key={x.d}>{bars.map(([v,c,bx],j)=><rect key={j} x={bx} y={Math.min(zero,y(v))} width={bw} height={Math.abs(y(v)-zero)} rx="2" fill={c} opacity={x.d===selected?.d?1:.75}/>)}{(i%Math.max(1,Math.ceil(recent.length/5))===0||i===recent.length-1)&&<text x={cx} y={H-5} fontSize="8" textAnchor="middle" fill={t.dim}>{x.d.slice(8)}</text>}<rect x={l+i*slot} y={top} width={slot} height={H-bottom} fill="transparent" onClick={()=>setPicked(x.d)} style={{cursor:"pointer"}}/></g>;})}
+      </svg>
+      {!presenterMode&&<div style={{fontSize:10,color:t.dim}}>TZS · k = elfu / thousand</div>}
+      <select aria-label="Chagua siku / Select day" value={selected.d} onChange={e=>setPicked(e.target.value)} style={{width:"100%",minHeight:44,marginTop:7,border:"1px solid "+t.border,borderRadius:8,color:t.text,background:t.inputBg,padding:6,fontSize:12}}>{recent.map(x=><option key={x.d}>{x.d}</option>)}</select>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:5,marginTop:7}}>{[["Mauzo / Sales",selected.s,t.gold],["Gharama / Costs",selected.c,t.rd],["Faida / Profit",selected.p,selected.p<0?t.rd:t.gr]].map(([l,v,c])=><div key={l} style={{background:t.bg4,padding:6,borderRadius:8,minWidth:0}}><div style={{fontSize:10,color:t.dim}}>{l}</div><b style={{fontSize:12,color:c,overflowWrap:"anywhere"}}>{money(v)}</b></div>)}</div>
+    </>}
+  </Card>;
+}
+function GoalProgressPanel({goals,daily,weekly,monthly,ready,loading,error}){
+  const {t,presenterMode}=useT();
+  const rows=[["Leo / Today",daily,goals.daily],["Wiki / Week",weekly,goals.weekly],["Mwezi / Month",monthly,goals.monthly]];
+  const cash=v=>presenterMode?"TZS •••":fmt(v);
+  return <Card style={{padding:13}}>
+    <h2 style={{font:"800 17px system-ui,sans-serif",color:t.text,margin:"0 0 5px"}}>Maendeleo ya Malengo / Goal progress</h2>
+    <p style={{fontSize:11,color:t.dim,margin:"0 0 9px"}}>{loading?"Inapakia / Loading":error?"Imeshindwa kupakia / Load failed":"Mauzo halisi dhidi ya malengo yaliyohifadhiwa / Sales vs saved goals"}</p>
+    {rows.map(([label,value,goal])=>{const p=goal>0&&ready?(value>=goal?Math.round(value/goal*100):Math.floor(value/goal*100)):null,c=p===null?t.dim:p>=100?t.gr:p>=50?t.gold:t.rd;return <div key={label} style={{padding:"10px",marginBottom:7,borderRadius:12,border:"1px solid "+t.border,background:t.bg4,fontFamily:"system-ui,sans-serif"}}>
+      <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><b style={{fontSize:12,color:t.text}}>{label}</b><b style={{fontSize:16,color:c}}>{p==null?"—":p+"%"}</b></div>
+      <div style={{marginTop:5,display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:4,fontSize:11,color:t.dim}}><span>Mauzo / Sales: <b style={{color:t.text}}>{ready?cash(value):"—"}</b></span><span>Lengo / Goal: <b style={{color:t.text}}>{goal>0?cash(goal):"—"}</b></span></div>
+      <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,p||0))} style={{height:8,margin:"8px 0 5px",background:t.bg3,borderRadius:99,overflow:"hidden"}}><div style={{height:"100%",width:Math.max(0,Math.min(100,p||0))+"%",background:p===null?t.bg3:c,borderRadius:99}}/></div>
+      <div style={{fontSize:11,color:c,fontWeight:650}}>{p===null?"Lengo au takwimu hazipo / Goal or data unavailable":p>=100?"Lengo limefikiwa / Goal reached":presenterMode?"Bado / Not yet":cash(Math.max(0,goal-value))+" imebaki / remaining"}</div>
+    </div>})}
+  </Card>;
+}
+
 function RipodiTab() {
-  const {t, presenterMode} = useT();
-  const {allSales,allCosts,itemCosts,fetchRange,loading,goals,updateSale,deleteSale,updateCost,deleteCost,includeStaffCosts,toggleIncludeStaffCosts,customItems} = useAdmin();
+  const {t} = useT();
+  const {itemCosts,goals,updateSale,deleteSale,updateCost,deleteCost,includeStaffCosts,toggleIncludeStaffCosts,customItems} = useAdmin();
   const [range,setRange]=useState("today");
   const [cStart,setCStart]=useState(today());
   const [cEnd,setCEnd]=useState(today());
-  const [fetched,setFetched]=useState(false);
   const [editRec,setEditRec]=useState(null);
   const [editType,setEditType]=useState("sale");
   const [search,setSearch]=useState("");
   function getRangeDates(){
-    const T2=new Date();const fmt=d=>dateStrET(d);
-    if(range==="today")return{start:today(),end:today()};
-    if(range==="yesterday"){const y=new Date(T2);y.setDate(y.getDate()-1);return{start:fmt(y),end:fmt(y)};}
-    if(range==="last7"){const s=new Date(T2);s.setDate(s.getDate()-6);return{start:fmt(s),end:fmt(T2)};}
-    if(range==="month"){const s=new Date(T2.getFullYear(),T2.getMonth(),1);return{start:fmt(s),end:fmt(T2)};}
+    const day=today();
+    if(range==="today")return{start:day,end:day};
+    if(range==="yesterday"){const y=hrAdd(day,-1);return{start:y,end:y};}
+    if(range==="last7")return{start:hrAdd(day,-6),end:day};
+    if(range==="month")return{start:day.slice(0,7)+"-01",end:day};
     return{start:cStart,end:cEnd};
   }
   const {start,end}=getRangeDates();
-  const sales=allSales.filter(s=>s.sale_date>=start&&s.sale_date<=end);
-  const costs=allCosts.filter(c=>c.cost_date>=start&&c.cost_date<=end);
-  const gross=sales.reduce((s,r)=>s+r.total_price,0);
-  const overheadFull=costs.reduce((s,c)=>s+c.amount,0);
-  const staffCostsInRange=costs.filter(c=>c.category==="staff").reduce((s,c)=>s+c.amount,0);
-  // "overhead" respects the Na/Bila Wafanyakazi toggle — drives the topline Gharama/Faida chips
-  const overhead = includeStaffCosts ? overheadFull : (overheadFull - staffCostsInRange);
-  const itemCostTotal=sales.reduce((s,r)=>s+(itemCosts[r.item_id]||0)*r.quantity,0);
-  const net=gross-itemCostTotal-overhead;
+  const fetched=useFinanceRows(start,end);
+  const {sales,loading,ready,error,reload}=fetched;
+  const {gross,overhead,item:itemCostTotal,totalCost,net,included:costs,missing}=financeTotals(sales,fetched.costs,itemCosts,includeStaffCosts);
   const dailyCosts=costs.filter(c=>!c.spending_type||c.spending_type==="daily");
   const bulkCosts=costs.filter(c=>c.spending_type==="bulk");
   const searchLower = search.trim().toLowerCase();
@@ -4303,16 +4390,17 @@ function RipodiTab() {
   const catMixR=useMemo(()=>computeCatMix(sales,costs,customItems),[sales,costs,customItems]);
   const wkGoal=range==="last7"&&goals.weekly?goals.weekly:null;
   const moGoal=range==="month"&&goals.monthly?goals.monthly:null;
-  const inp={flex:1,padding:"7px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"};
-  async function doFetch(){await fetchRange(start,end);setFetched(true);}
+  const inp={flex:1,minWidth:0,width:"100%",boxSizing:"border-box",padding:"7px 5px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"};
+  function doFetch(){reload();}
   function sendWA(){
-    const lines=["RIPOTI — "+start+(start!==end?" hadi "+end:""),"Mapato Ghafi: "+fmt(gross),"Daily Costs: "+fmt(dailyCosts.reduce((s,c)=>s+c.amount,0)),"Bulk Purchases: "+fmt(bulkCosts.reduce((s,c)=>s+c.amount,0)),"Faida Halisi: "+fmt(net),"Mauzo: "+sales.length].concat(catMixR.total>0?["","Chakula/Food: "+fmt(catMixR.m.food.rev),"Vinywaji/Beverages: "+fmt(catMixR.bev),"  Bila Pombe/Non-alc: "+fmt(catMixR.soft),"  Bia/Beer: "+fmt(catMixR.m.beer.rev),"  Pombe Kali/Spirits: "+fmt(catMixR.m.spirits.rev)]:[]).concat(["","Unyamwezini Jiko La Bibi JJJ"]).join("\n");
+    const lines=["RIPOTI — "+start+(start!==end?" hadi "+end:""),"Mauzo / Sales: "+fmt(gross),"Gharama / Costs: "+fmt(totalCost),"Gharama za siku / Recorded daily expenses: "+fmt(overhead),"Gharama za bidhaa / Item costs: "+fmt(itemCostTotal),"Faida / Profit: "+fmt(net),FINANCE_FORMULA,(includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"),"Rekodi za mauzo / Sales records: "+sales.length].concat(catMixR.total>0?["","Chakula/Food: "+fmt(catMixR.m.food.rev),"Vinywaji/Beverages: "+fmt(catMixR.bev),"  Bila Pombe/Non-alc: "+fmt(catMixR.soft),"  Bia/Beer: "+fmt(catMixR.m.beer.rev),"  Pombe Kali/Spirits: "+fmt(catMixR.m.spirits.rev)]:[]).concat(["","Unyamwezini Jiko La Bibi JJJ"]).join("\n");
     window.open("https://wa.me/?text="+encodeURIComponent(lines),"_blank");
   }
   function printZReport(){
-    const w = window.open("","_blank");
-    const salesRows = sales.map(s=>"<tr><td>"+s.sale_date+"</td><td>"+s.item_name+"</td><td style='text-align:center'>"+s.quantity+"</td><td style='text-align:right'>"+fmt(s.unit_price)+"</td><td style='text-align:right'>"+fmt(s.total_price)+"</td></tr>").join("");
-    const costRows = costs.map(c=>"<tr><td>"+c.cost_date+"</td><td>"+(c.description||c.category)+"</td><td>"+(c.category||"")+"</td><td style='text-align:right'>"+fmt(c.amount)+"</td></tr>").join("");
+    const w = window.open("","_blank"); if(!w)return;
+    const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const salesRows = sales.map(s=>"<tr><td>"+s.sale_date+"</td><td>"+esc(s.item_name)+"</td><td style='text-align:center'>"+s.quantity+"</td><td style='text-align:right'>"+fmt(s.unit_price)+"</td><td style='text-align:right'>"+fmt(s.total_price)+"</td></tr>").join("");
+    const costRows = costs.map(c=>"<tr><td>"+c.cost_date+"</td><td>"+esc(c.description||c.category)+"</td><td>"+esc(c.category||"")+"</td><td style='text-align:right'>"+fmt(c.amount)+"</td></tr>").join("");
     w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Z-Report ${start} - ${end}</title>
       <style>
         body{font-family:Arial;max-width:800px;margin:0 auto;padding:30px;color:#0B1F45}
@@ -4331,11 +4419,12 @@ function RipodiTab() {
       <h1>UNYAMWEZINI JIKO LA BIBI JJJ</h1>
       <p class="sub">Z-REPORT &middot; ${start}${start!==end?" hadi "+end:""} &middot; Imetengenezwa: ${new Date().toLocaleString("sw-TZ", {timeZone:BIZ_TZ, hour12:false})}</p>
       <div class="totals">
-        <div><div class="label">Mapato Ghafi</div><div class="val" style="color:#B8860B">${fmt(gross)}</div></div>
-        <div><div class="label">Gharama</div><div class="val" style="color:#C62828">${fmt(overhead)}</div></div>
-        <div><div class="label">Faida Halisi</div><div class="val" style="color:${net>=0?'#1B7A20':'#C62828'}">${fmt(net)}</div></div>
-        <div><div class="label">Mauzo</div><div class="val">${sales.length}</div></div>
+        <div><div class="label">Mauzo / Sales</div><div class="val" style="color:#B8860B">${fmt(gross)}</div></div>
+        <div><div class="label">Gharama / Costs</div><div class="val" style="color:#C62828">${fmt(totalCost)}</div></div>
+        <div><div class="label">Faida / Profit</div><div class="val" style="color:${net>=0?'#1B7A20':'#C62828'}">${fmt(net)}</div></div>
+        <div><div class="label">Rekodi / Records</div><div class="val">${sales.length}</div></div>
       </div>
+      <p>${FINANCE_FORMULA} · ${includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"} · Gharama za siku / Recorded daily expenses: ${fmt(overhead)} · Gharama za bidhaa / Item costs: ${fmt(itemCostTotal)}</p>
       ${catMixR.total>0?`<h2>Chakula vs Vinywaji / Food vs Beverages</h2>
       <table><tr><th>Aina</th><th style="text-align:right">Mauzo</th><th style="text-align:right">%</th></tr>
       ${[["Chakula / Food",catMixR.m.food.rev],["Vinywaji Jumla / Beverages",catMixR.bev],["&nbsp;&nbsp;Bila Pombe / Non-alcoholic",catMixR.soft],["&nbsp;&nbsp;Bia / Beer",catMixR.m.beer.rev],["&nbsp;&nbsp;Pombe Kali / Gin &amp; Spirits",catMixR.m.spirits.rev]].map(([l,v])=>"<tr><td>"+l+"</td><td style='text-align:right'>"+fmt(v)+"</td><td style='text-align:right'>"+Math.round(v/catMixR.total*100)+"%</td></tr>").join("")}</table>`:""}
@@ -4349,29 +4438,25 @@ function RipodiTab() {
     w.document.close();
   }
   return (
-    <div style={{padding:"1rem"}}>
+    <div style={{padding:"10px clamp(10px,3vw,20px) 24px",maxWidth:1000,margin:"0 auto"}}>
       <StaffCostToggle includeStaffCosts={includeStaffCosts} onToggle={toggleIncludeStaffCosts}/>
       <Card fold={"rp-period"} style={{padding:"1rem"}}>
-        <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Period / Kipindi</p>
+        <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Kipindi / Period</p>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:range==="custom"?8:0}}>
-          {[["today","Leo"],["yesterday","Jana"],["last7","Wiki 7"],["month","Mwezi"],["custom","Chagua"]].map(([k,l])=><button key={k} onClick={()=>{setRange(k);setFetched(false);}} style={{padding:"5px 11px",borderRadius:99,border:"1px solid "+(range===k?t.gold:t.border),background:range===k?t.gold+"18":"transparent",color:range===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:range===k?700:400,cursor:"pointer"}}>{l}</button>)}
+          {[["today","Leo / Today"],["yesterday","Jana / Yesterday"],["last7","Siku 7 / 7 days"],["month","Mwezi / Month"],["custom","Chagua / Custom"]].map(([k,l])=><button key={k} aria-pressed={range===k} onClick={()=>setRange(k)} style={{minHeight:44,padding:"5px 9px",borderRadius:99,border:"1px solid "+(range===k?t.gold:t.border),background:range===k?t.gold+"18":"transparent",color:range===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:range===k?700:400,cursor:"pointer"}}>{l}</button>)}
         </div>
         {range==="custom"&&<div style={{display:"flex",gap:8,alignItems:"center",marginTop:8}}>
-          <input type="date" value={cStart} onChange={e=>setCStart(e.target.value)} style={inp}/>
+          <input type="date" value={cStart} onChange={e=>{const v=e.target.value;if(v&&v<=today()){setCStart(v);if(v>cEnd)setCEnd(v);}}} max={today()} style={inp}/>
           <span style={{color:t.dim2,fontSize:"11px"}}>—</span>
-          <input type="date" value={cEnd} onChange={e=>setCEnd(e.target.value)} style={inp}/>
+          <input type="date" value={cEnd} onChange={e=>{const v=e.target.value;if(v&&v>=cStart&&v<=today())setCEnd(v);}} min={cStart} max={today()} style={inp}/>
         </div>}
         <button onClick={doFetch} disabled={loading} style={{marginTop:8,width:"100%",background:t.gold,color:t.onGold,border:"none",borderRadius:10,padding:"9px",fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,cursor:"pointer",boxShadow:"0 4px 16px "+t.gold+"44"}}>
-          {loading?"Loading...":"Get Report / Pata Ripoti"}
+          {loading?"Inapakia / Loading":"Onyesha upya / Refresh report"}
         </button>
       </Card>
-      {(fetched||range==="today")&&<>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:10}}>
-          <Chip label="Mapato Ghafi" value={presenterMode?"100%":fmt(gross)} color={t.gold} icon="💰"/>
-          <Chip label="Faida Halisi" value={presenterMode?(gross?Math.round(net/gross*100):0)+"%":fmt(net)} color={net>=0?t.gr:t.rd} icon={net>=0?"📈":"📉"}/>
-          <Chip label="Gharama Yote" value={presenterMode?(gross?Math.round(overhead/gross*100):0)+"%":fmt(overhead)} color={t.rd} icon="💸"/>
-          <Chip label="Mauzo" value={sales.length} color={t.bl} icon="🧾"/>
-        </div>
+      <ReportMoneyPanel gross={gross} totalCost={totalCost} net={net} overhead={overhead} item={itemCostTotal} count={sales.length} missing={missing} ready={ready} loading={loading} error={error} staff={includeStaffCosts}/>
+      {ready&&<>
+        <ReportDailyChart sales={sales} costs={costs} itemCosts={itemCosts} t={t} start={start} end={end}/>
         <ComparisonRow range={range} cStart={cStart} cEnd={cEnd} currentGross={gross}/>
         <FoodDrinkCard mix={catMixR}/>
         {wkGoal&&<Card fold={"rp-wk"} style={{padding:"1rem"}}><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 6px"}}>Weekly Goal</p><div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontFamily:"sans-serif",fontSize:"11px",color:t.text,fontWeight:700}}>Lengo la Wiki</span><span style={{fontFamily:"sans-serif",fontSize:"11px",color:goalColor(gross,wkGoal,t)}}>{fmt(gross)} / {fmt(wkGoal)}</span></div><Bar value={gross} max={wkGoal} color={goalColor(gross,wkGoal,t)}/></Card>}
@@ -4384,11 +4469,11 @@ function RipodiTab() {
           </div>
         </Card> : null}
         {filteredSales.length>0&&<Card fold={"rp-sales"} style={{padding:"1rem"}}>
-          <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Sales / Mauzo ({filteredSales.length}{search?" ya "+sales.length:""}) — Tap ✏️ to edit</p>
+          <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Mauzo / Sales ({filteredSales.length}{search?" ya "+sales.length:""}) — Tap ✏️ to edit</p>
           {filteredSales.slice(0,20).map((s,i)=><SaleRow key={s.id||i} sale={s} onEdit={r=>{setEditRec(r);setEditType("sale");}} i={i}/>)}
         </Card>}
         {filteredCosts.length>0&&<Card fold={"rp-costs"} foldDef={false} style={{padding:"1rem"}}>
-          <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Expenses / Gharama ({filteredCosts.length}{search?" ya "+costs.length:""}) — Tap ✏️ to edit</p>
+          <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Gharama / Expenses ({filteredCosts.length}{search?" ya "+costs.length:""}) — Tap ✏️ to edit</p>
           {!search && <>
           <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span style={{fontFamily:"sans-serif",fontSize:"11px",color:t.text}}>Daily / Kila Siku</span><span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:t.bl}}>{fmt(dailyCosts.reduce((s,c)=>s+c.amount,0))}</span></div>
           <div style={{display:"flex",justifyContent:"space-between",marginBottom:10}}><span style={{fontFamily:"sans-serif",fontSize:"11px",color:t.text}}>Bulk / Jumla</span><span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:t.pu}}>{fmt(bulkCosts.reduce((s,c)=>s+c.amount,0))}</span></div>
@@ -4399,17 +4484,17 @@ function RipodiTab() {
           <p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Hakuna matokeo ya "{search}" / No results for "{search}"</p>
         </Card>}
         {byDate.length>1&&<Card fold={"rp-byday"} foldDef={false} style={{padding:"1rem"}}>
-          <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>By Day / Kwa Siku</p>
-          {byDate.map(([d,v])=><div key={d} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 0",borderBottom:"1px solid "+t.border+"66"}}><span style={{fontFamily:"sans-serif",fontSize:"12px",color:t.text}}>{d}</span><div style={{textAlign:"right"}}><span style={{fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,color:t.gold}}>{fmt(v.gross)}</span><span style={{fontFamily:"sans-serif",fontSize:"10px",color:t.dim2,marginLeft:6}}>{v.count}</span></div></div>)}
+          <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>Kwa Siku / By Day</p>
+          {byDate.map(([d,v])=><div key={d} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"7px 0",borderBottom:"1px solid "+t.border}}><span style={{fontFamily:"sans-serif",fontSize:"12px",color:t.text}}>{d}</span><div style={{textAlign:"right"}}><span style={{fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,color:t.gold}}>{fmt(v.gross)}</span><span style={{fontFamily:"sans-serif",fontSize:"10px",color:t.dim2,marginLeft:6}}>{v.count}</span></div></div>)}
         </Card>}
         <div style={{display:"flex",gap:8}}>
-          <button onClick={sendWA} style={{flex:1,background:"rgba(37,211,102,0.12)",color:t.waInk,border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Send Report / Tuma Ripoti</button>
+          <button onClick={sendWA} style={{flex:1,background:"rgba(37,211,102,0.12)",color:t.waInk,border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Tuma Ripoti / Send Report</button>
           <button onClick={printZReport} style={{flex:1,background:t.gold+"12",color:t.gold,border:"1px solid "+t.gold+"44",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
             <i className="ti ti-printer"/> Z-Report
           </button>
         </div>
       </>}
-      {editRec&&<EditModal type={editType} record={editRec} onSave={editType==="sale"?updateSale:updateCost} onDelete={editType==="sale"?deleteSale:deleteCost} onClose={()=>setEditRec(null)}/>}
+      {editRec&&<EditModal type={editType} record={editRec} onSave={async(...args)=>{await (editType==="sale"?updateSale:updateCost)(...args);reload();}} onDelete={async(...args)=>{await (editType==="sale"?deleteSale:deleteCost)(...args);reload();}} onClose={()=>setEditRec(null)}/>}
     </div>
   );
 }
@@ -4419,34 +4504,28 @@ const BUSINESS_START_DATE = "2026-05-06"; // Siku ya kwanza ya biashara / Busine
 
 function MalengoTab() {
   const {t, presenterMode} = useT();
-  const {goals,setGoal,todayGross,allSales,fetchRange,todaySales,customItems} = useAdmin();
+  const {goals,setGoal,customItems} = useAdmin();
+  const history=useFinanceRows(BUSINESS_START_DATE,today(),true);
+  const allSales=history.sales, todaySales=allSales.filter(r=>r.sale_date===today()), todayGross=todaySales.reduce((s,r)=>s+Number(r.total_price||0),0);
   const [dv,setDv]=useState(String(goals.daily||""));
   const [wv,setWv]=useState(String(goals.weekly||""));
   const [mv,setMv]=useState(String(goals.monthly||""));
   const [saved,setSaved]=useState(false);
   const [growthPct,setGrowthPct]=useState(15);
-  const [loadedAll,setLoadedAll]=useState(false);
   // Keep input fields synced with saved goals so values persist when switching tabs
   useEffect(()=>{
     if(goals.daily) setDv(String(goals.daily));
     if(goals.weekly) setWv(String(goals.weekly));
     if(goals.monthly) setMv(String(goals.monthly));
   },[goals.daily,goals.weekly,goals.monthly]);
-  // Load the ENTIRE sales history since business launch so suggestions reflect the whole journey, not just a recent slice
-  useEffect(()=>{
-    if(!loadedAll){
-      fetchRange(BUSINESS_START_DATE, today());
-      setLoadedAll(true);
-    }
-  },[loadedAll]);
-  const ws=new Date();ws.setDate(ws.getDate()-daysSinceWeekStart(ws.getDay()));   // week starts Saturday
-  const ms=new Date(new Date().getFullYear(),new Date().getMonth(),1);
-  const wkG=allSales.filter(s=>s.sale_date>=dateStrET(ws)).reduce((s,r)=>s+r.total_price,0);
-  const moG=allSales.filter(s=>s.sale_date>=dateStrET(ms)).reduce((s,r)=>s+r.total_price,0);
+  const ws=new Date(today()+"T12:00:00Z");ws.setUTCDate(ws.getUTCDate()-daysSinceWeekStart(ws.getUTCDay()));   // week starts Saturday
+  const ms=new Date(today().slice(0,7)+"-01T12:00:00Z");
+  const wkG=allSales.filter(s=>s.sale_date>=ws.toISOString().slice(0,10)).reduce((s,r)=>s+r.total_price,0);
+  const moG=allSales.filter(s=>s.sale_date>=ms.toISOString().slice(0,10)).reduce((s,r)=>s+r.total_price,0);
 
   // ═══ MCHANGANYIKO WA MALENGO / GOAL MIX — food vs beverage contribution to each goal (no new DB columns) ═══
   const goalMix=useMemo(()=>{
-    const wsS=dateStrET(ws), msS=dateStrET(ms);
+    const wsS=ws.toISOString().slice(0,10), msS=ms.toISOString().slice(0,10);
     const wkS=allSales.filter(s=>s.sale_date>=wsS), moS=allSales.filter(s=>s.sale_date>=msS);
     const hist=computeCatMix(allSales.filter(s=>s.sale_date>=BUSINESS_START_DATE),[],customItems);
     return {
@@ -4473,11 +4552,11 @@ function MalengoTab() {
     const growth = 1+(growthPct/100);
 
     // Last full calendar month's actual total (for "beat last month")
-    const now = new Date();
-    const lastMonthStart = new Date(now.getFullYear(), now.getMonth()-1, 1);
-    const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0);
-    const lmStartStr = dateStrET(lastMonthStart);
-    const lmEndStr = dateStrET(lastMonthEnd);
+    const now = new Date(today()+"T12:00:00Z");
+    const lastMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()-1, 1, 12));
+    const lastMonthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0, 12));
+    const lmStartStr = lastMonthStart.toISOString().slice(0,10);
+    const lmEndStr = lastMonthEnd.toISOString().slice(0,10);
     const lastMonthTotal = all.filter(s=>s.sale_date>=lmStartStr&&s.sale_date<=lmEndStr).reduce((s,r)=>s+r.total_price,0);
     const lastMonthName = lastMonthStart.toLocaleDateString("sw-TZ",{month:"long",year:"numeric",timeZone:BIZ_TZ});
 
@@ -4501,10 +4580,8 @@ function MalengoTab() {
   const [malengoPreview,setMalengoPreview]=useState(null);
   function pct(cur,goal){ return goal>0 ? Math.round(cur/goal*100) : 0; }
   function sendMalengoReport(){
-    // Use the CURRENT input box values (dv/wv/mv), not the saved `goals` object —
-    // this guarantees the report always matches exactly what's on screen right now,
-    // even if you haven't tapped "Save Goals" yet.
-    const dGoal = parseInt(dv)||0, wGoal = parseInt(wv)||0, mGoal = parseInt(mv)||0;
+    // Export saved goals, matching progress; unsaved drafts are not active.
+    const dGoal = Number(goals.daily)||0, wGoal = Number(goals.weekly)||0, mGoal = Number(goals.monthly)||0;
     const lines = [
       `🎯 *RIPOTI YA MALENGO / GOALS REPORT*`,
       `📅 ${new Date().toLocaleDateString("sw-TZ",{day:"numeric",month:"long",year:"numeric",timeZone:BIZ_TZ})}`,
@@ -4525,22 +4602,11 @@ function MalengoTab() {
   }
 
   function save(){if(dv)setGoal("daily",dv);if(wv)setGoal("weekly",wv);if(mv)setGoal("monthly",mv);setSaved(true);setTimeout(()=>setSaved(false),2000);}
-  const inp={width:"100%",padding:"9px 12px",borderRadius:10,border:"2px solid ",background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
+  const inp={width:"100%",padding:"9px 12px",borderRadius:10,border:"2px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
   return (
-    <div style={{padding:"1rem"}}>
-      {(goals.daily||goals.weekly||goals.monthly)>0&&<Card fold={"ml-progress"} glow style={{padding:"1.4rem",marginBottom:10}}>
-        <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 16px"}}>Current Progress / Maendeleo ya Sasa</p>
-        <div style={{display:"flex",justifyContent:"space-around"}}>
-          {goals.daily>0&&<Ring label="Leo/Today" current={todayGross} goal={goals.daily} color={goalColor(todayGross,goals.daily,t)} size={82} showGoal/>}
-          {goals.weekly>0&&<Ring label="Wiki/Week" current={wkG} goal={goals.weekly} color={goalColor(wkG,goals.weekly,t)} size={82} showGoal/>}
-          {goals.monthly>0&&<Ring label="Mwezi/Month" current={moG} goal={goals.monthly} color={goalColor(moG,goals.monthly,t)} size={82} showGoal/>}
-        </div>
-        <div style={{display:"flex",gap:10,justifyContent:"center",marginTop:14}}>
-          <span style={{fontSize:9,color:t.dim2,fontFamily:"sans-serif",display:"flex",alignItems:"center",gap:3}}><span style={{width:7,height:7,borderRadius:"50%",background:t.gr,display:"inline-block"}}/>90%+</span>
-          <span style={{fontSize:9,color:t.dim2,fontFamily:"sans-serif",display:"flex",alignItems:"center",gap:3}}><span style={{width:7,height:7,borderRadius:"50%",background:t.gold,display:"inline-block"}}/>50-89%</span>
-          <span style={{fontSize:9,color:t.dim2,fontFamily:"sans-serif",display:"flex",alignItems:"center",gap:3}}><span style={{width:7,height:7,borderRadius:"50%",background:t.rd,display:"inline-block"}}/>&lt;50%</span>
-        </div>
-      </Card>}
+    <div style={{padding:"10px clamp(10px,3vw,20px) 24px",maxWidth:1000,margin:"0 auto"}}>
+      <GoalProgressPanel goals={goals} daily={todayGross} weekly={wkG} monthly={moG} ready={history.ready} loading={history.loading} error={history.error}/>
+      <button type="button" onClick={history.reload} disabled={history.loading} style={{width:"100%",minHeight:44,border:"1px solid "+t.border,borderRadius:10,background:t.cardBg,color:t.gold,fontWeight:700,marginBottom:10}}>{history.loading?"Inapakia / Loading":"Onyesha upya / Refresh history"}</button>
       {(goals.daily>0||goals.weekly>0||goals.monthly>0)&&(goalMix.day.total>0||goalMix.wk.total>0||goalMix.mo.total>0)&&<Card fold={"ml-mix"} foldDef={false} style={{padding:"1.2rem",marginBottom:10}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
           <IconBadge emoji="🍽️" color={t.gold}/>
@@ -4554,7 +4620,7 @@ function MalengoTab() {
             <div style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:11,fontWeight:700,color:t.text,marginBottom:5}}>
               <span>{lb}</span><span style={{color:t.dim2,fontWeight:600}}>{presenterMode?pct(m.total,g)+"%":fmt(m.total)+" / "+fmt(g)}</span>
             </div>
-            <div style={{display:"flex",height:10,borderRadius:99,overflow:"hidden",background:t.border+"55"}}>
+            <div style={{display:"flex",height:10,borderRadius:99,overflow:"hidden",background:t.border}}>
               <div style={{width:wf+"%",background:t.gr}}/><div style={{width:ws2+"%",background:t.bl}}/><div style={{width:wa+"%",background:t.pu}}/>
             </div>
             <div style={{display:"flex",flexWrap:"wrap",gap:"2px 12px",marginTop:5,fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>
@@ -4574,7 +4640,7 @@ function MalengoTab() {
         </div>
         {!presenterMode&&goalMix.foodShare!==null&&<p style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2,margin:"8px 0 0",lineHeight:1.5}}>"Kulenga/Aim" inatumia mchanganyiko wa kawaida wa mauzo yako yote ({Math.round(goalMix.foodShare*100)}% chakula). / "Aim" uses your all-time sales mix ({Math.round(goalMix.foodShare*100)}% food).</p>}
       </Card>}
-      {suggestion ? (
+      {history.ready&&suggestion ? (
         <Card fold={"ml-suggest"} glow style={{padding:"1.2rem"}}>
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
             <IconBadge emoji="🎯" color={t.gold}/>
@@ -4620,30 +4686,30 @@ function MalengoTab() {
           <p style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2,margin:"0 0 12px",fontStyle:"italic",textAlign:"center"}}>
             "Sasa/Now" ni lengo lako linalotumika sasa hivi. Bonyeza chini kubadilisha kwenda kwenye hii pendekezo. / "Now" is your currently active goal. Tap below to switch to this suggestion instead.
           </p>
-          <button onClick={applySuggestion} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+          <button disabled={presenterMode} onClick={applySuggestion} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
             <i className="ti ti-wand"/> Tumia Pendekezo / Apply Suggestion
           </button>
         </Card>
       ) : (
         <Card style={{padding:"1.2rem"}}>
-          <p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0,textAlign:"center"}}>Bado hakuna mauzo ya kutosha kufanya pendekezo. Rekodi mauzo zaidi kwanza. / Not enough sales data yet to suggest goals. Record more sales first.</p>
+          <p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0,textAlign:"center"}}>{history.loading?"Inapakia historia / Loading history":history.error?"Historia haikupakia / History could not load":"Hakuna mauzo ya kutosha / Not enough sales data yet"}</p>
         </Card>
       )}
-      <Card fold={"ml-active"} style={{padding:"1.2rem"}}>
+      {!presenterMode&&<Card fold={"ml-active"} style={{padding:"1.2rem"}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 4px"}}>Malengo Yanayotumika Sasa / Currently Active Goals</p>
         <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"0 0 16px",lineHeight:1.5}}>
-          Haya ndiyo malengo yanayoonyeshwa kwenye pete za Maendeleo ya Sasa hapo juu na Leo/Ripoti. / These are the goals actually shown on the Current Progress rings above and on Leo/Ripoti — not the suggestion, unless you tap "Apply Suggestion".
+          Haya ndiyo malengo yanayoonyeshwa kwenye Maendeleo ya Sasa hapo juu na Leo/Ripoti. / These are the goals actually shown on the Current Progress above and on Leo/Ripoti — not the suggestion, unless you tap "Apply Suggestion".
         </p>
-        {[[t.gold,"Daily Goal / Lengo la Kila Siku",dv,setDv],[t.bl,"Weekly Goal / Lengo la Wiki",wv,setWv],[t.gr,"Monthly Goal / Lengo la Mwezi",mv,setMv]].map(([color,label,val,setter])=><div key={label} style={{marginBottom:14}}>
+        {[[t.gold,"Lengo la Kila Siku / Daily Goal",dv,setDv],[t.bl,"Lengo la Wiki / Weekly Goal",wv,setWv],[t.gr,"Lengo la Mwezi / Monthly Goal",mv,setMv]].map(([color,label,val,setter])=><div key={label} style={{marginBottom:14}}>
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}><div style={{width:8,height:8,borderRadius:"50%",background:color}}/><label style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color}}>{label}</label></div>
           <input type="number" value={val} onChange={e=>setter(e.target.value)} placeholder="0" style={{...inp,borderColor:color+"44"}}/>
           {val&&<p style={{fontFamily:"sans-serif",fontSize:"11px",color,margin:"3px 0 0",opacity:0.8}}>{fmt(val)}</p>}
         </div>)}
         <button onClick={save} style={{width:"100%",background:saved?"linear-gradient(135deg,"+t.gr+",#009940)":"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGr,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",transition:"all 0.3s"}}>
-          {saved?"✓ Saved! / Imehifadhiwa!":"Save Goals / Hifadhi Malengo"}
+          {saved?"✓ Imehifadhiwa! / Saved!":"Hifadhi Malengo / Save Goals"}
         </button>
-      </Card>
-      <button onClick={sendMalengoReport} style={{width:"100%",background:"rgba(37,211,102,0.12)",color:t.waInk,border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",marginTop:10,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+      </Card>}
+      <button disabled={!history.ready} onClick={sendMalengoReport} style={{width:"100%",background:"rgba(37,211,102,0.12)",color:t.waInk,border:"1px solid rgba(37,211,102,0.3)",borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",marginTop:10,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
         <i className="ti ti-brand-whatsapp"/> Tuma Ripoti ya Malengo / Send Goals Report
       </button>
       <ReportPreviewModal text={malengoPreview} onClose={()=>setMalengoPreview(null)}/>
@@ -4654,7 +4720,7 @@ function MalengoTab() {
 /* ═══ TAB 5: AKILI ═══ */
 
 // ═══ AKILI V4.0-132 — financial command center (selected range, recorded daily expenses) ═══
-function AkiliHero({sales,costs,start,end,gross,spend,net,margin,includeStaffCosts=true,loading=false}){
+function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,includeStaffCosts=true,loading=false}){
   const {t,dark,presenterMode}=useT();
   const [chartMode,setChartMode]=useState("cum");
   const [heatMode,setHeatMode]=useState("sales");
@@ -4666,7 +4732,7 @@ function AkiliHero({sales,costs,start,end,gross,spend,net,margin,includeStaffCos
     if(!start||!end||start>end) return {days:[],heat:[],opening:0,best:null,worst:null,records:0};
     const from=start>hrAdd(end,-119)?start:hrAdd(end,-119);
     const by={}, row=d=>by[d]||(by[d]={d,s:0,c:0,records:0});
-    sales.forEach(x=>{if(x.sale_date>=start&&x.sale_date<=end){const r=row(x.sale_date);r.s+=Number(x.total_price)||0;r.records++;}});
+    sales.forEach(x=>{if(x.sale_date>=start&&x.sale_date<=end){const r=row(x.sale_date);r.s+=Number(x.total_price)||0;r.c+=Number(itemCosts[x.item_id]||0)*Number(x.quantity||0);r.records++;}});
     costs.forEach(x=>{if(x.cost_date>=start&&x.cost_date<=end){const r=row(x.cost_date);r.c+=Number(x.amount)||0;r.records++;}});
     const rows=Object.values(by);
     const opening=rows.filter(r=>r.d<from).reduce((sum,r)=>sum+r.s-r.c,0);
@@ -4690,7 +4756,7 @@ function AkiliHero({sales,costs,start,end,gross,spend,net,margin,includeStaffCos
       heat.push({w,cells});
     }
     return {days,heat,opening,best,worst,records:rows.reduce((a,r)=>a+r.records,0)};
-  },[sales,costs,start,end]);
+  },[sales,costs,itemCosts,start,end]);
   const days=D.days,n=days.length;
   const chosen=days.findIndex(x=>x.d===picked), ix=chosen<0?Math.max(0,n-1):chosen;
   const selected=days[ix], hasRecords=D.records>0;
@@ -4732,12 +4798,12 @@ function AkiliHero({sales,costs,start,end,gross,spend,net,margin,includeStaffCos
         <i className="ti ti-chart-donut-3" aria-hidden="true" style={{fontSize:30,color:gold,flexShrink:0}}/>
       </div>
       <p style={{fontSize:11.5,color:muted,margin:"0 0 14px",lineHeight:1.45}}>{start} – {end} · {includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"}</p>
-      <div style={{fontSize:12,color:muted,fontWeight:650}}>Faida iliyorekodiwa / Recorded profit</div>
+      <div style={{fontSize:12,color:muted,fontWeight:650}}>Faida / Profit</div>
       <div style={{fontSize:"clamp(25px,8vw,43px)",fontWeight:850,lineHeight:1.18,color:net<0?bad:good,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere",margin:"4px 0 12px"}}>{loading||!hasRecords?"—":money(net)}</div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
         {[["Mauzo / Sales",gross,gold],["Gharama / Costs",spend,bad]].map(([label,value,color])=><div key={label} style={{minWidth:0,border:"1px solid #ffffff22",borderRadius:12,padding:11,background:"#ffffff0e"}}><div style={{fontSize:11,color:muted,marginBottom:5}}>{label}</div><b style={{fontSize:"clamp(15px,4.6vw,23px)",color,fontWeight:800,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere"}}>{loading||!hasRecords?"—":money(value)}</b></div>)}
       </div>
-      <div style={{fontSize:11.5,color:muted,lineHeight:1.45,marginTop:10}}>{!loading&&<span style={{display:"block",fontWeight:700,marginBottom:4}}>{sales.length} rekodi za mauzo / Sales records</span>}Mauzo − gharama zilizoingizwa za siku; bila gharama za bidhaa zilizowekwa. / Sales minus recorded daily expenses; excludes configured item costs.</div>
+      <div style={{fontSize:11.5,color:muted,lineHeight:1.45,marginTop:10}}>{!loading&&<span style={{display:"block",fontWeight:700,marginBottom:4}}>{sales.length} rekodi za mauzo / Sales records</span>}{FINANCE_FORMULA}</div>
       <div style={{borderTop:"1px solid #ffffff24",marginTop:14,paddingTop:12}}>
         <div style={{fontSize:12,fontWeight:750,color:muted,textAlign:"center"}}>Asilimia ya faida / Recorded margin</div>
         <svg viewBox="0 0 320 152" width="100%" role="img" aria-label={marginKnown?"Asilimia ya faida / Recorded margin "+margin+"%":"Recorded margin unavailable"} style={{maxWidth:330,display:"block",margin:"0 auto"}}>
@@ -4824,7 +4890,7 @@ function AkiliHero({sales,costs,start,end,gross,spend,net,margin,includeStaffCos
 
 function AkiliTab() {
   const {t, presenterMode} = useT();
-  const {allSales,allCosts,itemCosts,fetchRange,stockQty,customItems,menuEdits={},goals,setCompassTarget,includeStaffCosts,toggleIncludeStaffCosts,staff,showFullWeek,toggleShowFullWeek,closedWeekday,loading} = useAdmin();
+  const {allSales,itemCosts,fetchRange,stockQty,customItems,menuEdits={},goals,setCompassTarget,includeStaffCosts,toggleIncludeStaffCosts,staff,showFullWeek,toggleShowFullWeek,closedWeekday} = useAdmin();
   const [akiliRange,setAkiliRange]=useState("30days");
   const [topItemsN,setTopItemsN]=useState(10);
   const [slowN,setSlowN]=useState(6);
@@ -4841,11 +4907,11 @@ function AkiliTab() {
     return {start:akiliCustomStart,end:akiliCustomEnd,label:"Tarehe Maalum / Custom"};
   }
   const {start:rangeStart,end:rangeEnd,label:rangeLabel} = getAkiliRangeDates();
-  useEffect(()=>{ fetchRange(rangeStart,rangeEnd); },[akiliRange,akiliCustomStart,akiliCustomEnd]);
-  const s30=allSales.filter(s=>s.sale_date>=rangeStart&&s.sale_date<=rangeEnd);
-  const c30=allCosts.filter(c=>c.cost_date>=rangeStart&&c.cost_date<=rangeEnd);
+  const period=useFinanceRows(rangeStart,rangeEnd);
+  const {sales:s30,costs:c30,loading}=period;
   const gross=s30.reduce((s,r)=>s+r.total_price,0);
-  const costsFull30=c30.reduce((s,c)=>s+c.amount,0);
+  const itemCost30=s30.reduce((sum,r)=>sum+Number(itemCosts[r.item_id]||0)*Number(r.quantity||0),0);
+  const costsFull30=c30.reduce((s,c)=>s+Number(c.amount||0),0)+itemCost30;
   const staffCostsForToggle30 = c30.filter(c=>c.category==="staff").reduce((s,c)=>s+c.amount,0);
   // "costs" respects the global Na/Bila Wafanyakazi toggle — drives Faida/Margin/Health/Insights view-wide
   const costs = includeStaffCosts ? costsFull30 : (costsFull30 - staffCostsForToggle30);
@@ -4920,6 +4986,7 @@ function AkiliTab() {
       }
       m[label]=(m[label]||0)+c.amount;
     });
+    if(itemCost30>0)m["Gharama za bidhaa / Item costs"]=itemCost30;
     // Limit to top 8 slices, group rest as "Nyingine / Other"
     const entries = Object.entries(m).sort((a,b)=>b[1]-a[1]);
     if(entries.length > 8){
@@ -4928,7 +4995,7 @@ function AkiliTab() {
       return Object.fromEntries([...top, ["Nyingine / Other", rest]]);
     }
     return m;
-  },[c30,staff,includeStaffCosts]);
+  },[c30,staff,includeStaffCosts,itemCost30]);
   const PALETTE=[t.gold,t.bl,t.gr,t.rd,t.pu,"#FF9800","#00BCD4","#8BC34A"];
   const svcData=[{label:"Pickup/Kuchukua",value:svcMap.pickup,color:t.bl},{label:"Delivery",value:svcMap.delivery,color:t.gr},{label:"Dine-in/Kula Hapa",value:svcMap.dinein,color:t.pu}].filter(d=>d.value>0);
   const costData=Object.entries(costMap).map(([k,v],i)=>({label:k,value:v,color:PALETTE[i%PALETTE.length]}));
@@ -5113,6 +5180,7 @@ function AkiliTab() {
 
   const [akiliPreview,setAkiliPreview]=useState(null);
   function sendAkiliReport(){
+    if(!period.ready)return;
     const lines = [
       `🧠 *RIPOTI YA AKILI / ANALYTICS REPORT*`,
       `📅 ${rangeStart} hadi ${rangeEnd} (${rangeLabel})`,
@@ -5620,7 +5688,8 @@ function AkiliTab() {
         </div>}
       </Card>
       <StaffCostToggle includeStaffCosts={includeStaffCosts} onToggle={toggleIncludeStaffCosts}/>
-      <AkiliHero sales={s30} costs={includeStaffCosts?c30:c30.filter(c=>c.category!=="staff")} start={rangeStart} end={rangeEnd} gross={gross} spend={costs} net={net} margin={margin} includeStaffCosts={includeStaffCosts} loading={loading}/>
+      {period.error&&<Card><p style={{color:t.rd}}>Imeshindwa kupakia rekodi / Could not load complete records.</p><button onClick={period.reload}>Jaribu tena / Retry</button></Card>}
+      <AkiliHero sales={s30} itemCosts={itemCosts} costs={includeStaffCosts?c30:c30.filter(c=>c.category!=="staff")} start={rangeStart} end={rangeEnd} gross={gross} spend={costs} net={net} margin={margin} includeStaffCosts={includeStaffCosts} loading={loading}/>
       {/* ═══ DIRA YA BIASHARA / BUSINESS COMPASS — bold, always visible, never masked ═══ */}
       <Card glow style={{padding:"1.3rem",marginBottom:10,border:"2px solid "+compassZone(costs>0?compassFull:1).color+"55"}}>
         <div style={{textAlign:"center",marginBottom:12}}>
@@ -5722,7 +5791,7 @@ function AkiliTab() {
           const urgent = daysLeft<2, warn = daysLeft>=2&&daysLeft<5;
           const color = urgent?t.rd:warn?t.gold:t.gr;
           return (
-            <div key={p.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderBottom:"1px solid "+t.border+"55"}}>
+            <div key={p.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderBottom:"1px solid "+t.border}}>
               <div style={{flex:1,minWidth:0}}>
                 <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text}}>{p.name}</div>
                 <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,marginTop:1}}>{qty} units left · {p.perDay.toFixed(1)}/siku wastani</div>
@@ -5785,7 +5854,7 @@ function AkiliTab() {
         </div>
         <p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.dim2,margin:"0 0 12px"}}>Hazijauzwa kwa siku 14+ / Not sold in 14+ days</p>
         {slowMoving.slice(0,slowShown).map(item=>(
-          <div key={item.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"8px 0",borderBottom:"1px solid "+t.border+"55"}}>
+          <div key={item.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"8px 0",borderBottom:"1px solid "+t.border}}>
             <span style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text}}>{item.name}</span>
             <span style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,color:t.rd,background:t.rd+"12",padding:"3px 9px",borderRadius:6,flexShrink:0}}>
               {item.daysSince===null ? "Hakuna mauzo 30+ siku" : item.daysSince+" siku"}
@@ -5900,7 +5969,7 @@ function AkiliTab() {
         <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Siku {wkCmp.days} za kwanza za kila wiki (Jumamosi →) / First {wkCmp.days} day(s) of each week (from Saturday), so it is a fair comparison.</p>
         {[["🍛 Chakula / Food",wkCmp.cur.m.food.rev,wkCmp.prevSame.m.food.rev],["🥤 Bila Pombe / Non-alc",wkCmp.cur.soft,wkCmp.prevSame.soft],["🍺🥃 Pombe / Alcohol",wkCmp.cur.alc,wkCmp.prevSame.alc],["Jumla / Total",wkCmp.cur.total,wkCmp.prevSame.total]].map(([lb,c,p],i)=>{
           const d=deltaPct(c,p); const col=d===null?t.gr:d>0?t.gr:d<0?t.rd:t.dim2;
-          return (<div key={lb} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",borderTop:i===3?"2px solid "+t.border:"1px solid "+t.border+"66"}}>
+          return (<div key={lb} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",borderTop:i===3?"2px solid "+t.border:"1px solid "+t.border}}>
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontFamily:"sans-serif",fontSize:11,fontWeight:i===3?800:700,color:t.text}}>{lb}</div>
               <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>{presenterMode?"—":fmt(c)+" vs "+fmt(p)}</div>
@@ -6061,7 +6130,7 @@ function MenuTab() {
     </div>;
   }
   function customRow(it,i,ids){
-    return <div key={it.id} style={{display:"flex",alignItems:"center",gap:8,padding:"10px 14px",background:i%2===0?t.bg4:"transparent",borderTop:i>0?"1px solid "+t.border+"55":"none",flexWrap:"wrap"}}>
+    return <div key={it.id} style={{display:"flex",alignItems:"center",gap:8,padding:"10px 14px",background:i%2===0?t.bg4:"transparent",borderTop:i>0?"1px solid "+t.border:"none",flexWrap:"wrap"}}>
       <ItemThumb it={it}/>
       <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{it.sw}</div><div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>✨ Mpya · TZS {it.pr}{totPrice(it,it.sectionName)>0?" · 🥃 Toti "+totPrice(it,it.sectionName):""}</div></div>
       {miniArrow(()=>moveItem(ids,it.id,-1),"▲")}{miniArrow(()=>moveItem(ids,it.id,1),"▼")}
@@ -6098,7 +6167,7 @@ function MenuTab() {
         <Fold id="mnphotos" title={miss.length?"📷 PICHA ZINAZOKOSEKANA / MISSING PHOTOS":"📷 PICHA ZA MENYU / MENU PHOTOS"} badge={miss.length} def={false} style={{marginBottom:12}}>
           {miss.length===0?<div style={{fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.45}}>✅ Kila bidhaa ina picha. / Every item has a photo.</div>:<>
             <p style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim2,lineHeight:1.45,margin:"0 0 8px"}}>Wateja wanachagua kwa kuona picha. Gusa kitufe, chagua picha kutoka simu, kisha bonyeza Hifadhi. / Customers choose by looking. Tap, pick a photo from your phone, then Save.</p>
-            {miss.map(m=><div key={m.k} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border+"55"}}>
+            {miss.map(m=><div key={m.k} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border}}>
               <span aria-hidden="true" style={{fontSize:20,flexShrink:0}}>{m.em}</span>
               <span style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{m.name}</span>
               <button type="button" onClick={()=>{
@@ -6120,13 +6189,13 @@ function MenuTab() {
             if(r.kind==="c") return customRow(r.it,i,ids);
             const item=r.item;
             const cur=prices[item.id]??item.price??(item.sizes?item.sizes[0].price:0); const cost=itemCosts[item.id]; const oos=!!stock[item.id];
-            if(menuEdits[item.id]?.hidden) return <div key={item.id} style={{padding:"9px 14px",display:"flex",alignItems:"center",gap:8,borderTop:i>0?"1px solid "+t.border+"55":"none",opacity:0.6}}>
+            if(menuEdits[item.id]?.hidden) return <div key={item.id} style={{padding:"9px 14px",display:"flex",alignItems:"center",gap:8,borderTop:i>0?"1px solid "+t.border:"none",opacity:0.6}}>
               <span style={{fontSize:16,filter:"grayscale(1)"}}>{item.emoji}</span>
               <div style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12,color:t.dim2,textDecoration:"line-through",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.name.sw}</div>
               <span style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,fontWeight:700}}>IMEONDOLEWA</span>
               <button onClick={()=>editMenuItem(item.id,{hidden:false})} style={{background:t.gr+"18",border:"1px solid "+t.gr+"44",color:t.gr,borderRadius:6,padding:"3px 9px",fontSize:11,fontWeight:700,cursor:"pointer"}}>↩ Rudisha</button>
             </div>;
-            return <div key={item.id} id={"mn-"+item.id} style={{padding:"10px 14px",background:i%2===0?t.bg4:"transparent",borderTop:i>0?"1px solid "+t.border+"55":"none",opacity:oos?0.5:1}}>
+            return <div key={item.id} id={"mn-"+item.id} style={{padding:"10px 14px",background:i%2===0?t.bg4:"transparent",borderTop:i>0?"1px solid "+t.border:"none",opacity:oos?0.5:1}}>
               <div style={{display:"flex",alignItems:"center",gap:8}}>
                 <span style={{fontSize:18}}>{item.emoji}</span>
                 <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.name.sw}</div>{oos&&<span style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,fontWeight:700}}>IMEISHA</span>}</div>
@@ -6459,7 +6528,7 @@ function MaagizoTab() {
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}><IconBadge emoji="⭐" color={t.gold}/><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.gold,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Wateja wa Kudumu / Repeat Customers</p></div>
         <p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.dim2,margin:"0 0 10px"}}>Wameagiza mara 2+ / Ordered 2+ times</p>
         {repeatCustomers.map(c=>(
-          <div key={c.phone} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderBottom:"1px solid "+t.border+"55"}}>
+          <div key={c.phone} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderBottom:"1px solid "+t.border}}>
             <div style={{width:32,height:32,borderRadius:"50%",background:t.gold+"18",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:900,color:t.gold,flexShrink:0}}>{c.count}×</div>
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text}}>{c.name}</div>
@@ -6775,7 +6844,7 @@ function StaffMemberCard({s, isEditing, form, setForm, onStartEdit, onCancelEdit
         <div style={{flex:1,minWidth:0}}>
           <div style={{display:"flex",alignItems:"center",gap:6}}>
             <div style={{fontFamily:"Georgia,serif",fontSize:14,fontWeight:700,color:t.text}}>{s.name}</div>
-            {isFormer && <span style={{fontSize:9,background:t.dim2+"20",color:t.dim2,padding:"1px 7px",borderRadius:5,fontWeight:700,textTransform:"uppercase"}}>Zamani</span>}
+            {isFormer && <span style={{fontSize:9,background:tintC(t.dim2,.15),color:t.dim2,padding:"1px 7px",borderRadius:5,fontWeight:700,textTransform:"uppercase"}}>Zamani</span>}
             {myWarnings.length>0 && <button onClick={()=>setShowWarnList(!showWarnList)} style={{fontSize:9,background:t.rd+"18",color:t.rd,padding:"1px 7px",borderRadius:5,fontWeight:700,border:"1px solid "+t.rd+"40",cursor:"pointer"}}>⚠️ {myWarnings.length}</button>}
           </div>
           <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,marginTop:2}}>{s.role||"—"}{s.phone?" · "+s.phone:""}</div>
@@ -6828,7 +6897,7 @@ function StaffMemberCard({s, isEditing, form, setForm, onStartEdit, onCancelEdit
             <button onClick={()=>setShowWarnForm(!showWarnForm)} style={{background:t.rd+"15",color:t.rd,border:"1px solid "+t.rd+"40",borderRadius:7,padding:"4px 10px",fontSize:10,cursor:"pointer"}}>⚠️ Onyo</button>
             <button onClick={()=>setShowNotice(v=>v?false:"written")} style={{background:"#0F7A3F22",color:t.waInk,border:"1px solid #0F7A3F88",borderRadius:7,padding:"4px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>📲 Barua</button>
             <button onClick={()=>setShowNotice("terminate")} style={{background:t.rd,color:t.onRd,border:"none",borderRadius:7,padding:"5px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>🛑 Kusitisha<br/><span style={{fontWeight:500,fontSize:8}}>Terminate</span></button>
-            <button onClick={()=>onDelete(s)} style={{background:t.dim2+"15",color:t.dim2,border:"1px solid "+t.dim2+"40",borderRadius:7,padding:"4px 10px",fontSize:10,cursor:"pointer"}}>🚪 Toa</button>
+            <button onClick={()=>onDelete(s)} style={{background:tintC(t.dim2,.15),color:t.dim2,border:"1px solid "+tintC(t.dim2,.4),borderRadius:7,padding:"4px 10px",fontSize:10,cursor:"pointer"}}>🚪 Toa</button>
           </>}
           {isFormer && <button onClick={()=>onReactivate(s)} style={{background:t.gr+"15",color:t.gr,border:"1px solid "+t.gr+"40",borderRadius:7,padding:"5px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>↩️ Rejesha</button>}
         </div>
@@ -7303,7 +7372,7 @@ function ApplicantsTab({onCount}) {
 
           <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:10}}>
             <button onClick={()=>startCompose(r,"interview")} style={{flex:"1 1 120px",background:t.gr+"18",color:t.gr,border:"1px solid "+t.gr+"55",borderRadius:8,padding:"8px 6px",fontSize:11,fontWeight:700,cursor:"pointer"}}>✅ Mahojiano<br/><span style={{fontWeight:500,fontSize:9}}>Yes, interview</span></button>
-            <button onClick={()=>startCompose(r,"not_now")} style={{flex:"1 1 120px",background:t.dim2+"18",color:t.dim,border:"1px solid "+t.dim2+"55",borderRadius:8,padding:"8px 6px",fontSize:11,fontWeight:700,cursor:"pointer"}}>⏳ Si Sasa<br/><span style={{fontWeight:500,fontSize:9}}>No, not now</span></button>
+            <button onClick={()=>startCompose(r,"not_now")} style={{flex:"1 1 120px",background:tintC(t.dim2,.15),color:t.dim,border:"1px solid "+tintC(t.dim2,.4),borderRadius:8,padding:"8px 6px",fontSize:11,fontWeight:700,cursor:"pointer"}}>⏳ Si Sasa<br/><span style={{fontWeight:500,fontSize:9}}>No, not now</span></button>
           </div>
           <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6,alignItems:"center"}}>
             {r.phone&&<a href={"tel:"+r.phone.replace(/[^0-9+]/g,"")} style={{fontFamily:"sans-serif",fontSize:10,color:t.bl,border:"1px solid "+t.bl+"40",borderRadius:7,padding:"5px 10px",textDecoration:"none",fontWeight:700}}>📞 Piga / Call</a>}
@@ -7405,7 +7474,7 @@ function AjiraTab() {
       <Card style={{padding:"1rem"}}>
         <p style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>Mikataba Iliyosainiwa / Signed Contracts{showArch?" — 📥 Zilizohifadhiwa / Archived":""}</p>
         <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
-          {!showArch&&repliedIds.length>0&&<button onClick={()=>setArch(repliedIds,true)} style={{background:t.dim2+"18",color:t.dim,border:"1px solid "+t.dim2+"55",borderRadius:8,padding:"7px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>📥 Hifadhi zote za ⏳ Si Sasa ({repliedIds.length}) / Archive all replied</button>}
+          {!showArch&&repliedIds.length>0&&<button onClick={()=>setArch(repliedIds,true)} style={{background:tintC(t.dim2,.15),color:t.dim,border:"1px solid "+tintC(t.dim2,.4),borderRadius:8,padding:"7px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>📥 Hifadhi zote za ⏳ Si Sasa ({repliedIds.length}) / Archive all replied</button>}
           <button onClick={()=>setShowArch(v=>!v)} style={{background:"none",color:t.dim,border:"1px solid "+t.border,borderRadius:8,padding:"7px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>{showArch?"← Rudi kwenye orodha / Back to list":"📥 Zilizohifadhiwa / Archived ("+archCount+")"}</button>
         </div>
         {archMsg&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,lineHeight:1.5,margin:"0 0 10px"}}>⚠️ {archMsg}</p>}
@@ -7425,14 +7494,14 @@ function AjiraTab() {
             <div style={{display:"flex",alignItems:"center",gap:10}}>
               <span style={{fontSize:18}}>{(typeLabels[r.doc_type]||"📄").split(" ")[0]}</span>
               <div style={{flex:1,minWidth:0}}>
-                <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{r.employee_name}{ex&&<span style={{marginLeft:6,fontSize:9,fontWeight:800,color:t.gr,background:t.gr+"18",padding:"1px 6px",borderRadius:4}}>✓ WAAJIRIWA{ex.active===false?" (Zamani)":""}</span>}{isRep&&!ex&&<span style={{marginLeft:6,fontSize:9,fontWeight:800,color:t.dim,background:t.dim2+"20",padding:"1px 6px",borderRadius:4}}>⏳ SI SASA</span>}</div>
+                <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{r.employee_name}{ex&&<span style={{marginLeft:6,fontSize:9,fontWeight:800,color:t.gr,background:t.gr+"18",padding:"1px 6px",borderRadius:4}}>✓ WAAJIRIWA{ex.active===false?" (Zamani)":""}</span>}{isRep&&!ex&&<span style={{marginLeft:6,fontSize:9,fontWeight:800,color:t.dim,background:tintC(t.dim2,.15),padding:"1px 6px",borderRadius:4}}>⏳ SI SASA</span>}</div>
                 <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>{typeLabels[r.doc_type]||r.doc_type} · {new Date(r.signed_at).toLocaleDateString("en-US",{timeZone:BIZ_TZ})}{r.employee_phone?" · "+r.employee_phone:""}</div>
               </div>
               <button onClick={()=>viewRecord(r.id)} style={{background:t.bl+"15",border:"1px solid "+t.bl+"40",color:t.bl,borderRadius:7,padding:"5px 11px",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0}}>Angalia</button>
             </div>
             {canHire&&<div style={{display:"flex",gap:6,marginTop:8,flexWrap:"wrap"}}>
               {!ex&&<button onClick={()=>setPanel(open==="hire"?null:{id:r.id,kind:"hire"})} style={{flex:"1 1 130px",background:t.gr+"18",color:t.gr,border:"1px solid "+t.gr+"55",borderRadius:8,padding:"7px 6px",fontSize:10,fontWeight:700,cursor:"pointer"}}>➕ Waajiriwa<br/><span style={{fontWeight:500,fontSize:8}}>Add to staff</span></button>}
-              {!ex&&<button onClick={()=>{setNnText(null);setNnPhone(r.employee_phone||"");setPanel(open==="notnow"?null:{id:r.id,kind:"notnow"});}} style={{flex:"1 1 130px",background:t.dim2+"18",color:t.dim,border:"1px solid "+t.dim2+"55",borderRadius:8,padding:"7px 6px",fontSize:10,fontWeight:700,cursor:"pointer"}}>⏳ Si Sasa<br/><span style={{fontWeight:500,fontSize:8}}>Not needed now</span></button>}
+              {!ex&&<button onClick={()=>{setNnText(null);setNnPhone(r.employee_phone||"");setPanel(open==="notnow"?null:{id:r.id,kind:"notnow"});}} style={{flex:"1 1 130px",background:tintC(t.dim2,.15),color:t.dim,border:"1px solid "+tintC(t.dim2,.4),borderRadius:8,padding:"7px 6px",fontSize:10,fontWeight:700,cursor:"pointer"}}>⏳ Si Sasa<br/><span style={{fontWeight:500,fontSize:8}}>Not needed now</span></button>}
               {ex&&<StaffMatchNote ex={ex} onAddNew={()=>setPanel(open==="hire"?null:{id:r.id,kind:"hire"})}/>}
             </div>}
             <div style={{display:"flex",gap:8,marginTop:8,justifyContent:"flex-end",alignItems:"center"}}>
@@ -7440,7 +7509,7 @@ function AjiraTab() {
               <button onClick={()=>delContract(r)} style={{background:"none",border:"1px solid "+t.rd+"44",color:t.rd,borderRadius:7,padding:"4px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>🗑 Futa / Delete</button>
             </div>
             {open==="hire"&&<HirePanel person={{name:r.employee_name,phone:r.employee_phone,role:roleTxt,salary:fd.mshahara||fd.malipo,type:r.doc_type==="kudumu"?"long_term":"seasonal",notes:"Alisaini mkataba "+new Date(r.signed_at).toLocaleDateString("en-US",{timeZone:BIZ_TZ})}} onClose={()=>setPanel(null)} onSave={(m,w)=>{addStaff(m);setPanel(null);if(w) window.open("https://wa.me/"+w.num+"?text="+encodeURIComponent(w.text),"_blank");}}/>}
-            {open==="notnow"&&<div style={{marginTop:8,padding:10,background:t.bg,borderRadius:10,border:"1px solid "+t.dim2+"55"}}>
+            {open==="notnow"&&<div style={{marginTop:8,padding:10,background:t.bg,borderRadius:10,border:"1px solid "+tintC(t.dim2,.4)}}>
               <p style={{fontFamily:"sans-serif",fontSize:9,fontWeight:700,color:t.dim2,textTransform:"uppercase",margin:"0 0 6px"}}>⏳ Ujumbe wa Si Sasa / Not-now message (WhatsApp)</p>
               <input value={nnPhone} onChange={e=>setNnPhone(e.target.value)} placeholder="Simu / Phone" style={{width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:6}}/>
               <textarea value={nnMsg} onChange={e=>setNnText(e.target.value)} rows={8} style={{width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:11,lineHeight:1.45,color:t.inputColor,outline:"none",boxSizing:"border-box",resize:"vertical",marginBottom:6}}/>
