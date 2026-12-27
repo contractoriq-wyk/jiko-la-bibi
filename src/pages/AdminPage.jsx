@@ -59,7 +59,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-132 · 27 Dec 2026, Leo command center polish";
+const APP_VERSION = "V4.0-133 · 27 Dec 2026, Akili business intelligence + Leo polish";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -439,9 +439,11 @@ function StaffCostToggle({includeStaffCosts, onToggle}) {
           <div style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>{includeStaffCosts?"With Staff Payments":"Without Staff Payments"}</div>
         </div>
       </div>
-      <div onClick={onToggle} style={{width:52,height:28,borderRadius:14,background:includeStaffCosts?t.bl:t.gr,cursor:"pointer",position:"relative",transition:"background 0.3s",flexShrink:0,padding:"0 3px",display:"flex",alignItems:"center"}}>
-        <div style={{width:22,height:22,borderRadius:"50%",background:"#fff",position:"absolute",left:includeStaffCosts?3:27,transition:"left 0.3s",boxShadow:"0 2px 6px rgba(0,0,0,0.3)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11}}>{includeStaffCosts?"👥":"🏭"}</div>
-      </div>
+      <button type="button" role="switch" aria-checked={includeStaffCosts} aria-label="Jumuisha gharama za wafanyakazi / Include staff costs" onClick={onToggle} style={{width:56,height:44,minHeight:44,border:"none",background:"none",cursor:"pointer",position:"relative",flexShrink:0,padding:0,display:"grid",placeItems:"center"}}>
+        <span aria-hidden="true" style={{width:52,height:28,borderRadius:14,background:includeStaffCosts?t.bl:t.gr,position:"relative",transition:"background 0.3s",display:"block"}}>
+          <span style={{width:22,height:22,borderRadius:"50%",background:"#fff",position:"absolute",top:3,left:includeStaffCosts?3:27,transition:"left 0.3s",boxShadow:"0 2px 6px rgba(0,0,0,0.3)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11}}>{includeStaffCosts?"👥":"🏭"}</span>
+        </span>
+      </button>
     </Card>
   );
 }
@@ -4651,93 +4653,178 @@ function MalengoTab() {
 
 /* ═══ TAB 5: AKILI ═══ */
 
-// ═══ AKILI HERO — profit gauge, profit-over-time area and a sales heat calendar ═══
-function AkiliHero({sales,costs,start,end,gross,spend,net,margin}){
-  const {t,presenterMode}=useT();
-  const tint=a=>t.dim2.replace(/[\d.]+\)$/,Math.round(a*25)/100+")");
-  const [pick,setPick]=useState(null);
-  const money=n=>presenterMode?"•••":Number(n||0).toLocaleString();
+// ═══ AKILI V4.0-132 — financial command center (selected range, recorded daily expenses) ═══
+function AkiliHero({sales,costs,start,end,gross,spend,net,margin,includeStaffCosts=true,loading=false}){
+  const {t,dark,presenterMode}=useT();
+  const [chartMode,setChartMode]=useState("cum");
+  const [heatMode,setHeatMode]=useState("sales");
+  const [picked,setPicked]=useState(null);
+  const money=n=>presenterMode?"TZS •••":"TZS "+Number(n||0).toLocaleString("en-US",{maximumFractionDigits:0});
+  const dt=d=>new Date(d+"T12:00:00Z").toLocaleDateString("en-GB",{timeZone:"UTC",day:"numeric",month:"short",year:"numeric"});
+  const short=d=>d.slice(8)+"/"+d.slice(5,7);
   const D=useMemo(()=>{
-    let from=start; const cap=hrAdd(end,-119); if(from<cap) from=cap;          // never more than 120 days on screen
-    const sBy={},cBy={};
-    sales.forEach(x=>{ sBy[x.sale_date]=(sBy[x.sale_date]||0)+(Number(x.total_price)||0); });
-    costs.forEach(x=>{ cBy[x.cost_date]=(cBy[x.cost_date]||0)+(Number(x.amount)||0); });
-    const days=[]; for(let d=from;d<=end;d=hrAdd(d,1)) days.push({d,s:sBy[d]||0,c:cBy[d]||0});
-    let run=0; const cum=days.map(x=>{ run+=x.s-x.c; return run; });
-    const best=days.reduce((b,x)=>x.s>(b?b.s:0)?x:b,null);
-    return {days,cum,best,sBy};
+    if(!start||!end||start>end) return {days:[],heat:[],opening:0,best:null,worst:null,records:0};
+    const from=start>hrAdd(end,-119)?start:hrAdd(end,-119);
+    const by={}, row=d=>by[d]||(by[d]={d,s:0,c:0,records:0});
+    sales.forEach(x=>{if(x.sale_date>=start&&x.sale_date<=end){const r=row(x.sale_date);r.s+=Number(x.total_price)||0;r.records++;}});
+    costs.forEach(x=>{if(x.cost_date>=start&&x.cost_date<=end){const r=row(x.cost_date);r.c+=Number(x.amount)||0;r.records++;}});
+    const rows=Object.values(by);
+    const opening=rows.filter(r=>r.d<from).reduce((sum,r)=>sum+r.s-r.c,0);
+    let run=opening;
+    const days=[];
+    for(let d=from;d<=end;d=hrAdd(d,1)){
+      const r=by[d]||{d,s:0,c:0,records:0};
+      const balance=r.s-r.c;run+=balance;days.push({...r,balance,cum:run});
+    }
+    const best=rows.filter(r=>r.s>0).sort((a,b)=>b.s-a.s||a.d.localeCompare(b.d))[0]||null;
+    const worst=rows.filter(r=>r.s-r.c<0).sort((a,b)=>(a.s-a.c)-(b.s-b.c)||a.d.localeCompare(b.d))[0]||null;
+    // Calendar rows are real Mon–Sun weeks; dates outside the selected range are blank.
+    const mon=d=>hrAdd(d,-((new Date(d+"T12:00:00Z").getUTCDay()+6)%7));
+    const first=mon(start)>hrAdd(mon(end),-77)?mon(start):hrAdd(mon(end),-77);
+    const heat=[];
+    for(let w=first;w<=mon(end);w=hrAdd(w,7)){
+      const cells=Array.from({length:7},(_,i)=>{
+        const d=hrAdd(w,i);if(d<start||d>end)return null;
+        const r=by[d]||{d,s:0,c:0,records:0};return {...r,balance:r.s-r.c};
+      });
+      heat.push({w,cells});
+    }
+    return {days,heat,opening,best,worst,records:rows.reduce((a,r)=>a+r.records,0)};
   },[sales,costs,start,end]);
-  const secLbl={fontFamily:"sans-serif",fontSize:10,fontWeight:800,letterSpacing:"1px",color:t.dim2,margin:"16px 0 6px"};
-  // ── gauge: margin −20% … +60% ──
-  const mc=Math.max(-20,Math.min(60,margin)), f=(mc+20)/80, ARC=Math.PI*80;
-  const gc=margin<0?t.rd:(margin<15?t.gold:t.gr);
-  const verdict=gross<=0?["—","Hakuna mauzo bado / No sales yet"]:margin<0?["Hasara / Loss","Gharama zimezidi mauzo / Costs are above sales"]:margin<15?["Wastani / Fair","Faida ndogo — angalia gharama / Thin profit — watch costs"]:margin<30?["Nzuri / Good","Biashara inaenda vizuri / Healthy business"]:["Bora sana / Excellent","Faida kubwa / Strong profit"];
-  // ── cumulative profit area ──
-  const W=320,H=140,PT=12,PB=20,n=D.days.length;
-  const lo=Math.min(0,...D.cum), hi=Math.max(0,...D.cum), span=Math.max(1,hi-lo);
-  const X=i=>n<2?W/2:i/(n-1)*W, Y=v=>PT+(H-PT-PB)*(1-(v-lo)/span), zy=Y(0);
-  const line=D.cum.map((v,i)=>X(i).toFixed(1)+","+Y(v).toFixed(1)).join(" ");
-  const area=n?"M"+X(0).toFixed(1)+","+zy.toFixed(1)+" L"+line.split(" ").join(" L")+" L"+X(n-1).toFixed(1)+","+zy.toFixed(1)+" Z":"";
-  const last=D.cum[n-1]||0;
-  // ── heat calendar: last 12 weeks (Mon→Sun columns) ──
-  const monOf=d=>hrAdd(d,-((new Date(d+"T12:00:00Z").getUTCDay()+6)%7));
-  const firstMon=hrAdd(monOf(end),-77);
-  const cells=[]; for(let w=0;w<12;w++) for(let r=0;r<7;r++){ const d=hrAdd(firstMon,w*7+r); cells.push({w,r,d,v:d>end?null:(D.sBy[d]||0)}); }
-  const vmax=Math.max(1,...cells.map(c=>c.v||0));
-  const shade=v=>v==null?"transparent":v<=0?tint(0.5333333333333333):t.gold+(["33","66","99","CC","FF"][Math.min(4,Math.floor(v/vmax*4.99))]);
-  const dl=d=>new Date(d+"T12:00:00Z").toLocaleDateString("en-GB",{timeZone:"UTC",weekday:"short",day:"numeric",month:"short"});
-  const pc=pick&&cells.find(c=>c.d===pick);
-  return <Card style={{padding:"14px 14px 12px",marginBottom:10,border:"1px solid "+t.gold+"44"}}>
-    <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,letterSpacing:"1.3px",color:t.gold,marginBottom:6}}>✨ HALI YA BIASHARA / BUSINESS SNAPSHOT</div>
-    <div style={{display:"flex",flexDirection:"column",alignItems:"center"}}>
-      <svg viewBox="0 0 200 118" width="100%" style={{maxWidth:280,display:"block"}} role="img" aria-label={"Margin "+margin+"%"}>
-        <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke={t.border} strokeWidth="14" strokeLinecap="round"/>
-        {gross>0&&<path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke={gc} strokeWidth="14" strokeLinecap="round" strokeDasharray={(Math.max(.015,f)*ARC)+" "+ARC} style={{filter:"drop-shadow(0 0 5px "+gc+"66)"}}/>}
-        <text x="100" y="82" textAnchor="middle" fontFamily="Georgia,serif" fontSize="30" fontWeight="900" fill={gc}>{gross>0?(presenterMode?"•":margin)+"%":"—"}</text>
-        <text x="100" y="98" textAnchor="middle" fontFamily="sans-serif" fontSize="8.5" fontWeight="700" fill={t.dim2}>MARGIN / FAIDA</text>
-        <text x="20" y="114" textAnchor="middle" fontFamily="sans-serif" fontSize="7.5" fill={t.dim2}>-20%</text>
-        <text x="180" y="114" textAnchor="middle" fontFamily="sans-serif" fontSize="7.5" fill={t.dim2}>60%</text>
-      </svg>
-      <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:gc,marginTop:-2}}>{verdict[0]}</div>
-      <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,textAlign:"center",marginTop:2}}>{verdict[1]}</div>
-    </div>
-    <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:12}}>
-      {[["MAUZO / SALES",gross,t.gold],["GHARAMA / COSTS",spend,t.rd],["FAIDA / PROFIT",net,net>=0?t.gr:t.rd]].map(([l,v,c])=><div key={l} style={{flex:"1 1 90px",minWidth:0,background:c+"12",border:"1px solid "+c+"33",borderRadius:12,padding:"8px 10px"}}>
-        <div style={{fontFamily:"sans-serif",fontSize:9.5,fontWeight:800,color:t.dim2,letterSpacing:".6px"}}>{l}</div>
-        <div style={{fontFamily:"Georgia,serif",fontSize:16,fontWeight:900,color:c,overflowWrap:"anywhere"}}>{money(v)}</div></div>)}
-    </div>
-    {n>1&&<>
-      <div style={secLbl}>FAIDA INAVYOKUA / PROFIT BUILDING UP <span style={{fontWeight:600,color:t.dim2}}>(jumla ya siku kwa siku / running total)</span></div>
-      <svg viewBox={"0 0 "+W+" "+H} width="100%" role="img" aria-label="Faida jumuishi / Cumulative profit" style={{display:"block"}}>
-        <defs>
-          <linearGradient id="akUp" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={t.gr} stopOpacity=".55"/><stop offset="100%" stopColor={t.gr} stopOpacity=".04"/></linearGradient>
-          <linearGradient id="akDn" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stopColor={t.rd} stopOpacity=".55"/><stop offset="100%" stopColor={t.rd} stopOpacity=".04"/></linearGradient>
-          <clipPath id="akA"><rect x="0" y="0" width={W} height={zy}/></clipPath><clipPath id="akB"><rect x="0" y={zy} width={W} height={H}/></clipPath>
-        </defs>
-        <line x1="0" x2={W} y1={zy} y2={zy} stroke={t.dim2} strokeWidth=".8" strokeDasharray="3 3"/>
-        <path d={area} fill="url(#akUp)" clipPath="url(#akA)"/><path d={area} fill="url(#akDn)" clipPath="url(#akB)"/>
-        <polyline points={line} fill="none" stroke={last>=0?t.gr:t.rd} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round"/>
-        <circle cx={X(n-1)} cy={Y(last)} r="4" fill={last>=0?t.gr:t.rd} stroke="#fff" strokeWidth="1.5"/>
-        <text x="2" y={H-5} fontFamily="sans-serif" fontSize="8" fill={t.dim2}>{D.days[0].d.slice(5)}</text>
-        <text x={W-2} y={H-5} textAnchor="end" fontFamily="sans-serif" fontSize="8" fill={t.dim2}>{D.days[n-1].d.slice(5)}</text>
-      </svg>
-      <div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim,marginTop:2}}>Hadi sasa / So far: <b style={{color:last>=0?t.gr:t.rd}}>{last<0?"−":""}{money(Math.abs(last))}</b>{D.best&&D.best.s>0&&<> · 🏆 Siku bora / Best day: <b style={{color:t.gold}}>{dl(D.best.d)}</b> ({money(D.best.s)})</>}</div>
-    </>}
-    <div style={secLbl}>KALENDA YA MAUZO / SALES HEAT CALENDAR <span style={{fontWeight:600}}>(wiki 12 / last 12 weeks)</span></div>
-    <svg viewBox="0 0 320 104" width="100%" role="img" aria-label="Kalenda ya mauzo / Sales heat calendar" style={{display:"block"}}>
-      {["J","J","J","A","I","J","J"].map((l,i)=><text key={i} x="5" y={14+i*14} fontFamily="sans-serif" fontSize="8" fill={t.dim2} textAnchor="middle">{l}</text>)}
-      {cells.map(c=>c.v!=null&&<rect key={c.d} x={14+c.w*25.2} y={6+c.r*14} width="22" height="11" rx="3" fill={shade(c.v)} stroke={pick===c.d?t.text:"none"} strokeWidth="1.2" onClick={()=>setPick(c.d)} style={{cursor:"pointer"}}/>)}
-    </svg>
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,fontFamily:"sans-serif",fontSize:11.5,color:t.text,minHeight:28}}>
-      <span>{pc?<><b>{dl(pc.d)}</b> · <b style={{color:t.gold}}>{money(pc.v)}</b></>:<span style={{color:t.dim2}}>Gusa siku kuona / Tap a day</span>}</span>
-      <span style={{display:"flex",alignItems:"center",gap:3,color:t.dim2,fontSize:10}}>Kidogo / Low {["33","66","99","CC","FF"].map(a=><i key={a} style={{width:11,height:11,borderRadius:3,background:t.gold+a,display:"inline-block"}}/>)} Juu / High</span>
-    </div>
-  </Card>;
+  const days=D.days,n=days.length;
+  const chosen=days.findIndex(x=>x.d===picked), ix=chosen<0?Math.max(0,n-1):chosen;
+  const selected=days[ix], hasRecords=D.records>0;
+  const selectedHeat=D.heat.flatMap(w=>w.cells).find(x=>x&&x.d===picked);
+  const heatCells=D.heat.flatMap(w=>w.cells).filter(Boolean);
+  const heatMax=Math.max(1,...heatCells.filter(r=>r.records>0).map(r=>Math.abs(heatMode==="sales"?r.s:r.balance)));
+  const blend=(base,v)=>base+["26","48","80","BC","FF"][Math.max(0,Math.min(4,Math.ceil(v/heatMax*5)-1))];
+  const heatColor=r=>!r.records?t.bg3:heatMode==="sales"?(r.s>0?blend(t.gold2,r.s):t.bg4):r.balance===0?t.bg4:blend(r.balance>0?t.gr:t.rd,Math.abs(r.balance));
+  const hdr={fontFamily:"system-ui,sans-serif",fontWeight:800,fontSize:17,color:t.text,lineHeight:1.25,margin:"0 0 3px"};
+  const sub={fontFamily:"system-ui,sans-serif",fontSize:11.5,color:t.dim,lineHeight:1.45,margin:"0 0 12px"};
+  const pill=on=>({flex:"1 1 0",minWidth:0,minHeight:44,borderRadius:10,border:"1px solid "+(on?t.gold:t.border),background:on?t.gold+"16":t.bg4,color:on?t.gold:t.text,fontSize:11.5,fontWeight:on?800:600,padding:"6px 7px",cursor:"pointer",lineHeight:1.3});
+  const ink="#F5F7FA", muted="#CCD7E6", gold="#F4D48A", good="#6EE7B7", bad="#FDA4AF";
+  const marginKnown=gross>0&&hasRecords&&!loading;
+  const gaugeMin=Math.min(-20,Math.floor(margin/20)*20),gaugeMax=Math.max(60,Math.ceil(margin/20)*20);
+  const gP=v=>Math.max(0,Math.min(1,(v-gaugeMin)/(gaugeMax-gaugeMin)));
+  const point=f=>[160+105*Math.cos(Math.PI*(1-f)),124-105*Math.sin(Math.PI*(1-f))];
+  const arc=(a,b)=>{const p=point(a),q=point(b);return "M"+p.join(" ")+" A105 105 0 "+(b-a>.5?1:0)+" 1 "+q.join(" ");}
+  const needle=point(gP(margin));
+  const guide=loading?"Inapakia / Loading":!hasRecords?"Hakuna rekodi / No records":gross<=0?"Hakuna mauzo yaliyorekodiwa / No recorded sales":spend===0?"Hakuna gharama zilizorekodiwa / No recorded expenses":net<0?"Hasara iliyorekodiwa / Recorded loss":margin<15?"Faida ndogo / Thin recorded margin":margin<30?"Faida chanya / Positive recorded margin":"Faida ya juu / High recorded margin";
+  const mColor=net<0?bad:margin<15?gold:good;
+  const series=days.map(r=>chartMode==="cum"?r.cum:r.balance);
+  const min=Math.min(0,...series),max=Math.max(0,...series),spread=Math.max(1,max-min);
+  const W=336,H=168,L=presenterMode?13:50,R=9,T=12,B=27;
+  const innerW=W-L-R,innerH=H-T-B;
+  const X=i=>L+(n<=1?innerW/2:i*innerW/(n-1));
+  const Y=v=>T+(max-v)/spread*innerH;
+  const zero=Y(0);
+  const compact=v=>{const a=Math.abs(v),f=a>=1000000?(a/1000000).toFixed(a>=10000000?0:1).replace(/\.0$/,"")+"m":a>=1000?(a/1000).toFixed(a>=10000?0:1).replace(/\.0$/,"")+"k":Math.round(a).toString();return (v<0?"−":"")+f;};
+  const ticks=Array.from(new Set([max,(max+min)/2,min,0])).sort((a,b)=>b-a).filter((v,i,a)=>v===0||a.filter(q=>q===0).every(q=>Math.abs(Y(v)-Y(q))>11));
+  const labelColor=dark?"#9EB1C9":"#526581";
+  const lineColor=dark?"#F4D48A":"#9A6D17";
+  const dateRow=r=><div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,marginTop:8}}>
+    {[["Mauzo / Sales",r.s,t.gold],["Gharama / Costs",r.c,t.rd],["Faida / Profit",r.balance,r.balance<0?t.rd:t.gr]].map(([l,v,c])=><div key={l} style={{minWidth:0,background:t.bg4,padding:"8px 5px",borderRadius:9}}><span style={{fontSize:10,color:t.dim,display:"block",lineHeight:1.3}}>{l}</span><b style={{fontSize:12.5,color:c,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere"}}>{money(v)}</b></div>)}
+  </div>;
+  return <div style={{fontFamily:"system-ui,sans-serif",minWidth:0}}>
+    <section aria-label="Hali ya biashara / Business snapshot" style={{background:"radial-gradient(ellipse at right top,#294263 0%,transparent 55%),linear-gradient(145deg,#0B1F45,#0A1629 78%)",border:"1px solid #C9A34A45",borderRadius:21,padding:16,marginBottom:12,color:ink,boxShadow:dark?"0 12px 32px #0005":"0 10px 24px #0B1F4526"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8}}>
+        <div style={{minWidth:0}}><div style={{fontSize:11,fontWeight:750,color:gold}}>AKILI · JIKO LA BIBI JJJ</div><h2 style={{fontSize:22,fontWeight:800,lineHeight:1.2,margin:"4px 0 5px"}}>Hali ya biashara / Business snapshot</h2></div>
+        <i className="ti ti-chart-donut-3" aria-hidden="true" style={{fontSize:30,color:gold,flexShrink:0}}/>
+      </div>
+      <p style={{fontSize:11.5,color:muted,margin:"0 0 14px",lineHeight:1.45}}>{start} – {end} · {includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"}</p>
+      <div style={{fontSize:12,color:muted,fontWeight:650}}>Faida iliyorekodiwa / Recorded profit</div>
+      <div style={{fontSize:"clamp(25px,8vw,43px)",fontWeight:850,lineHeight:1.18,color:net<0?bad:good,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere",margin:"4px 0 12px"}}>{loading||!hasRecords?"—":money(net)}</div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+        {[["Mauzo / Sales",gross,gold],["Gharama / Costs",spend,bad]].map(([label,value,color])=><div key={label} style={{minWidth:0,border:"1px solid #ffffff22",borderRadius:12,padding:11,background:"#ffffff0e"}}><div style={{fontSize:11,color:muted,marginBottom:5}}>{label}</div><b style={{fontSize:"clamp(15px,4.6vw,23px)",color,fontWeight:800,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere"}}>{loading||!hasRecords?"—":money(value)}</b></div>)}
+      </div>
+      <div style={{fontSize:11.5,color:muted,lineHeight:1.45,marginTop:10}}>{!loading&&<span style={{display:"block",fontWeight:700,marginBottom:4}}>{sales.length} rekodi za mauzo / Sales records</span>}Mauzo − gharama zilizoingizwa za siku; bila gharama za bidhaa zilizowekwa. / Sales minus recorded daily expenses; excludes configured item costs.</div>
+      <div style={{borderTop:"1px solid #ffffff24",marginTop:14,paddingTop:12}}>
+        <div style={{fontSize:12,fontWeight:750,color:muted,textAlign:"center"}}>Asilimia ya faida / Recorded margin</div>
+        <svg viewBox="0 0 320 152" width="100%" role="img" aria-label={marginKnown?"Asilimia ya faida / Recorded margin "+margin+"%":"Recorded margin unavailable"} style={{maxWidth:330,display:"block",margin:"0 auto"}}>
+          <path d={arc(0,1)} stroke="#ffffff1e" strokeWidth="15" fill="none" strokeLinecap="round"/>
+          {marginKnown&&<>
+            {[[-1e9,0,bad],[0,15,gold],[15,30,"#98C9A6"],[30,1e9,good]].map(([a,b,c],i)=><path key={i} d={arc(gP(a),gP(b))} stroke={c} strokeWidth="14" fill="none" opacity=".77"/>)}
+            <circle cx={needle[0]} cy={needle[1]} r="7" fill="#fff" stroke="#0B1F45" strokeWidth="2.5"/>
+          </>}
+          <text x="160" y="97" fontSize="36" fontWeight="850" textAnchor="middle" fill={marginKnown?mColor:muted}>{marginKnown?margin+"%":"—"}</text>
+          <text x="160" y="116" fontSize="10" textAnchor="middle" fill={muted}>MARGIN / FAIDA</text>
+          <text x="55" y="145" fontSize="11" fill={muted} textAnchor="middle">{gaugeMin}%</text><text x="265" y="145" fontSize="11" fill={muted} textAnchor="middle">{gaugeMax}%</text>
+          {marginKnown&&<text x="160" y="145" fontSize="10" fill={muted} textAnchor="middle">0% = sawa / break-even</text>}
+        </svg>
+        <div style={{textAlign:"center",fontSize:12.5,fontWeight:750,color:marginKnown?mColor:muted}}>{guide}</div>
+        {hasRecords&&!loading&&gross>0&&spend>0&&<div style={{fontSize:11,color:muted,textAlign:"center",marginTop:5}}>Gharama / Costs: {Math.round(spend/gross*100)}% ya mauzo / of sales</div>}
+      </div>
+    </section>
+    <Card style={{padding:14}}>
+      <h3 style={hdr}>Hatua inayofuata / Next action</h3>
+      <p style={sub}>{loading?"Inapakia / Loading":!hasRecords?"Kagua ulinganishaji wa data; hakuna rekodi zilizopakiwa. / Check sync; no records loaded.":gross<=0?"Kagua rekodi za mauzo na gharama kabla ya kutathmini faida. / Verify sales and expenses before judging profitability.":spend===0?"Thibitisha kuwa gharama zimeingizwa kabla ya kutegemea margin. / Confirm expenses are recorded before relying on the margin.":net<0?"Kagua siku za hasara na gharama kubwa kabla ya kuongeza matumizi. / Review loss days and large expenses before increasing spend.":margin<15?"Kagua gharama na sehemu za chakula; faida iliyorekodiwa ni ndogo. / Review costs and food portions; recorded margin is thin.":"Linganisha siku zenye mauzo mengi na gharama ili kupanga ununuzi na zamu. / Compare peak sales and expenses to plan purchasing and shifts."}</p>
+      {!loading&&<div style={{display:"grid",gap:8}}>
+        {[[D.best,"Siku bora ya mauzo / Highest sales day",t.gold,r=>r.s],[D.worst,"Siku yenye hasara kubwa / Largest daily loss",t.rd,r=>r.s-r.c]].filter(a=>a[0]).map(([r,label,c,val])=><div key={label} style={{borderLeft:"3px solid "+c,background:t.bg4,borderRadius:"0 10px 10px 0",padding:"9px 10px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:7}}><div style={{minWidth:0}}><div style={{fontSize:11.5,fontWeight:750,color:t.text}}>{label}</div><div style={{fontSize:11,color:t.dim}}>{dt(r.d)}</div></div><b style={{color:c,fontSize:12.5,overflowWrap:"anywhere",textAlign:"right"}}>{money(val(r))}</b></div>)}
+      </div>}
+    </Card>
+    <Card style={{padding:14}}>
+      <h3 style={hdr}>Mwenendo wa faida / Profit trend</h3>
+      <p style={sub}>Siku zilizoonyeshwa / Displayed days: {n?dt(days[0].d)+" – "+dt(days[n-1].d):"—"}</p>
+      <div style={{display:"flex",gap:6,marginBottom:10}} role="group" aria-label="Aina ya chati / Chart mode">
+        <button type="button" style={pill(chartMode==="cum")} aria-pressed={chartMode==="cum"} onClick={()=>setChartMode("cum")}>Jumla / Running total</button>
+        <button type="button" style={pill(chartMode==="daily")} aria-pressed={chartMode==="daily"} onClick={()=>setChartMode("daily")}>Kila siku / Daily</button>
+      </div>
+      {loading||!hasRecords||!n?<p style={{...sub,margin:"14px 0"}}>{loading?"Inapakia / Loading":"Hakuna rekodi za kuchora / No records to plot"}</p>:<>
+        {chartMode==="cum"&&days[0].d!==start&&<p style={{fontSize:11,color:t.dim,margin:"2px 0 8px"}}>Siku 120 za mwisho; jumla inajumuisha faida ya kipindi cha awali. / Last 120 days; running total includes the earlier period profit of {money(D.opening)}.</p>}
+        <svg viewBox={"0 0 "+W+" "+H} width="100%" role="img" aria-label={chartMode==="cum"?"Faida iliyojumlishwa / Running profit":"Faida kila siku / Daily profit"} style={{display:"block",overflow:"visible"}}>
+          {ticks.map(v=><g key={v}><line x1={L} x2={W-R} y1={Y(v)} y2={Y(v)} stroke={v===0?t.dim2:t.border} strokeWidth={v===0?1.15:.7} strokeDasharray={v===0?"4 3":"3 4"}/>{!presenterMode&&<text x={L-5} y={Y(v)+3} fontSize="10" textAnchor="end" fill={labelColor}>{compact(v)}</text>}</g>)}
+          {chartMode==="daily"?days.map((r,i)=>{const q=Y(r.balance),bw=Math.max(1,Math.min(17,innerW/Math.max(1,n)*.67));return <rect key={r.d} x={X(i)-bw/2} y={Math.min(zero,q)} width={bw} height={Math.abs(zero-q)} rx={Math.min(2,bw/2)} fill={r.balance<0?t.rd:t.gr} opacity={i===ix?1:.68}/>;}):<>
+            {n>1&&<polyline fill="none" stroke={lineColor} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" points={series.map((v,i)=>X(i)+","+Y(v)).join(" ")}/>}
+            {series.map((v,i)=>(n<=14||i===ix||i===n-1)&&<circle key={i} cx={X(i)} cy={Y(v)} r={i===ix?4:2.2} fill={v<0?t.rd:t.gr} stroke={t.cardBg} strokeWidth=".7"/>)}
+          </>}
+          <line x1={X(ix)} x2={X(ix)} y1={T} y2={H-B} stroke={t.bl} strokeWidth="1.1" strokeDasharray="3 3"/>
+          <circle cx={X(ix)} cy={Y(series[ix])} r="4" fill={series[ix]<0?t.rd:t.gr} stroke={t.text} strokeWidth=".8"/>
+          {n===1?<text x={L+innerW/2} y={H-6} textAnchor="middle" fontSize="10" fill={labelColor}>{short(days[0].d)}</text>:<>
+            <text x={L} y={H-6} fontSize="10" fill={labelColor}>{short(days[0].d)}</text>
+            {n>2&&<text x={L+innerW/2} y={H-6} textAnchor="middle" fontSize="10" fill={labelColor}>{short(days[Math.floor((n-1)/2)].d)}</text>}
+            <text x={W-R} y={H-6} fontSize="10" fill={labelColor} textAnchor="end">{short(days[n-1].d)}</text>
+          </>}
+        </svg>
+        {!presenterMode&&<div style={{fontSize:10,color:t.dim,margin:"0 0 6px"}}>TZS · k = elfu / thousand · m = milioni / million</div>}
+        <div style={{display:"flex",gap:8,alignItems:"center",marginTop:4}}>
+          <button aria-label="Siku iliyopita / Previous day" type="button" disabled={ix<=0} onClick={()=>setPicked(days[ix-1].d)} style={{...pill(false),flex:"0 0 44px",opacity:ix<=0?.4:1}}>‹</button>
+          <input aria-label="Chagua siku / Select day" type="range" min={0} max={Math.max(0,n-1)} value={ix} disabled={n<2} onChange={e=>setPicked(days[Number(e.target.value)].d)} style={{width:"100%",minWidth:0,flex:1,accentColor:t.gold,margin:0}}/>
+          <button aria-label="Siku inayofuata / Next day" type="button" disabled={ix>=n-1} onClick={()=>setPicked(days[ix+1].d)} style={{...pill(false),flex:"0 0 44px",opacity:ix>=n-1?.4:1}}>›</button>
+        </div>
+        <div aria-live="polite" style={{background:t.bg3,borderRadius:12,padding:10,marginTop:8}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><b style={{fontSize:12,color:t.text}}>{dt(selected.d)}</b><b style={{fontSize:13,color:series[ix]<0?t.rd:t.gr,overflowWrap:"anywhere"}}>{chartMode==="cum"?"Jumla / Total: ":"Siku / Day: "}{money(series[ix])}</b></div>
+          {selected.records?dateRow(selected):<div style={{fontSize:11.5,color:t.dim,marginTop:7}}>Hakuna rekodi za siku hii. / No records for this day.</div>}
+        </div>
+      </>}
+    </Card>
+    <Card style={{padding:14}}>
+      <h3 style={hdr}>Kalenda ya biashara / Activity heatmap</h3>
+      <p style={sub}>Hadi wiki 12 za mwisho ndani ya kipindi. / Up to 12 most recent weeks inside selected period.</p>
+      <div style={{display:"flex",gap:6,marginBottom:10}} role="group" aria-label="Aina ya kalenda / Calendar mode">
+        <button type="button" style={pill(heatMode==="sales")} aria-pressed={heatMode==="sales"} onClick={()=>setHeatMode("sales")}>Mauzo / Sales</button>
+        <button type="button" style={pill(heatMode==="balance")} aria-pressed={heatMode==="balance"} onClick={()=>setHeatMode("balance")}>Faida / Profit</button>
+      </div>
+      {loading?<p style={sub}>Inapakia / Loading</p>:<>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4,alignItems:"center"}}>
+          {["Jtt","Jnn","Jtn","Alh","Iju","Jmo","Jpi"].map((d,i)=><span key={d} title={["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]} style={{fontSize:10,color:t.dim2,textAlign:"center",fontWeight:700}}>{d}</span>)}
+          {D.heat.flatMap(w=>w.cells.map((r,i)=>r?<button key={r.d} type="button" aria-label={dt(r.d)+(r.records?(heatMode==="sales"?", Mauzo / Sales ":", Faida / Profit ")+money(heatMode==="sales"?r.s:r.balance):", Hakuna rekodi / No records")} aria-pressed={r.d===picked} onClick={()=>setPicked(r.d)} style={{position:"relative",minWidth:0,height:43,minHeight:40,padding:0,borderRadius:7,background:heatColor(r),border:r.d===picked?"2px solid "+t.bl:"1px solid "+t.border,cursor:"pointer",color:t.text,fontSize:11,fontWeight:r.d===picked?850:650}}><span style={{display:"inline-block",padding:"2px 3px",borderRadius:4,background:r.records?t.bg2:"transparent"}}>{r.d.slice(8)}</span></button>:<span key={w.w+"-"+i} aria-hidden="true"/>))}
+        </div>
+        <div style={{display:"flex",flexWrap:"wrap",gap:"5px 10px",alignItems:"center",fontSize:10.5,color:t.dim,margin:"11px 0"}}>
+          <span><i style={{background:t.bg3,border:"1px solid "+t.border,display:"inline-block",width:10,height:10,borderRadius:3,marginRight:4}}/>Hakuna rekodi / No records</span>
+          {heatMode==="sales"?<span><i style={{background:t.gold2,display:"inline-block",width:10,height:10,borderRadius:3,marginRight:4}}/>Mauzo mengi / Higher sales</span>:<><span><i style={{background:t.gr,display:"inline-block",width:10,height:10,borderRadius:3,marginRight:4}}/>Faida / Positive</span><span><i style={{background:t.rd,display:"inline-block",width:10,height:10,borderRadius:3,marginRight:4}}/>Hasara / Negative</span></>}
+          <span>Rangi kali = zaidi / Stronger color = larger magnitude</span>
+        </div>
+        <div aria-live="polite" style={{background:t.bg3,borderRadius:12,padding:10}}>
+          {selectedHeat?<><b style={{fontSize:12,color:t.text}}>{dt(selectedHeat.d)}</b>{selectedHeat.records?dateRow(selectedHeat):<p style={{fontSize:11.5,color:t.dim,margin:"5px 0 0"}}>Hakuna rekodi / No records loaded.</p>}</>:<span style={{fontSize:11.5,color:t.dim}}>Gusa siku kwa maelezo / Tap a day for details</span>}
+        </div>
+      </>}
+    </Card>
+  </div>;
 }
 
 function AkiliTab() {
   const {t, presenterMode} = useT();
-  const {allSales,allCosts,itemCosts,fetchRange,stockQty,customItems,menuEdits={},goals,setCompassTarget,includeStaffCosts,toggleIncludeStaffCosts,staff,showFullWeek,toggleShowFullWeek,closedWeekday} = useAdmin();
+  const {allSales,allCosts,itemCosts,fetchRange,stockQty,customItems,menuEdits={},goals,setCompassTarget,includeStaffCosts,toggleIncludeStaffCosts,staff,showFullWeek,toggleShowFullWeek,closedWeekday,loading} = useAdmin();
   const [akiliRange,setAkiliRange]=useState("30days");
   const [topItemsN,setTopItemsN]=useState(10);
   const [slowN,setSlowN]=useState(6);
@@ -4813,7 +4900,7 @@ function AkiliTab() {
   const costMap=useMemo(()=>{
     const staffNameSet = new Set((staff||[]).map(s=>s.name));
     const m={};
-    c30.forEach(c=>{
+    c30.filter(c=>includeStaffCosts||c.category!=="staff").forEach(c=>{
       let label;
       if(c.category==="staff" && c.description && staffNameSet.has(c.description.trim())){
         // Staff costs: keep grouping by the individual staff member's name — this is
@@ -4841,7 +4928,7 @@ function AkiliTab() {
       return Object.fromEntries([...top, ["Nyingine / Other", rest]]);
     }
     return m;
-  },[c30,staff]);
+  },[c30,staff,includeStaffCosts]);
   const PALETTE=[t.gold,t.bl,t.gr,t.rd,t.pu,"#FF9800","#00BCD4","#8BC34A"];
   const svcData=[{label:"Pickup/Kuchukua",value:svcMap.pickup,color:t.bl},{label:"Delivery",value:svcMap.delivery,color:t.gr},{label:"Dine-in/Kula Hapa",value:svcMap.dinein,color:t.pu}].filter(d=>d.value>0);
   const costData=Object.entries(costMap).map(([k,v],i)=>({label:k,value:v,color:PALETTE[i%PALETTE.length]}));
@@ -5513,7 +5600,7 @@ function AkiliTab() {
   }
 
   return (
-    <div style={{padding:"1rem"}}>
+    <div style={{padding:"12px clamp(10px,3vw,22px) 24px",maxWidth:1000,margin:"0 auto"}}>
       <Card fold={"ak-period"} style={{padding:"1rem",marginBottom:10}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Kipindi cha Uchambuzi / Analysis Period</p>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:akiliRange==="custom"?8:0}}>
@@ -5527,14 +5614,13 @@ function AkiliTab() {
           <span style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>({rangeLabel})</span>
         </div>
         {akiliRange==="custom" && <div style={{display:"flex",gap:8,alignItems:"center",marginTop:8}}>
-          <input type="date" value={akiliCustomStart} onChange={e=>setAkiliCustomStart(e.target.value)} min={BUSINESS_START_DATE} max={today()} style={{flex:1,padding:"7px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"}}/>
+          <input type="date" value={akiliCustomStart} onChange={e=>{const v=e.target.value;if(v&&v<=today()){setAkiliCustomStart(v);if(v>akiliCustomEnd)setAkiliCustomEnd(v);}}} min={BUSINESS_START_DATE} max={today()} style={{flex:1,minWidth:0,width:"100%",boxSizing:"border-box",padding:"7px 6px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"}}/>
           <span style={{color:t.dim2,fontSize:"11px"}}>—</span>
-          <input type="date" value={akiliCustomEnd} onChange={e=>setAkiliCustomEnd(e.target.value)} min={akiliCustomStart} max={today()} style={{flex:1,padding:"7px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"}}/>
+          <input type="date" value={akiliCustomEnd} onChange={e=>{const v=e.target.value;if(v&&v>=akiliCustomStart&&v<=today())setAkiliCustomEnd(v);}} min={akiliCustomStart} max={today()} style={{flex:1,minWidth:0,width:"100%",boxSizing:"border-box",padding:"7px 6px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"}}/>
         </div>}
       </Card>
-      <AkiliHero sales={s30} costs={includeStaffCosts?c30:c30.filter(c=>c.category!=="staff")} start={rangeStart} end={rangeEnd} gross={gross} spend={costs} net={net} margin={margin}/>
-      <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>Analytics / Uchambuzi — {rangeStart} hadi {rangeEnd} ({rangeLabel})</p>
       <StaffCostToggle includeStaffCosts={includeStaffCosts} onToggle={toggleIncludeStaffCosts}/>
+      <AkiliHero sales={s30} costs={includeStaffCosts?c30:c30.filter(c=>c.category!=="staff")} start={rangeStart} end={rangeEnd} gross={gross} spend={costs} net={net} margin={margin} includeStaffCosts={includeStaffCosts} loading={loading}/>
       {/* ═══ DIRA YA BIASHARA / BUSINESS COMPASS — bold, always visible, never masked ═══ */}
       <Card glow style={{padding:"1.3rem",marginBottom:10,border:"2px solid "+compassZone(costs>0?compassFull:1).color+"55"}}>
         <div style={{textAlign:"center",marginBottom:12}}>
@@ -5719,8 +5805,9 @@ function AkiliTab() {
           ? {sw:"Chini ya afya njema — angalia Kishauri cha Faida chini.", en:"Below healthy — check Margin Advisor below."}
           : {sw:"Unapoteza pesa — hatua za haraka zinahitajika.", en:"Losing money — urgent action needed."};
         return (
-          <Card glow style={{padding:"1.2rem",margin:"10px 0"}}>
-            <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"center",gap:14}}>
+          <Card fold={"ak-margin-explainer"} foldDef={false} style={{padding:"1rem",margin:"10px 0"}}>
+            <div style={{fontFamily:"system-ui,sans-serif",fontSize:12,fontWeight:750,color:t.dim}}>Maelezo ya margin / Margin explanation</div>
+            <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"center",gap:14,marginTop:12}}>
               <div style={{flex:"1 1 110px",minWidth:110,maxWidth:170}}>
                 <p style={{fontFamily:"sans-serif",fontSize:9,fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"0.5px",margin:"0 0 4px"}}>Maana Yake / Meaning</p>
                 <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim,margin:0,lineHeight:1.5}}>
@@ -5752,12 +5839,6 @@ function AkiliTab() {
           </Card>
         );
       })()}
-      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))",gap:8,margin:"0 0 10px"}}>
-        <Chip label="Mapato Ghafi" value={presenterMode?"100%":fmt(gross)} color={t.gold} icon="💰"/>
-        <Chip label="Faida Halisi" value={presenterMode?(gross?Math.round(net/gross*100):0)+"%":fmt(net)} color={net>=0?t.gr:t.rd} icon="📊"/>
-        <Chip label="Mauzo/Sales" value={s30.length} color={t.bl} icon="🧾"/>
-        <Chip label="Gharama Jumla" value={presenterMode?(gross?Math.round(costs/gross*100)+"%":"—"):fmt(costs)} color={t.rd} icon="🧾"/>
-      </div>
       {(svcData.length>0||costData.length>0)&&(
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(260px, 1fr))",gap:10}}>
           {svcData.length>0&&<Card fold={"ak-svc"} foldDef={false} style={{padding:"1rem"}}>
