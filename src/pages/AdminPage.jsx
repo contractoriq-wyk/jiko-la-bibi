@@ -59,7 +59,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-127 · 27 Dec 2026, HR: bonus by % of salary, add several bonuses";
+const APP_VERSION = "V4.0-128 · 27 Dec 2026, Business Pulse charts & clean-up";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -968,7 +968,6 @@ function AttRequestBanner(){
 }
 
 function OrderAlert({orders,onOpen}){
-  const {t}=useT();
   const seen=useRef(null);
   const [q,setQ]=useState([]);
   useEffect(()=>{
@@ -1144,14 +1143,125 @@ function NeedsYouPanel({onGoTo}){
     </div>);
 }
 
+
+// ═══ MAPIGO YA BIASHARA / BUSINESS PULSE — one glance at sales, costs, profit, best days and top sellers ═══
+function PulseCard(){
+  const {t,presenterMode}=useT();
+  const {includeStaffCosts}=useAdmin();
+  const [days,setDays]=useState(14);
+  const [raw,setRaw]=useState(null);   // {sales,costs} for the last 60 days, or "err"
+  const [sel,setSel]=useState(null);   // tapped day (YYYY-MM-DD)
+  useEffect(()=>{
+    let alive=true;
+    (async()=>{
+      try{
+        const {supabase}=await Promise.resolve(SUPA); if(!supabase){ if(alive) setRaw("err"); return; }
+        const end=dateStrET(), start=hrAdd(end,-59);
+        const pull=async(tbl,col,cols)=>{ let out=[],from=0; for(let i=0;i<12;i++){ const r=await supabase.from(tbl).select(cols).gte(col,start).lte(col,end).order(col,{ascending:true}).range(from,from+999); if(r.error) throw r.error; out=out.concat(r.data||[]); if(!r.data||r.data.length<1000) break; from+=1000; } return out; };
+        const [sales,costs]=await Promise.all([pull("sales","sale_date","sale_date,total_price,item_name,quantity"),pull("daily_costs","cost_date","cost_date,amount,category")]);
+        if(alive) setRaw({sales,costs});
+      }catch{ if(alive) setRaw("err"); }
+    })();
+    return ()=>{ alive=false; };
+  },[]);
+  const money=n=>presenterMode?"•••":Number(n||0).toLocaleString();
+  const D=useMemo(()=>{
+    if(!raw||raw==="err") return null;
+    const end=dateStrET();
+    const keep=c=>includeStaffCosts||c.category!=="staff";
+    const sBy={}, cBy={};
+    raw.sales.forEach(x=>{ sBy[x.sale_date]=(sBy[x.sale_date]||0)+(Number(x.total_price)||0); });
+    raw.costs.filter(keep).forEach(x=>{ cBy[x.cost_date]=(cBy[x.cost_date]||0)+(Number(x.amount)||0); });
+    const dayList=(n,off)=>Array.from({length:n},(_,i)=>{ const d=hrAdd(end,-(n-1-i)-off); return {d,s:sBy[d]||0,c:cBy[d]||0}; });
+    const cur=dayList(days,0), prev=dayList(days,days);
+    const sum=(a,k)=>a.reduce((x,y)=>x+y[k],0);
+    const rev=sum(cur,"s"), cost=sum(cur,"c"), prevRev=sum(prev,"s");
+    const inCur=x=>x.sale_date>=cur[0].d&&x.sale_date<=end;
+    const itemMap={}; raw.sales.filter(inCur).forEach(x=>{ const k=String(x.item_name||"?"); const o=itemMap[k]||(itemMap[k]={n:k,rev:0,q:0}); o.rev+=Number(x.total_price)||0; o.q+=Number(x.quantity)||0; });
+    const items=Object.values(itemMap).sort((a,b)=>b.rev-a.rev).slice(0,5);
+    const catMap={}; raw.costs.filter(keep).filter(x=>x.cost_date>=cur[0].d&&x.cost_date<=end).forEach(x=>{ const k=String(x.category||"other"); catMap[k]=(catMap[k]||0)+(Number(x.amount)||0); });
+    const cats=Object.entries(catMap).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    // average sales per weekday over the 60 days, only counting days that had sales
+    const wd=Array.from({length:7},()=>({t:0,n:0}));
+    Object.keys(sBy).forEach(d=>{ if(sBy[d]>0){ const w=(new Date(d+"T12:00:00Z").getUTCDay()+6)%7; wd[w].t+=sBy[d]; wd[w].n++; } });
+    const wdAvg=wd.map(x=>x.n?x.t/x.n:0);
+    return {cur,rev,cost,net:rev-cost,prevRev,items,cats,wdAvg,spark:cur.map(x=>x.s-x.c)};
+  },[raw,days,includeStaffCosts]);
+  const swDay=d=>new Date(d+"T12:00:00Z").toLocaleDateString("en-GB",{timeZone:"UTC",weekday:"short",day:"numeric",month:"short"});
+  const Frame=({children})=><Card style={{padding:"14px 14px 12px",marginBottom:10,border:"1px solid "+t.gold+"44"}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:10}}>
+      <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,letterSpacing:"1.3px",color:t.gold}}>📈 MAPIGO YA BIASHARA / BUSINESS PULSE</div>
+      <div role="group" aria-label="Siku / Days" style={{display:"flex",gap:4}}>{[7,14,30].map(n=><button type="button" key={n} onClick={()=>{setDays(n);setSel(null);}} aria-pressed={days===n} style={{minWidth:44,minHeight:32,padding:"4px 10px",borderRadius:16,border:"1px solid "+(days===n?t.gold:t.border),background:days===n?t.gold+"22":"transparent",color:days===n?t.gold:t.dim,fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,cursor:"pointer"}}>{n}d</button>)}</div>
+    </div>{children}</Card>;
+  if(raw===null) return <Frame><div style={{height:150,borderRadius:12,background:t.border+"55"}} aria-label="Inapakia / Loading"/></Frame>;
+  if(!D) return <Frame><p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Takwimu hazikupakia. Vuta chini kuonyesha upya. / Could not load the numbers. Refresh to try again.</p></Frame>;
+  const chg=D.prevRev>0?Math.round((D.rev-D.prevRev)/D.prevRev*100):null;
+  const margin=D.rev>0?Math.round(D.net/D.rev*100):0;
+  const W=320,H=150,PT=10,PB=22,n=D.cur.length,slot=W/n,bw=Math.max(3,slot*0.64);
+  const mx=Math.max(1,...D.cur.map(x=>Math.max(x.s,x.c)));
+  const y=v=>PT+(H-PT-PB)*(1-v/mx);
+  const avg=D.rev/n;
+  const pick=sel&&D.cur.find(x=>x.d===sel)||D.cur[n-1];
+  const costPts=D.cur.map((x,i)=>(i*slot+slot/2).toFixed(1)+","+y(x.c).toFixed(1)).join(" ");
+  const sp=D.spark, smx=Math.max(1,...sp.map(Math.abs)), SW=90, SH=26;
+  const spPts=sp.map((v,i)=>(i/(Math.max(1,sp.length-1))*SW).toFixed(1)+","+(SH/2-(v/smx)*(SH/2-2)).toFixed(1)).join(" ");
+  const wdN=["Jtt","Jnn","Jtn","Alh","Iju","Jmo","Jpi"], wdMx=Math.max(1,...D.wdAvg), best=D.wdAvg.indexOf(Math.max(...D.wdAvg));
+  const tile=(lab,val,col,sub)=><div style={{flex:"1 1 96px",minWidth:0,background:col+"12",border:"1px solid "+col+"33",borderRadius:12,padding:"8px 10px"}}>
+    <div style={{fontFamily:"sans-serif",fontSize:9.5,fontWeight:800,color:t.dim2,letterSpacing:".6px"}}>{lab}</div>
+    <div style={{fontFamily:"Georgia,serif",fontSize:17,fontWeight:900,color:col,margin:"2px 0",overflowWrap:"anywhere"}}>{val}</div>
+    {sub&&<div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,color:t.dim2}}>{sub}</div>}</div>;
+  const secLbl={fontFamily:"sans-serif",fontSize:10,fontWeight:800,letterSpacing:"1px",color:t.dim2,margin:"14px 0 6px"};
+  return <Frame>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+      {tile("MAUZO / SALES",money(D.rev),t.gold,chg==null||chg>500?"— vs ya awali / prev":(chg>=0?"▲ +":"▼ ")+chg+"% vs ya awali / prev")}
+      {tile("GHARAMA / COSTS",money(D.cost),t.rd,D.rev>0?Math.round(D.cost/D.rev*100)+"% ya mauzo / of sales":"—")}
+      {tile("FAIDA / PROFIT",money(D.net),D.net>=0?t.gr:t.rd,margin+"% margin")}
+    </div>
+    <div style={secLbl}>MAUZO KILA SIKU / DAILY SALES <span style={{color:t.rd,fontWeight:700}}>— gharama / costs</span></div>
+    <svg viewBox={"0 0 "+W+" "+H} width="100%" role="img" aria-label="Mauzo na gharama kwa siku / Daily sales and costs" style={{display:"block",touchAction:"manipulation"}}>
+      <defs><linearGradient id="pulseG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={t.gold}/><stop offset="100%" stopColor={t.gold} stopOpacity=".35"/></linearGradient></defs>
+      {[0,.5,1].map(f=><line key={f} x1="0" x2={W} y1={y(mx*f)} y2={y(mx*f)} stroke={t.border} strokeWidth=".6" strokeDasharray={f?"3 3":""}/>)}
+      {D.cur.map((x,i)=>{ const hh=Math.max(x.s>0?2:0,(H-PT-PB)*x.s/mx), on=x.d===pick.d; return <g key={x.d}>
+        <rect x={i*slot+(slot-bw)/2} y={H-PB-hh} width={bw} height={hh} rx={Math.min(4,bw/2)} fill="url(#pulseG)" opacity={on?1:.78} stroke={on?t.text:"none"} strokeWidth={on?1:0}/>
+        <rect x={i*slot} y={0} width={slot} height={H-PB+14} fill="transparent" onClick={()=>setSel(x.d)} style={{cursor:"pointer"}}/>
+      </g>; })}
+      {avg>0&&<line x1="0" x2={W} y1={y(avg)} y2={y(avg)} stroke={t.gr} strokeWidth="1" strokeDasharray="5 3" opacity=".8"/>}
+      <polyline points={costPts} fill="none" stroke={t.rd} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"/>
+      {D.cur.map((x,i)=>x.c>0&&<circle key={"c"+x.d} cx={i*slot+slot/2} cy={y(x.c)} r={x.d===pick.d?3.2:1.8} fill={t.rd}/>)}
+      {D.cur.map((x,i)=>(n<=14||i%Math.ceil(n/10)===0||i===n-1)&&<text key={"l"+x.d} x={i*slot+slot/2} y={H-6} textAnchor="middle" fontSize="8" fontFamily="sans-serif" fill={x.d===pick.d?t.gold:t.dim2} fontWeight={x.d===pick.d?800:500}>{x.d.slice(8)}</text>)}
+    </svg>
+    <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap",fontFamily:"sans-serif",fontSize:12,color:t.text,background:t.border+"44",borderRadius:10,padding:"7px 10px",marginTop:6}}>
+      <b>{swDay(pick.d)}</b><span>Mauzo / Sales <b style={{color:t.gold}}>{money(pick.s)}</b></span><span>Gharama / Costs <b style={{color:t.rd}}>{money(pick.c)}</b></span>
+    </div>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,marginTop:8,fontFamily:"sans-serif",fontSize:11,color:t.dim}}>
+      <span>Wastani / Daily average: <b style={{color:t.gr}}>{money(Math.round(avg))}</b></span>
+      <svg viewBox={"0 0 "+SW+" "+SH} width={SW} height={SH} aria-label="Mwenendo wa faida / Profit trend"><line x1="0" x2={SW} y1={SH/2} y2={SH/2} stroke={t.border} strokeWidth=".8"/><polyline points={spPts} fill="none" stroke={D.net>=0?t.gr:t.rd} strokeWidth="1.8" strokeLinejoin="round"/></svg>
+    </div>
+    <div style={secLbl}>SIKU ZENYE MAUZO MAZURI / BEST WEEKDAYS (wastani / average)</div>
+    <div style={{display:"flex",alignItems:"flex-end",gap:5,height:74}}>
+      {D.wdAvg.map((v,i)=><div key={i} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-end",height:"100%",minWidth:0}}>
+        <div style={{width:"100%",height:Math.max(3,Math.round(v/wdMx*52)),borderRadius:5,background:i===best&&v>0?"linear-gradient(180deg,"+t.gr+","+t.gr+"66)":"linear-gradient(180deg,"+t.gold+"cc,"+t.gold+"44)"}}/>
+        <div style={{fontFamily:"sans-serif",fontSize:9.5,fontWeight:i===best?800:600,color:i===best?t.gr:t.dim2,marginTop:3}}>{wdN[i]}</div>
+      </div>)}
+    </div>
+    {D.wdAvg[best]>0&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,marginTop:4}}>🏆 Siku bora / Best day: <b style={{color:t.gr}}>{["Jumatatu","Jumanne","Jumatano","Alhamisi","Ijumaa","Jumamosi","Jumapili"][best]}</b> · {money(Math.round(D.wdAvg[best]))}</div>}
+    {D.items.length>0&&<><div style={secLbl}>VINAVYOUZA ZAIDI / TOP SELLERS</div>
+      {D.items.map((x,i)=><div key={x.n} style={{marginBottom:7}}>
+        <div style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:11.5,fontWeight:700,color:t.text,marginBottom:3}}><span style={{minWidth:0,overflowWrap:"anywhere"}}>{i+1}. {x.n}</span><span style={{flexShrink:0}}>{money(x.rev)} · ×{x.q}</span></div>
+        <div style={{height:7,borderRadius:4,background:t.border+"66",overflow:"hidden"}}><div style={{width:Math.max(3,x.rev/D.items[0].rev*100)+"%",height:"100%",borderRadius:4,background:"linear-gradient(90deg,"+t.gold+","+t.gr+")"}}/></div>
+      </div>)}</>}
+    {D.cats.length>0&&<><div style={secLbl}>PESA INAKWENDA WAPI / WHERE THE MONEY GOES</div>
+      <div style={{display:"flex",height:12,borderRadius:6,overflow:"hidden",marginBottom:8}}>{D.cats.map(([k,v],i)=><div key={k} title={k} style={{width:(v/D.cost*100)+"%",background:[t.rd,t.gold,t.bl,t.pu,t.gr][i%5]}}/>)}</div>
+      {D.cats.map(([k,v],i)=><div key={k} style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:11.5,color:t.text,marginBottom:3}}><span><i style={{display:"inline-block",width:9,height:9,borderRadius:3,background:[t.rd,t.gold,t.bl,t.pu,t.gr][i%5],marginRight:6}}/>{k}</span><b>{money(v)} · {D.cost>0?Math.round(v/D.cost*100):0}%</b></div>)}</>}
+  </Frame>;
+}
 function LeoTab({onGoTo,flags=[]}) {
   const {t, presenterMode} = useT();
-  const {todaySales,todayGross,todayNet,todayOverhead,todayCosts,goals,updateSale,deleteSale,updateCost,deleteCost,allSales,allCosts,fetchRange,customItems} = useAdmin();
+  const {todaySales,todayGross,todayNet,todayOverhead,todayCosts,goals,updateSale,deleteSale,updateCost,deleteCost,allCosts,fetchRange,customItems} = useAdmin();
   const [editRec,setEditRec]=useState(null);
   const [editType,setEditType]=useState("sale");
   const [reportMode,setReportMode]=useState("today");
   const [reportDate,setReportDate]=useState(today());
-  const [quickRange,setQuickRange]=useState("today");
   const [waSending,setWaSending]=useState(false);
   const [previewText,setPreviewText]=useState(null);
   function getReportRange(){
@@ -1236,6 +1346,7 @@ function LeoTab({onGoTo,flags=[]}) {
           ))}
         </div>
       </div>
+      <PulseCard/>
       <OpenClockCard lang="both"/>
       <QuickLook onGoTo={onGoTo}/>
       <RunCostCard/>
@@ -1469,7 +1580,6 @@ function IngizaTab({mgr=false}) {
 /* ═══ COMPARISON ROW ═══ */
 function ComparisonRow({range, cStart, cEnd, currentGross}) {
   const {t} = useT();
-  const {fetchRange, allSales} = useAdmin();
   const [prevGross,setPrevGross] = useState(null);
   const [loaded,setLoaded] = useState(false);
 
@@ -2528,7 +2638,7 @@ const hrDocCss="@media print{#root{display:none!important}.hr-overlay{position:s
 function HRDoc({title,onClose,children}){
   const {t}=useT();
   const box=useRef(null);
-  useEffect(()=>{ const prev=document.activeElement; if(box.current) box.current.focus(); const k=e=>{ if(e.key==="Escape") onClose(); }; document.addEventListener("keydown",k); return ()=>{ document.removeEventListener("keydown",k); if(prev&&prev.focus) prev.focus(); }; },[]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{ const prev=document.activeElement; if(box.current) box.current.focus(); const k=e=>{ if(e.key==="Escape") onClose(); }; document.addEventListener("keydown",k); return ()=>{ document.removeEventListener("keydown",k); if(prev&&prev.focus) prev.focus(); }; },[]);    
   const b={fontFamily:"sans-serif",fontSize:13,fontWeight:800,minHeight:44,padding:"0 18px",borderRadius:99,cursor:"pointer",border:"none"};
   return createPortal(
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="hr-overlay" style={{position:"fixed",inset:0,zIndex:10000,background:"#e5e9f0",overflowY:"auto",WebkitOverflowScrolling:"touch",outline:"none"}}>
@@ -2658,7 +2768,7 @@ function PayReportTab({onNav}){
   async function loadSkips(){
     try{ const supabase=await sb(); const r=await supabase.from("staff_pay_skips").select("*").limit(2000); if(r.error){ setSkipOk(false); setSkips([]); return; } setSkipOk(true); setSkips(r.data||[]); }catch{ setSkipOk(false); }
   }
-  useEffect(()=>{ loadLoans(); loadSkips(); },[]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{ loadLoans(); loadSkips(); },[]);    
   // The app only keeps the latest 300 expenses in memory, so load every expense of the chosen period (and, for a month, the next one,
   // because a November salary is usually paid in the first week of December) before working out who is paid.
   useEffect(()=>{ (async()=>{
@@ -2666,7 +2776,7 @@ function PayReportTab({onNav}){
       if(monthly){ const nx=ymOf(mon+1), nn=ymOf(mon+2); await fetchRange(ym+"-01",nx+"-01"); await fetchRange(nx+"-02",nn+"-01"); }
       else await fetchRange(wStart,wEnd);
     }catch(e){ /* the list just stays short */ }
-  })(); },[view,mon,wk]);   // eslint-disable-line react-hooks/exhaustive-deps
+  })(); },[view,mon,wk]);    
   useEffect(()=>{ (async()=>{
     setErr(""); setRows(null);
     try{
@@ -2684,10 +2794,10 @@ function PayReportTab({onNav}){
       setPts([...(p.error?[]:(p.data||[])).filter(x=>x.kind!=="bonus_paid"),...paid]);
       setRows(a.data||[]);
     }catch(e){ setErr(String(e.message||e)); setRows([]); }
-  })(); },[view,mon,wk]);   // eslint-disable-line react-hooks/exhaustive-deps
+  })(); },[view,mon,wk]);    
 
   const people=(staff||[]).filter(s=>s.active!==false);
-  const shifts=useMemo(()=>attShifts((rows||[]).filter(r=>r.status!=="rejected"),Date.now()),[rows]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const shifts=useMemo(()=>attShifts((rows||[]).filter(r=>r.status!=="rejected"),Date.now()),[rows]);    
   // ── who does an expense belong to? Full name anywhere in the text wins; otherwise a first name that only one person has.
   const norm=x=>String(x||"").toLowerCase().replace(/\s+/g," ").trim();
   const wordsOf=x=>norm(x).split(/[^a-z0-9\u00c0-\u024f]+/).filter(Boolean);
