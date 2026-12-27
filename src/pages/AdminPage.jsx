@@ -59,7 +59,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-125 · 27 Dec 2026, Staff loans in HR";
+const APP_VERSION = "V4.0-126 · 27 Dec 2026, HR: Imebaki wording, assign payments, skip month";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -2595,7 +2595,7 @@ function HRStatement({c,month,label,monthly,issued}){
       {c.bons.map(p=><tr key={"b"+p.k}><td style={hrTd}>{p.date} · Bonasi / Bonus — {p.why}</td><td style={hrNum}>{hrRm(p.amount)}</td></tr>)}
       {c.bonusPaid>0&&<tr><td style={hrTd}>Bonasi ya pointi imelipwa / Points bonus paid</td><td style={hrNum}>{hrRm(c.bonusPaid)}</td></tr>}
       <tr><td style={{...hrTd,fontWeight:800}}>IMELIPWA / PAID</td><td style={{...hrNum,fontWeight:800}}>{hrRm(c.paid)}</td></tr>
-      {monthly&&<tr><td style={{...hrTd,fontWeight:800}}>BAKI / BALANCE</td><td style={{...hrNum,fontWeight:800,color:c.left>0?"#a11":"#0a6b32"}}>{c.left>0?hrRm(c.left):"0 — amelipwa yote / fully paid"}</td></tr>}
+      {monthly&&<tr><td style={{...hrTd,fontWeight:800}}>IMEBAKI / LEFT</td><td style={{...hrNum,fontWeight:800,color:c.left>0?"#a11":"#0a6b32"}}>{c.left>0?hrRm(c.left):"0 — amelipwa yote / fully paid"}</td></tr>}
     </tbody></table>
     <div style={{display:"flex",gap:24,marginTop:34,fontFamily:"sans-serif",fontSize:11,color:"#555"}}>
       <div style={{flex:1,borderTop:"1px solid #333",paddingTop:4}}>Saini ya mwajiri / Employer</div>
@@ -2606,7 +2606,7 @@ function HRStatement({c,month,label,monthly,issued}){
 }
 function PayReportTab({onNav}){
   const {t}=useT();
-  const {staff,allCosts,fetchRange,recordCost}=useAdmin();
+  const {staff,allCosts,fetchRange,recordCost,updateCost}=useAdmin();
   const [view,setView]=useState("month");          // "month" | "week"
   const [mon,setMon]=useState(0);                  // 0 = this month, -1 = last month …
   const [wk,setWk]=useState(0);                    // 0 = this pay week (Sat–Fri), -1 = last week …
@@ -2630,6 +2630,9 @@ function PayReportTab({onNav}){
   const [repFor,setRepFor]=useState(null), [repAmt,setRepAmt]=useState("");
   const [edFor,setEdFor]=useState(null), [edAmt,setEdAmt]=useState("");
   const [histOpen,setHistOpen]=useState({});
+  const [skips,setSkips]=useState([]);             // staff_pay_skips: {staff_id, period} = no salary due that month
+  const [skipOk,setSkipOk]=useState(false);        // false until the staff_pay_skips table exists
+  const [assignFor,setAssignFor]=useState(null);   // expense id whose "who is this?" box is open
   const monthly=view==="month";
   const money=n=>PRES?MASK:hrRm(n);
   const lbl={fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,fontWeight:700};
@@ -2651,7 +2654,10 @@ function PayReportTab({onNav}){
       setLoanErr(""); setLoans(a.data||[]); setLoanPays(b.data||[]);
     }catch(e){ setLoanErr(String(e.message||e)); }
   }
-  useEffect(()=>{ loadLoans(); },[]);   // eslint-disable-line react-hooks/exhaustive-deps
+  async function loadSkips(){
+    try{ const supabase=await sb(); const r=await supabase.from("staff_pay_skips").select("*").limit(2000); if(r.error){ setSkipOk(false); setSkips([]); return; } setSkipOk(true); setSkips(r.data||[]); }catch{ setSkipOk(false); }
+  }
+  useEffect(()=>{ loadLoans(); loadSkips(); },[]);   // eslint-disable-line react-hooks/exhaustive-deps
   // The app only keeps the latest 300 expenses in memory, so load every expense of the chosen period (and, for a month, the next one,
   // because a November salary is usually paid in the first week of December) before working out who is paid.
   useEffect(()=>{ (async()=>{
@@ -2691,6 +2697,9 @@ function PayReportTab({onNav}){
     const full=people.filter(p=>norm(p.name)&&d.includes(norm(p.name)));
     if(full.length) return full.map(p=>String(p.id));
     const dw=wordsOf(desc);
+    const score=p=>wordsOf(p.name).filter(w=>w.length>=3&&dw.includes(w)).length;
+    const ranked=people.map(p=>({p,n:score(p)})).filter(x=>x.n>0).sort((a,b)=>b.n-a.n);
+    if(ranked.length&&ranked[0].n>=2&&(ranked.length===1||ranked[1].n<ranked[0].n)) return [String(ranked[0].p.id)];   // best name fit wins ("Elizabeth Joseph" beats "Joseph")
     const one=people.filter(p=>uniqueFirst(p)&&dw.includes(firstOf(p)));
     return one.length===1?[String(one[0].id)]:[];
   };
@@ -2732,6 +2741,20 @@ function PayReportTab({onNav}){
     if(!st||!(amt>0)||mo<0||mo>amt) return;
     if(await loanDo(sp=>sp.from("staff_loans").insert({staff_id:String(st.id),staff_name:st.name,amount:amt,monthly_deduct:mo,reason:nl.reason.trim()||null,given_on:nl.date||todayD}),"Mkopo wa "+firstName(st.name)+" umehifadhiwa / Loan saved")) setNl(null);
   }
+  async function skipSalary(c,on){
+    if(busy) return; setBusy(true);
+    try{ const supabase=await sb(); const r=on?await supabase.from("staff_pay_skips").insert({staff_id:String(c.s.id),period:ym}):await supabase.from("staff_pay_skips").delete().eq("staff_id",String(c.s.id)).eq("period",ym); if(r.error) throw r.error; setOkMsg("✓ "+(on?"Hakuna mshahara mwezi huu / No salary this month":"Mshahara umerudishwa / Salary restored")); setTimeout(()=>setOkMsg(""),4000); await loadSkips(); }
+    catch(e){ setOkMsg("✗ Imeshindwa: "+String((e&&e.message)||e)+" / Failed"); } finally{ setBusy(false); }
+  }
+  async function assignPay(c,person){
+    if(busy||!person) return; setBusy(true);
+    try{
+      const d=String(c.description||"").replace(/\s+/g," ").trim();
+      const nd=norm(d).includes(norm(person.name))?d:clean(person.name)+" — "+d.replace(/\s*\[\d{4}-\d{2}\]\s*$/,"")+" ["+costPeriod(c)+"]";
+      await updateCost(c.id,{description:nd});
+      setOkMsg("✓ Malipo yamewekwa kwa "+firstName(person.name)+" / Payment assigned"); setTimeout(()=>setOkMsg(""),4000); setAssignFor(null);
+    }catch(e){ setOkMsg("✗ Imeshindwa: "+String((e&&e.message)||e)+" / Failed"); } finally{ setBusy(false); }
+  }
   async function recordDeduct(c,l,amt){
     const a=Math.round(Number(amt)); if(!(a>0)) return;
     await loanDo(sp=>sp.from("staff_loan_payments").insert({loan_id:l.id,staff_id:String(c.s.id),amount:a,period:ym,paid_on:todayD,note:"kato la mshahara / salary deduction"}),"Kato la "+firstName(c.s.name)+" limerekodiwa / Deduction recorded");
@@ -2755,7 +2778,8 @@ function PayReportTab({onNav}){
     const sp=pts.filter(x=>String(x.staff_id)===sid);
     const points=sp.reduce((a,x)=>a+(x.kind==="bonus_paid"?0:(x.points||0)),0);
     const bonusPaid=monthly?sp.filter(x=>x.kind==="bonus_paid").reduce((a,x)=>a+(x.amount_tzs||0),0):0;
-    const salary=monthly?(Number(s.monthly_salary)||0):0;
+    const skipped=monthly&&skips.some(x=>String(x.staff_id)===sid&&String(x.period)===ym);
+    const salary=monthly&&!skipped?(Number(s.monthly_salary)||0):0;
     const pays=salaryPays.filter(c=>ownersOf(c.description).includes(sid)).map(line);
     const bons=bonusCosts.filter(c=>ownersOf(c.description).includes(sid)).map(line);
     const paidSal=pays.reduce((a,x)=>a+x.amount,0), extra=bons.reduce((a,x)=>a+x.amount,0);
@@ -2766,10 +2790,10 @@ function PayReportTab({onNav}){
       return {id:l.id,amount,reason:l.reason||"",date:dOf(l.given_on),monthly:mo,pays:ps.filter(x=>String(x.period)<=ym).map(x=>({k:x.id,period:String(x.period),date:dOf(x.paid_on),amount:Number(x.amount)||0})),dedThis,balBefore,balAfter:balBefore-dedThis,planned:(dedThis===0&&balBefore>0&&mo>0)?Math.min(mo,balBefore):0};
     }).filter(l=>l.balBefore>0||l.dedThis>0):[];
     const ded=myLoans.reduce((a,l)=>a+l.dedThis,0), loanLeft=myLoans.reduce((a,l)=>a+l.balAfter,0);
-    return {s,days,hours,open,byWeek,points,bonusPaid,salary,pays,bons,paidSal,extra,loans:myLoans,ded,loanLeft,prize:Math.round((Number(s.monthly_salary)||0)*pct/100)};
+    return {s,skipped,days,hours,open,byWeek,points,bonusPaid,salary,pays,bons,paidSal,extra,loans:myLoans,ded,loanLeft,prize:Math.round((Number(s.monthly_salary)||0)*pct/100)};
   }).sort((a,b)=>a.s.name.localeCompare(b.s.name));
   const top=cards.reduce((m,c)=>Math.max(m,c.points),0);
-  cards.forEach(c=>{ c.win=monthly&&top>0&&c.points===top; c.bonus=c.win?c.prize:0; c.total=c.salary+c.bonus+c.extra; c.net=c.total-c.ded; c.paid=c.paidSal+c.extra+c.bonusPaid; c.left=monthly?Math.max(0,c.net-c.paid):0; });
+  cards.forEach(c=>{ c.win=monthly&&top>0&&c.points===top&&!c.skipped; c.bonus=c.win?c.prize:0; c.total=c.salary+c.bonus+c.extra; c.net=c.total-c.ded; c.paid=c.paidSal+c.extra+c.bonusPaid; c.left=monthly?Math.max(0,c.net-c.paid):0; });
   const sum=k=>cards.reduce((a,c)=>a+c[k],0);
   // ── People who left (switched off in Waajiriwa) and any other staff expense of the month that matches nobody ──
   const formerStaff=(staff||[]).filter(s=>s.active===false);
@@ -2815,7 +2839,7 @@ function PayReportTab({onNav}){
     L.push("━━━━━━━━━━");
     if(monthly){
       L.push("✅ Umelipwa: *"+hrRm(c.paid)+"* TZS");
-      if(c.left>0) L.push("⏳ Baki: *"+hrRm(c.left)+"* TZS");
+      if(c.left>0) L.push("⏳ Imebaki: *"+hrRm(c.left)+"* TZS");
       else if(c.total>0) L.push("🎉 Umelipwa yote. Asante sana!");
     } else {
       L.push("✅ Umelipwa wiki hii: *"+hrRm(c.paid)+"* TZS");
@@ -2840,7 +2864,7 @@ function PayReportTab({onNav}){
       L.push((monthly&&c.left>0?"⏳ ":"✅ ")+"*"+clean(c.s.name)+"* — masaa "+c.hours.toFixed(0)+" (siku "+c.days+")"+(c.extra+c.bonus>0?" 🎁":"")+(c.ded>0?" 💳−"+hrRm(c.ded):"")+st);
     });
     L.push("━━━━━━━━━━");
-    if(monthly){ L.push("💰 Jumla: *"+hrRm(sum("total"))+"*","✅ Imelipwa: *"+hrRm(sum("paid"))+"*","⏳ Baki: *"+hrRm(sum("left"))+"*"); }
+    if(monthly){ L.push("💰 Jumla: *"+hrRm(sum("total"))+"*","✅ Imelipwa: *"+hrRm(sum("paid"))+"*","⏳ Imebaki: *"+hrRm(sum("left"))+"*"); }
     else L.push("✅ Imelipwa wiki hii: *"+hrRm(sum("paid"))+"* TZS","⏱ Masaa yote: *"+sum("hours").toFixed(0)+"*");
     if(monthly&&sum("ded")>0) L.push("💳 Makato ya mikopo: *"+hrRm(sum("ded"))+"* · Salio la mikopo: *"+hrRm(sum("loanLeft"))+"*");
     if(monthly&&(formerCards.length||otherPay.length)) L.push("","👋 Walioondoka na malipo mengine: "+hrRm(formerPaid)+" TZS","📌 Gharama yote ya wafanyakazi: *"+hrRm(sum("paid")+formerPaid)+"* TZS");
@@ -2877,7 +2901,7 @@ function PayReportTab({onNav}){
           <div style={{display:"grid",gridTemplateColumns:monthly?"1fr 1fr":"1fr 1fr 1fr",gap:10,textAlign:"center"}}>
             {monthly&&<div><div style={lbl}>JUMLA / TOTAL DUE</div><div style={{fontFamily:"Georgia,serif",fontSize:17,fontWeight:900,color:t.text}}>{money(sum("total"))}</div></div>}
             <div><div style={lbl}>IMELIPWA / PAID</div><div style={{fontFamily:"Georgia,serif",fontSize:17,fontWeight:900,color:t.gr}}>{money(sum("paid"))}</div></div>
-            {monthly&&<div><div style={lbl}>BAKI / LEFT</div><div style={{fontFamily:"Georgia,serif",fontSize:17,fontWeight:900,color:sum("left")>0?t.rd:t.gr}}>{money(sum("left"))}</div></div>}
+            {monthly&&<div><div style={lbl}>IMEBAKI / LEFT</div><div style={{fontFamily:"Georgia,serif",fontSize:17,fontWeight:900,color:sum("left")>0?t.rd:t.gr}}>{money(sum("left"))}</div></div>}
             <div><div style={lbl}>BONASI / BONUSES</div><div style={{fontFamily:"Georgia,serif",fontSize:17,fontWeight:900,color:t.gold}}>{money(sum("extra")+(monthly?sum("bonus"):0))}</div></div>
             {!monthly&&<div><div style={lbl}>MASAA / HOURS</div><div style={{fontFamily:"Georgia,serif",fontSize:17,fontWeight:900,color:t.text}}>{sum("hours").toFixed(1)}</div></div>}
           </div>
@@ -2889,7 +2913,7 @@ function PayReportTab({onNav}){
           <button type="button" onClick={()=>copy("team",teamText())} style={ghost}>{copied==="team"?"✓ Imenakiliwa / Copied":"📋 Nakili / Copy"}</button>
           <a href={"https://wa.me/?text="+encodeURIComponent(teamText())} target="_blank" rel="noreferrer" style={solid("#0F7A3F","#fff")}>💬 WhatsApp</a>
         </div>
-        {cards.map(c=>{ const sid=String(c.s.id); const chip=monthly?(c.total>0?(c.left>0?{tx:"Baki "+money(c.left),c:t.rd}:{tx:"✓ Imelipwa / Paid",c:t.gr}):{tx:"—",c:t.dim2}):(c.paid>0?{tx:"Imelipwa "+money(c.paid),c:t.gr}:{tx:"—",c:t.dim2});
+        {cards.map(c=>{ const sid=String(c.s.id); const chip=monthly?(c.skipped&&c.paid===0?{tx:"Hakuna mshahara / No pay",c:t.dim2}:c.total>0?(c.left>0?{tx:"Imebaki "+money(c.left),c:t.rd}:{tx:"✓ Imelipwa / Paid",c:t.gr}):{tx:"—",c:t.dim2}):(c.paid>0?{tx:"Imelipwa "+money(c.paid),c:t.gr}:{tx:"—",c:t.dim2});
           return (<Card fold={"hr-"+sid} foldDef={false} key={sid} style={{padding:"12px 14px",marginBottom:10,borderLeft:"3px solid "+(c.win?t.gold:t.border)}}>
             <div>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:8,flexWrap:"wrap"}}>
@@ -2913,9 +2937,10 @@ function PayReportTab({onNav}){
               {monthly&&c.win&&<><br/>🏆 Bonasi ya pointi / Points bonus ({pct}%): <b style={{color:t.gold}}>+{money(c.bonus)}</b></>}
               {c.bons.map(b=><span key={b.k}><br/>🎁 Bonasi / Bonus — {b.why} <span style={{color:t.dim2}}>({b.date})</span>: <b style={{color:t.gold}}>+{money(b.amount)}</b></span>)}
               {monthly&&<><br/>Jumla / Total: <b>{money(c.total)} TZS</b></>}
+              {monthly&&c.ded>0&&<><br/>💳 Kato la mkopo / Loan deduction: <b style={{color:t.rd}}>−{money(c.ded)}</b><br/>Utapokea / Net pay: <b style={{color:t.gold}}>{money(c.net)} TZS</b></>}
               <br/>Imelipwa / Paid: <b style={{color:t.gr}}>{money(c.paid)}</b>
               {c.pays.map(p=><span key={p.k} style={{display:"block",fontSize:11,color:t.dim2,lineHeight:1.5}}>↳ {p.date} · {p.why} · {money(p.amount)}</span>)}
-              {monthly&&<><br/>Baki / Left: <b style={{color:c.left>0?t.rd:t.gr}}>{c.left>0?money(c.left)+" TZS":(c.total>0?"✓ Amelipwa yote / Fully paid":"—")}</b></>}
+              {monthly&&<><br/>Imebaki / Left: <b style={{color:c.left>0?t.rd:t.gr}}>{c.left>0?money(c.left)+" TZS":(c.total>0?"✓ Amelipwa yote / Fully paid":"—")}</b></>}
             </div>
             {monthly&&c.loans.length>0&&<div style={{marginTop:10,padding:"10px 12px",borderRadius:10,border:"1px dashed "+t.gold}}>
               <div style={lbl}>💳 MKOPO / LOAN</div>
@@ -2925,7 +2950,10 @@ function PayReportTab({onNav}){
                 {l.dedThis>0&&<><br/>✓ Kato la {monthName} / Deducted: <b>−{money(l.dedThis)}</b></>}
                 {l.planned>0&&<div style={{marginTop:6}}><button type="button" disabled={busy} onClick={()=>recordDeduct(c,l,l.planned)} style={{...ghost,opacity:busy?.6:1}}>✓ Rekodi kato la {monthName} −{money(l.planned)}</button></div>}
               </div>))}
-              {c.ded>0&&<div style={{fontFamily:"sans-serif",fontSize:13,color:t.text,marginTop:8,borderTop:"1px solid "+t.border,paddingTop:6}}>Utapokea baada ya kato / Net pay: <b style={{color:t.gold}}>{money(c.net)} TZS</b></div>}
+            </div>}
+            {monthly&&skipOk&&(c.skipped||(Number(c.s.monthly_salary)||0)>0)&&<div style={{marginTop:10}}>
+              {c.skipped?<div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim,lineHeight:1.6}}>🚫 Hakuna mshahara kwa {monthName}. / No salary due for {monthName}. <button type="button" disabled={busy} onClick={()=>skipSalary(c,false)} style={{...ghost,marginLeft:6,borderColor:t.border,color:t.dim}}>↩ Rudisha / Restore</button></div>
+              :c.paid===0&&c.days===0&&<button type="button" disabled={busy} onClick={()=>skipSalary(c,true)} style={{...ghost,borderColor:t.border,color:t.dim}}>🚫 Hakuna mshahara mwezi huu / Skip this month</button>}
             </div>}
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}>
               {payFor!==sid&&<button type="button" onClick={()=>{setBonFor(null);setPayFor(sid);setPayAmt(monthly&&c.left>0?String(c.left):"");}} style={ghost}>💵 Weka malipo / Record payment</button>}
@@ -3015,7 +3043,7 @@ function PayReportTab({onNav}){
 
         {monthly&&(formerCards.length>0||otherPay.length>0)&&<Card fold={"pay-former"} foldDef={false} style={{padding:"12px 14px",marginBottom:12,borderLeft:"3px solid "+t.border}}>
           <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,letterSpacing:"1.2px",color:t.gold}}>👋 WALIOONDOKA NA MALIPO MENGINE / FORMER STAFF &amp; OTHER PAYMENTS</div>
-          <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"4px 0 8px",lineHeight:1.5}}>Malipo ya {monthName} ya watu walioondoka (au yasiyolingana na jina lolote). Yanahesabiwa kwenye gharama zako lakini si kwenye Jumla/Baki za juu. / {monthName} payments to people who left, or that match no name. They count in your costs but not in the Total/Left above.</p>
+          <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"4px 0 8px",lineHeight:1.5}}>Malipo ya {monthName} ya watu walioondoka (au yasiyolingana na jina lolote). Yanahesabiwa kwenye gharama zako lakini si kwenye Jumla/Imebaki za juu. / {monthName} payments to people who left, or that match no name. They count in your costs but not in the Total/Left above.</p>
           {formerCards.map(f=>(
             <div key={f.s.id} style={{borderTop:"1px solid "+t.border,padding:"8px 0"}}>
               <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"baseline"}}>
@@ -3027,7 +3055,15 @@ function PayReportTab({onNav}){
             </div>))}
           {otherPay.length>0&&<div style={{borderTop:"1px solid "+t.border,padding:"8px 0"}}>
             <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:800,color:t.text}}>❓ Hayajulikani / Not matched to a person</div>
-            {otherPay.map(c=><div key={c.id||c.description+c.amount} style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:11.5,color:t.dim,marginTop:3}}><span style={{overflowWrap:"anywhere"}}>{String(c.cost_date||"").slice(0,10)} · {c.description}</span><b style={{whiteSpace:"nowrap"}}>{money(c.amount)}</b></div>)}
+            {otherPay.map(c=>(<div key={c.id||c.description+c.amount} style={{borderTop:"1px solid "+t.border,padding:"6px 0",marginTop:2}}>
+              <div style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:11.5,color:t.dim}}><span style={{overflowWrap:"anywhere"}}>{String(c.cost_date||"").slice(0,10)} · {c.description}</span><b style={{color:t.text,whiteSpace:"nowrap"}}>{money(c.amount)}</b></div>
+              {c.id!=null&&assignFor!==c.id&&<button type="button" onClick={()=>setAssignFor(c.id)} style={{...ghost,marginTop:6}}>👤 Huyu ni nani? / Assign to person</button>}
+              {assignFor===c.id&&<div style={{marginTop:6}}>
+                <div style={lbl}>CHAGUA MFANYAKAZI / CHOOSE PERSON</div>
+                <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}}>{people.map(x=><button type="button" key={x.id} disabled={busy} onClick={()=>assignPay(c,x)} style={ghost}>{clean(x.name)}</button>)}
+                  <button type="button" onClick={()=>setAssignFor(null)} style={{...ghost,borderColor:t.border,color:t.dim}}>Ghairi / Cancel</button></div>
+              </div>}
+            </div>))}
           </div>}
           <div style={{borderTop:"1px solid "+t.border,paddingTop:8,fontFamily:"sans-serif",fontSize:12.5,color:t.text,lineHeight:1.8}}>
             Walioondoka / mengine: <b>{money(formerPaid)} TZS</b>
@@ -3049,7 +3085,7 @@ function PayReportTab({onNav}){
       {doc&&doc.kind==="team"&&<HRDoc title={"Ripoti ya timu — "+label} onClose={()=>setDoc(null)}>
         <HRDocHead kind={monthly?"RIPOTI YA WAFANYAKAZI / STAFF PAY REPORT":"RIPOTI YA WIKI / WEEKLY STAFF REPORT"} sub={label+" · "+issued}/>
         <table style={{width:"100%",borderCollapse:"collapse"}}>
-          <thead><tr><th style={hrTh}>Mfanyakazi / Employee</th><th style={{...hrTh,textAlign:"right"}}>Siku</th><th style={{...hrTh,textAlign:"right"}}>Masaa</th>{monthly&&<th style={{...hrTh,textAlign:"right"}}>Mshahara</th>}<th style={{...hrTh,textAlign:"right"}}>Bonasi</th>{monthly&&<th style={{...hrTh,textAlign:"right"}}>Jumla</th>}{monthly&&sum("ded")>0&&<th style={{...hrTh,textAlign:"right"}}>Kato mkopo</th>}<th style={{...hrTh,textAlign:"right"}}>Imelipwa</th>{monthly&&<th style={{...hrTh,textAlign:"right"}}>Baki</th>}</tr></thead>
+          <thead><tr><th style={hrTh}>Mfanyakazi / Employee</th><th style={{...hrTh,textAlign:"right"}}>Siku</th><th style={{...hrTh,textAlign:"right"}}>Masaa</th>{monthly&&<th style={{...hrTh,textAlign:"right"}}>Mshahara</th>}<th style={{...hrTh,textAlign:"right"}}>Bonasi</th>{monthly&&<th style={{...hrTh,textAlign:"right"}}>Jumla</th>}{monthly&&sum("ded")>0&&<th style={{...hrTh,textAlign:"right"}}>Kato mkopo</th>}<th style={{...hrTh,textAlign:"right"}}>Imelipwa</th>{monthly&&<th style={{...hrTh,textAlign:"right"}}>Imebaki</th>}</tr></thead>
           <tbody>
             {cards.map(c=><tr key={c.s.id}><td style={hrTd}><b>{c.s.name}</b>{c.s.role&&<div style={{fontSize:10.5,color:"#666"}}>{c.s.role}</div>}</td><td style={hrNum}>{c.days}</td><td style={hrNum}>{c.hours.toFixed(1)}</td>{monthly&&<td style={hrNum}>{hrRm(c.salary)}</td>}<td style={hrNum}>{hrRm(c.extra+c.bonus)}</td>{monthly&&<td style={hrNum}>{hrRm(c.total)}</td>}{monthly&&sum("ded")>0&&<td style={hrNum}>{c.ded>0?"−"+hrRm(c.ded):"—"}</td>}<td style={hrNum}>{hrRm(c.paid)}</td>{monthly&&<td style={{...hrNum,color:c.left>0?"#a11":"#0a6b32"}}>{hrRm(c.left)}</td>}</tr>)}
             <tr><td style={{...hrTd,fontWeight:800}}>JUMLA / TOTAL</td><td style={{...hrNum,fontWeight:800}}>{sum("days")}</td><td style={{...hrNum,fontWeight:800}}>{sum("hours").toFixed(1)}</td>{monthly&&<td style={{...hrNum,fontWeight:800}}>{hrRm(sum("salary"))}</td>}<td style={{...hrNum,fontWeight:800}}>{hrRm(sum("extra")+(monthly?sum("bonus"):0))}</td>{monthly&&<td style={{...hrNum,fontWeight:800}}>{hrRm(sum("total"))}</td>}{monthly&&sum("ded")>0&&<td style={{...hrNum,fontWeight:800}}>−{hrRm(sum("ded"))}</td>}<td style={{...hrNum,fontWeight:800}}>{hrRm(sum("paid"))}</td>{monthly&&<td style={{...hrNum,fontWeight:800}}>{hrRm(sum("left"))}</td>}</tr>
@@ -7593,8 +7629,8 @@ function ChuoTab() {
       <ChuoSection icon="💎" color={t.gold} titleSw="Pointi na Malipo / Points & Pay" titleEn="Bonus points and the pay report" isOpen={open==="pointi"} onToggle={()=>toggle("pointi")}>
         <ChuoBullet title="Pointi / Points" body="Wateja wakipima wafanyakazi kupitia QR ya Maoni, pointi zinaonekana kwenye tabu ya Pointi. Pointi zinaendelea kuongezeka mwezi mzima; mwisho wa mwezi mwenye pointi nyingi anapata bonasi (asilimia ya mshahara wake — unaiweka mwenyewe, kawaida 10%). / When customers rate staff through the Feedback QR, the points show in the Points tab. Points add up all month; at month end the top scorer gets a bonus (a % of their own salary — you set it, default 10%)." />
         <ChuoBullet title="Malipo / Pay report" body="Tabu ya Malipo inaonyesha ripoti ya mwezi: kila mfanyakazi, masaa, pointi, mshahara na bonasi, pamoja na jumla. Chagua mwezi; walio tayari kulipwa wanaonyesha 'Imelipwa' ukiandika malipo yao kwenye Ingiza (kwenye Ingiza, aina ya Wafanyakazi, maelezo yaanze na jina la mfanyakazi). Kuna kitufe cha 'Nakili ripoti' kutuma WhatsApp. Hakuna hesabu za mkono. / Pick the month; staff show 'Paid' once you log their pay in Ingiza (in Ingiza, category Staff, description starting with the person's name). A 'Copy report' button lets you paste it into WhatsApp. No hand math." />
-        <ChuoBullet title="💵 Weka malipo / Record payment" body="Kwenye kadi ya mfanyakazi ambaye bado ana Baki, bonyeza '💵 Weka malipo', hakiki kiasi (kinaanza na kiasi kilichobaki) kisha 'Thibitisha'. Inaandikwa kama gharama ya Wafanyakazi kwa mwezi wa ripoti, na kadi inageuka kijani. Ripoti pia inatambua malipo uliyoandika mwenyewe: jina kamili popote kwenye maelezo, au jina la kwanza lisilo na mwingine (mf. 'Mshahara Lucy'). Malipo ya mwezi uliopita yaliyofanywa mwanzoni mwa mwezi mpya yanahesabiwa ukiweka [2026-11] kwenye maelezo — kitufe kinafanya hivyo kiotomatiki. / On a card that still has a balance, tap '💵 Record payment', check the amount (it starts with the balance) and 'Confirm'. It is saved as a Staff expense for the report month and the card turns green. The report also recognises payments you typed yourself: the full name anywhere in the description, or a first name nobody else shares (e.g. 'Salary Lucy'). A payment for last month made early in the new month counts when the description has [2026-11] — the button adds it automatically." />
-        <ChuoBullet title="👋 Walioondoka / Former staff (Malipo)" body="Chini ya kadi za Malipo kuna kisanduku cha walioondoka (waliozimwa kwenye Waajiriwa > Zamani). Kinaonyesha malipo ya mwezi huo kwa kila mmoja (jina kamili au jina la kwanza lisilo na mwingine), na malipo ya Wafanyakazi yasiyolingana na jina lolote (kwenye '❓ Hayajulikani'). Yanahesabiwa kwenye gharama zako, na unaona 'Gharama yote ya wafanyakazi'. Jumla/Baki za juu zinabaki za wafanyakazi wa sasa tu. / Under the Malipo cards is a box for former staff (switched off in Waajiriwa > Zamani). It shows that month's payments for each (full name, or a first name nobody else shares) and Staff payments that match no name (under '❓ Not matched'). They count in your costs, and you see 'All staff spend'. The Total/Left at the top stay for current staff only." />
+        <ChuoBullet title="💵 Weka malipo / Record payment" body="Kwenye kadi ya mfanyakazi ambaye bado ana Imebaki, bonyeza '💵 Weka malipo', hakiki kiasi (kinaanza na kiasi kilichobaki) kisha 'Thibitisha'. Inaandikwa kama gharama ya Wafanyakazi kwa mwezi wa ripoti, na kadi inageuka kijani. Ripoti pia inatambua malipo uliyoandika mwenyewe: jina kamili popote kwenye maelezo, au jina la kwanza lisilo na mwingine (mf. 'Mshahara Lucy'). Malipo ya mwezi uliopita yaliyofanywa mwanzoni mwa mwezi mpya yanahesabiwa ukiweka [2026-11] kwenye maelezo — kitufe kinafanya hivyo kiotomatiki. / On a card that still has a balance, tap '💵 Record payment', check the amount (it starts with the balance) and 'Confirm'. It is saved as a Staff expense for the report month and the card turns green. The report also recognises payments you typed yourself: the full name anywhere in the description, or a first name nobody else shares (e.g. 'Salary Lucy'). A payment for last month made early in the new month counts when the description has [2026-11] — the button adds it automatically." />
+        <ChuoBullet title="👋 Walioondoka / Former staff (Malipo)" body="Chini ya kadi za Malipo kuna kisanduku cha walioondoka (waliozimwa kwenye Waajiriwa > Zamani). Kinaonyesha malipo ya mwezi huo kwa kila mmoja (jina kamili au jina la kwanza lisilo na mwingine), na malipo ya Wafanyakazi yasiyolingana na jina lolote (kwenye '❓ Hayajulikani'). Yanahesabiwa kwenye gharama zako, na unaona 'Gharama yote ya wafanyakazi'. Jumla/Imebaki za juu zinabaki za wafanyakazi wa sasa tu. / Under the Malipo cards is a box for former staff (switched off in Waajiriwa > Zamani). It shows that month's payments for each (full name, or a first name nobody else shares) and Staff payments that match no name (under '❓ Not matched'). They count in your costs, and you see 'All staff spend'. The Total/Left at the top stay for current staff only." />
       </ChuoSection>
 
       <ChuoSection icon="🎁" color={t.pu} titleSw="Zawadi ya Sikukuu / Festival Gift" titleEn="Mshauri the unicorn & the free item" isOpen={open==="zawadi"} onToggle={()=>toggle("zawadi")}>
