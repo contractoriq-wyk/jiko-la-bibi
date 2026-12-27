@@ -59,7 +59,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-123 · 27 Dec 2026, Fixtures link fix";
+const APP_VERSION = "V4.0-124 · 27 Dec 2026, Quick clock-out fix & friendly pay messages";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1891,17 +1891,43 @@ function AttendanceTab(){
     }catch(e){ flash(false,"✗ "+String(e.message||e)); }
     setBusy(false);
   }
-  // forgot to clock out: owner types the real out-time (Tanzania) on that shift's day; if it is earlier than the in-time it means the next morning
+  // forgot to clock out: owner types the real out-time (Tanzania) on that shift's day; if it is earlier than the in-time it means the next morning.
+  // Faster: one tap uses this person's usual shift length (median of their finished shifts), or a chip (4/6/8/10/12 h) fills the time for you.
+  const tzClock=iso=>{ try{ return new Date(iso).toLocaleTimeString("en-GB",{timeZone:BIZ_TZ,hour:"2-digit",minute:"2-digit",hour12:false}).replace(/^24:/,"00:"); }catch{ return ""; } };
+  const usualH=x=>{
+    const hs=shifts.filter(s=>String(s.staff_id)===String(x.staff_id)&&s.outAt&&s.hours>=1&&s.hours<=16).slice(-10).map(s=>s.hours).sort((a,b)=>a-b);
+    if(!hs.length) return 8;
+    const m=hs.length%2?hs[(hs.length-1)/2]:(hs[hs.length/2-1]+hs[hs.length/2])/2;
+    return Math.min(16,Math.max(1,Math.round(m*2)/2));
+  };
+  const outIsoFor=(x,tm)=>{                      // the instant a typed out-time (Tanzania clock) means for this shift
+    if(!tm) return null; let iso=etToIso(attDay(x.inAt),tm);
+    if(new Date(iso)<=new Date(x.inAt)) iso=etToIso(attDay(new Date(x.inAt).getTime()+864e5),tm);
+    return iso;
+  };
+  async function saveOut(x,iso){
+    const len=(new Date(iso)-new Date(x.inAt))/36e5;
+    if(len>20){ flash(false,"✗ Hii ni saa "+(Math.round(len*10)/10)+" (zaidi ya 20) — chagua saa nyingine / That is "+(Math.round(len*10)/10)+" h (over 20) — pick another time"); return false; }
+    try{ const supabase=await sb(); const {error}=await supabase.from("attendance_log").insert([{staff_id:String(x.staff_id),staff_name:x.name,action:"out",at:iso,status:"manual",note:"imewekwa na mmiliki (alisahau kutoka) / set by owner (forgot clock-out)"}]); if(error) throw error; return true; }
+    catch(e){ flash(false,"✗ "+String(e.message||e)); return false; }
+  }
   async function fixOut(x){
     const tm=fixT[x.inId]; if(!tm){ flash(false,"✗ Weka saa ya kutoka / Enter the out-time"); return; }
-    const day=attDay(x.inAt); let iso=etToIso(day,tm);
-    if(new Date(iso)<=new Date(x.inAt)) iso=etToIso(attDay(new Date(x.inAt).getTime()+864e5),tm);
-    if(new Date(iso)-new Date(x.inAt)>20*36e5){ flash(false,"✗ Zaidi ya saa 20 — angalia saa / Over 20 h — check the time"); return; }
     setBusy(true);
-    try{ const supabase=await sb(); const {error}=await supabase.from("attendance_log").insert([{staff_id:String(x.staff_id),staff_name:x.name,action:"out",at:iso,status:"manual",note:"imewekwa na mmiliki (alisahau kutoka) / set by owner (forgot clock-out)"}]); if(error) throw error;
-      flash(true,"✓ Muda wa kutoka umewekwa / Out-time saved"); setFixT(p=>({...p,[x.inId]:""})); await load(); }
-    catch(e){ flash(false,"✗ "+String(e.message||e)); }
+    if(await saveOut(x,outIsoFor(x,tm))){ flash(true,"✓ Muda wa kutoka umewekwa / Out-time saved"); setFixT(p=>({...p,[x.inId]:""})); await load(); }
     setBusy(false);
+  }
+  async function fixUsual(x){
+    setBusy(true);
+    if(await saveOut(x,new Date(new Date(x.inAt).getTime()+usualH(x)*36e5).toISOString())){ flash(true,"✓ Imewekwa saa "+usualH(x)+" / Saved as "+usualH(x)+" h"); await load(); }
+    setBusy(false);
+  }
+  const [fixAll,setFixAll]=useState(false);
+  async function fixEveryone(list){
+    if(!fixAll){ setFixAll(true); setTimeout(()=>setFixAll(false),6000); return; }
+    setFixAll(false); setBusy(true); let n=0;
+    for(const x of list){ if(await saveOut(x,new Date(new Date(x.inAt).getTime()+usualH(x)*36e5).toISOString())) n++; }
+    if(n) flash(true,"✓ Zimewekwa "+n+" / "+n+" fixed"); await load(); setBusy(false);
   }
   const hrs=h=>(Math.round(h*10)/10).toFixed(1)+"h";
   const nowMs=Date.now();
@@ -1993,6 +2019,7 @@ function AttendanceTab(){
       {(()=>{ const miss=shifts.filter(x=>x.flag==="hakutoka"&&x.inAt); if(!miss.length) return null; return (
       <Fold id="forgot" def={true} badge={miss.length} title="⚠️ ALISAHAU KUTOKA / FORGOT TO CLOCK OUT" style={{padding:"12px 14px",marginBottom:12,border:"1.5px solid "+t.rd+"66"}}>
         <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"0 0 6px",lineHeight:1.5}}>Siku hizi hazina saa za kutoka, kwa hiyo hazihesabiwi. Andika saa aliyotoka kisha bonyeza Weka. / These days have no clock-out, so they are not counted. Type the real out-time and tap Save.</p>
+        {miss.length>1&&<button disabled={busy} onClick={()=>fixEveryone(miss)} style={{...pill(true,t.rd),minHeight:48,width:"100%",margin:"2px 0 6px",display:"flex",alignItems:"center",justifyContent:"center",opacity:busy?.6:1}}>{fixAll?"⚠ Gusa tena kuthibitisha / Tap again to confirm — "+miss.length:"⚡ Weka zote ("+miss.length+") kwa saa zao za kawaida / Fix all "+miss.length+" with usual hours"}</button>}
         {miss.map((x,i)=>{ const el=(nowMs-new Date(x.inAt).getTime())/36e5; return (<div key={(x.inId||"")+i} style={{borderTop:"1px solid "+t.border,padding:"9px 0"}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"baseline"}}>
             <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,minWidth:0,overflowWrap:"anywhere"}}>{nameBtn(x.staff_id,x.name||nm(x.staff_id))}</span>
@@ -2000,10 +2027,17 @@ function AttendanceTab(){
           </div>
           <div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.rd,marginTop:2}}><DualT a={x.inAt} pre="aliingia / in " /></div>
           <div style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,marginTop:2}}>imepita saa {hrs(el)} tangu aingie / {hrs(el)} since clock-in</div>
-          <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6}}>
-            <input type="time" aria-label="Saa ya kutoka / Out time (Tanzania)" value={fixT[x.inId]||""} onChange={e=>setFixT(p=>({...p,[x.inId]:e.target.value}))} style={{...inp,margin:0,flex:1,minWidth:0}}/>
-            <button disabled={busy} onClick={()=>fixOut(x)} style={{...pill(true,t.gold),minHeight:44,opacity:busy?.6:1,flexShrink:0}}>✓ Weka / Save</button>
-          </div>
+          {(()=>{ const u=usualH(x), uIso=new Date(new Date(x.inAt).getTime()+u*36e5).toISOString(), tm=fixT[x.inId], pv=tm?outIsoFor(x,tm):null, pvH=pv?(new Date(pv)-new Date(x.inAt))/36e5:null; return (<>
+            <button disabled={busy} onClick={()=>fixUsual(x)} style={{...pill(true,t.gold),minHeight:48,width:"100%",marginTop:8,opacity:busy?.6:1,textAlign:"center",display:"flex",alignItems:"center",justifyContent:"center",gap:8,flexWrap:"wrap"}}>⚡ Weka saa zake za kawaida / Use usual {u}h → <DualT a={uIso} pre="" align="center"/></button>
+            <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,margin:"8px 0 4px"}}>Au chagua saa / Or pick hours worked:</div>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{[4,6,8,10,12].map(h=>(<button key={h} disabled={busy} onClick={()=>setFixT(p=>({...p,[x.inId]:tzClock(new Date(new Date(x.inAt).getTime()+h*36e5).toISOString())}))} style={{...pill(false,t.gold),minHeight:44,minWidth:56,display:"inline-flex",alignItems:"center",justifyContent:"center"}}>{h}h</button>))}</div>
+            <div style={{display:"flex",gap:8,alignItems:"center",marginTop:8}}>
+              <input type="time" aria-label="Saa ya kutoka / Out time (Tanzania)" value={tm||""} onChange={e=>setFixT(p=>({...p,[x.inId]:e.target.value}))} style={{...inp,margin:0,flex:1,minWidth:0}}/>
+              <button disabled={busy||!tm} onClick={()=>fixOut(x)} style={{...pill(true,t.gold),minHeight:44,opacity:busy||!tm?.5:1,flexShrink:0}}>✓ Weka / Save</button>
+            </div>
+            {pv&&<div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,marginTop:6,color:pvH>20?t.rd:t.gr}}>= saa {hrs(pvH)} · <DualT a={pv} pre="atatoka / out "/>{pvH>20?" — ✗ zaidi ya 20 / over 20":""}</div>}
+            <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,marginTop:4}}>Saa za Tanzania (TZ). / Tanzania time.</div>
+          </>); })()}
         </div>); })}
       </Fold>); })()}
 
@@ -2707,29 +2741,37 @@ function PayReportTab({onNav}){
   const formerPaid=formerCards.reduce((a,f)=>a+f.paid,0)+otherPay.reduce((a,c)=>a+(Number(c.amount)||0),0);
   // ── text for WhatsApp / copy ──
   const issued=new Date().toLocaleDateString("en-GB",{timeZone:BIZ_TZ,day:"numeric",month:"short",year:"numeric"});
+  // WhatsApp / copy texts: short, friendly, easy to scan on a phone (Swahili first). The printed statement keeps the formal layout.
+  const clean=x=>String(x||"").replace(/\s+/g," ").trim();
+  const firstName=x=>{ const w=clean(x).split(" ")[0]||""; return w.charAt(0).toUpperCase()+w.slice(1).toLowerCase(); };
   const stmtText=c=>{
-    const L=["📄 "+(monthly?"HATI YA MALIPO / PAY STATEMENT":"MUHTASARI WA WIKI / WEEKLY SUMMARY"),"Jiko La Bibi JJJ — Goba Njia Nne, Dar es Salaam","","Mfanyakazi / Employee: "+c.s.name+(c.s.role?" ("+c.s.role+")":""),"Kipindi / Period: "+label,"","Siku / Days: "+c.days+" · Masaa / Hours: "+c.hours.toFixed(1)+(monthly?" · Pointi: "+c.points:"")];
-    if(monthly&&c.byWeek.length) c.byWeek.forEach(w=>L.push("  Wiki "+hrShort(w.ws)+" – "+hrShort(hrAdd(w.ws,6))+": "+w.hours.toFixed(1)+" h"));
-    L.push("");
-    if(monthly){ L.push("Mshahara / Salary: "+hrRm(c.salary)); if(c.bonus) L.push("Bonasi ya pointi / Points bonus: +"+hrRm(c.bonus)); c.bons.forEach(b=>L.push("Bonasi / Bonus — "+b.why+": +"+hrRm(b.amount))); L.push("JUMLA / TOTAL: "+hrRm(c.total)+" TZS"); }
-    c.pays.forEach(p=>L.push("Malipo / Paid "+p.date+": "+hrRm(p.amount)));
-    if(!monthly) c.bons.forEach(b=>L.push("Bonasi / Bonus — "+b.why+" "+b.date+": "+hrRm(b.amount)));
-    if(c.bonusPaid) L.push("Bonasi ya pointi imelipwa / Points bonus paid: "+hrRm(c.bonusPaid));
-    L.push("IMELIPWA / PAID: "+hrRm(c.paid)+" TZS"); if(monthly) L.push("BAKI / BALANCE: "+hrRm(c.left)+" TZS");
-    if(c.open) L.push("","⚠ Mara "+c.open+" hukubonyeza TOKA, masaa yanaweza kuwa pungufu. / "+c.open+" shift(s) with no clock-out, hours may be low.");
-    L.push("","Ukiona kosa lolote, tujulishe. / If you see any mistake, please tell us.");
+    const L=["Habari "+firstName(c.s.name)+" 👋",monthly?"Hesabu yako ya *"+monthName+"* ✨":"Muhtasari wako wa wiki *"+label+"* ✨",""];
+    L.push("⏱ Siku *"+c.days+"* · Masaa *"+c.hours.toFixed(1)+"*");
+    if(monthly&&c.salary>0) L.push("💰 Mshahara: "+hrRm(c.salary));
+    if(c.bonus) L.push("🏆 Bonasi ya pointi: +"+hrRm(c.bonus));
+    c.bons.forEach(b=>L.push("🎁 Bonasi ("+b.why+"): +"+hrRm(b.amount)));
+    L.push("━━━━━━━━━━");
+    if(monthly){
+      L.push("✅ Umelipwa: *"+hrRm(c.paid)+"* TZS");
+      if(c.left>0) L.push("⏳ Baki: *"+hrRm(c.left)+"* TZS");
+      else if(c.total>0) L.push("🎉 Umelipwa yote. Asante sana!");
+    } else {
+      L.push("✅ Umelipwa wiki hii: *"+hrRm(c.paid)+"* TZS");
+    }
+    if(c.open) L.push("","⚠️ Mara "+c.open+" hukubonyeza TOKA, masaa yanaweza kuwa pungufu. Tuambie tuyarekebishe.");
+    L.push("","Asante kwa kazi yako nzuri 🙏","Ukiona kosa lolote, tujibu hapa. — Jiko La Bibi JJJ");
     return L.join("\n");
   };
   const teamText=()=>{
-    const L=[(monthly?"RIPOTI YA WAFANYAKAZI — ":"RIPOTI YA WIKI — ")+label+" (Jiko La Bibi JJJ)",""];
-    cards.forEach(c=>{ L.push(c.s.name+(c.s.role?" ("+c.s.role+")":"")+": siku "+c.days+", masaa "+c.hours.toFixed(1)); L.push(monthly?"  Mshahara "+hrRm(c.salary)+(c.bonus?" + Bonasi pointi "+hrRm(c.bonus):"")+(c.extra?" + Bonasi nyingine "+hrRm(c.extra):"")+" = "+hrRm(c.total)+" · Imelipwa "+hrRm(c.paid)+" · Baki "+hrRm(c.left):"  Imelipwa "+hrRm(c.paid)+(c.extra?" (pamoja na bonasi "+hrRm(c.extra)+")":"")); });
-    L.push("",monthly?"JUMLA / TOTAL: "+hrRm(sum("total"))+" TZS · Imelipwa "+hrRm(sum("paid"))+" · Baki "+hrRm(sum("left")):"IMELIPWA WIKI HII / PAID: "+hrRm(sum("paid"))+" TZS · Masaa "+sum("hours").toFixed(1));
-    if(monthly&&(formerCards.length||otherPay.length)){
-      L.push("","WALIOONDOKA NA MALIPO MENGINE / FORMER STAFF & OTHER:");
-      formerCards.forEach(f=>L.push(f.s.name+(f.s.role?" ("+f.s.role+")":"")+": siku "+f.days+", masaa "+f.hours.toFixed(1)+" · Imelipwa "+hrRm(f.paid)));
-      otherPay.forEach(c=>L.push((c.description||"")+" ("+String(c.cost_date||"").slice(0,10)+"): "+hrRm(c.amount)));
-      L.push("Jumla walioondoka/mengine: "+hrRm(formerPaid)+" TZS","GHARAMA YOTE YA WAFANYAKAZI / ALL STAFF SPEND: "+hrRm(sum("paid")+formerPaid)+" TZS");
-    }
+    const L=["📊 *Ripoti ya Wafanyakazi — "+(monthly?monthName:label)+"*","Jiko La Bibi JJJ",""];
+    cards.forEach(c=>{
+      const st=monthly?(c.total<=0?"":(c.left>0?" · baki "+hrRm(c.left):" · amelipwa")):(c.paid>0?" · "+hrRm(c.paid):"");
+      L.push((monthly&&c.left>0?"⏳ ":"✅ ")+"*"+clean(c.s.name)+"* — masaa "+c.hours.toFixed(0)+" (siku "+c.days+")"+(c.extra+c.bonus>0?" 🎁":"")+st);
+    });
+    L.push("━━━━━━━━━━");
+    if(monthly){ L.push("💰 Jumla: *"+hrRm(sum("total"))+"*","✅ Imelipwa: *"+hrRm(sum("paid"))+"*","⏳ Baki: *"+hrRm(sum("left"))+"*"); }
+    else L.push("✅ Imelipwa wiki hii: *"+hrRm(sum("paid"))+"* TZS","⏱ Masaa yote: *"+sum("hours").toFixed(0)+"*");
+    if(monthly&&(formerCards.length||otherPay.length)) L.push("","👋 Walioondoka na malipo mengine: "+hrRm(formerPaid)+" TZS","📌 Gharama yote ya wafanyakazi: *"+hrRm(sum("paid")+formerPaid)+"* TZS");
     return L.join("\n");
   };
   async function copy(key,text){ try{ await navigator.clipboard.writeText(text); setCopied(key); setTimeout(()=>setCopied(""),2500); }catch(e){ window.prompt("Nakili / Copy:",text); } }
