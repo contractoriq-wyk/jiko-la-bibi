@@ -59,7 +59,7 @@ function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeStrin
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
-const APP_VERSION = "V4.0-129 · 27 Dec 2026, Akili snapshot gauge, profit chart & heat calendar";
+const APP_VERSION = "V4.0-130 · 27 Dec 2026, HR team charts";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -2715,6 +2715,51 @@ function HRStatement({c,month,label,monthly,issued}){
     <p style={{fontFamily:"sans-serif",fontSize:10.5,color:"#777",margin:"14px 0 0"}}>Ukiona kosa lolote, tujulishe. / If you see any mistake, please tell us.</p>
   </div>);
 }
+
+// ═══ HR VISUALS — pay mix, who is paid, hours worked, loans still owed ═══
+function HRCharts({cards,monthly,money}){
+  const {t}=useT();
+  const tint=a=>t.dim2.replace(/[\d.]+\)$/,Math.round(a*25)/100+")");
+  const sum=k=>cards.reduce((a,c)=>a+(c[k]||0),0);
+  const lbl={fontFamily:"sans-serif",fontSize:10,fontWeight:800,letterSpacing:"1px",color:t.dim2,margin:"14px 0 6px"};
+  const nm=c=>String(c.s.name||"").replace(/\s+/g," ").trim().split(" ")[0];
+  const row=(key,name,pctW,color,right,sub)=><div key={key} style={{marginBottom:8}}>
+    <div style={{display:"flex",justifyContent:"space-between",gap:8,fontFamily:"sans-serif",fontSize:11.5,fontWeight:700,color:t.text,marginBottom:3}}><span style={{minWidth:0,overflowWrap:"anywhere"}}>{name}</span><span style={{flexShrink:0,color:t.dim}}>{right}</span></div>
+    <div style={{height:9,borderRadius:5,background:tint(.5),overflow:"hidden"}}>{typeof pctW==="number"?<div style={{width:Math.max(2,pctW)+"%",height:"100%",borderRadius:5,background:color}}/>:pctW}</div>
+    {sub&&<div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim2,marginTop:2}}>{sub}</div>}</div>;
+  const hrs=cards.filter(c=>c.hours>0).sort((a,b)=>b.hours-a.hours);
+  const hMax=Math.max(1,...hrs.map(c=>c.hours));
+  const pay=monthly?cards.filter(c=>c.net>0||c.paid>0).sort((a,b)=>b.net-a.net):[];
+  const pMax=Math.max(1,...pay.map(c=>Math.max(c.net,c.paid)));
+  const loansOwed=monthly?cards.filter(c=>c.loanLeft>0).sort((a,b)=>b.loanLeft-a.loanLeft):[];
+  const lMax=Math.max(1,...loansOwed.map(c=>c.loanLeft));
+  const mixParts=monthly?[["Mshahara / Salary",sum("salary"),t.gold],["Bonasi ya pointi / Points bonus",sum("bonus"),t.gr],["Bonasi nyingine / Other bonuses",sum("extra"),t.bl]].filter(x=>x[1]>0):[];
+  const mixTot=mixParts.reduce((a,x)=>a+x[1],0);
+  if(!hrs.length&&!pay.length&&!loansOwed.length) return null;
+  return <Card fold={"hr-viz"} style={{padding:"12px 14px",marginBottom:12,border:"1px solid "+t.gold+"44"}}>
+    <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,letterSpacing:"1.3px",color:t.gold}}>📊 PICHA YA TIMU / TEAM AT A GLANCE</div>
+    {mixParts.length>0&&<>
+      <div style={lbl}>MALIPO YANAVYOGAWANYIKA / WHERE THE PAY COMES FROM</div>
+      <div style={{display:"flex",height:14,borderRadius:7,overflow:"hidden"}}>{mixParts.map(([k,v,c])=><div key={k} style={{width:(v/mixTot*100)+"%",background:c}}/>)}</div>
+      <div style={{display:"flex",flexWrap:"wrap",gap:"4px 14px",marginTop:7}}>{mixParts.map(([k,v,c])=><span key={k} style={{fontFamily:"sans-serif",fontSize:11,color:t.text}}><i style={{display:"inline-block",width:9,height:9,borderRadius:3,background:c,marginRight:5}}/>{k}: <b>{money(v)}</b> · {Math.round(v/mixTot*100)}%</span>)}</div>
+      {sum("ded")>0&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,marginTop:5}}>💳 Makato ya mikopo / Loan deductions: <b>−{money(sum("ded"))}</b></div>}
+    </>}
+    {pay.length>0&&<>
+      <div style={lbl}>NANI AMELIPWA / WHO HAS BEEN PAID <span style={{fontWeight:600}}>(kijani / green = imelipwa, nyekundu / red = imebaki)</span></div>
+      {pay.map(c=>{ const paid=Math.min(c.paid,c.net), left=Math.max(0,c.net-c.paid);
+        return row("p"+c.s.id,nm(c),<div style={{display:"flex",height:"100%",width:(Math.max(c.net,c.paid)/pMax*100)+"%"}}><div style={{width:(c.net>0?paid/Math.max(c.net,c.paid)*100:100)+"%",background:t.gr}}/><div style={{flex:1,background:t.rd}}/></div>,t.gr,left>0?"Imebaki "+money(left):"✓ "+money(c.paid),(c.paid>c.net&&c.net>0?"Amelipwa zaidi kwa "+money(c.paid-c.net)+" / Paid "+money(c.paid-c.net)+" extra":null)); })}
+    </>}
+    {hrs.length>0&&<>
+      <div style={lbl}>MASAA ALIYOFANYA KAZI / HOURS WORKED</div>
+      {hrs.map((c,i)=>row("h"+c.s.id,(i===0?"🏆 ":"")+nm(c),c.hours/hMax*100,i===0?"linear-gradient(90deg,"+t.gold+","+t.gr+")":"linear-gradient(90deg,"+t.gold+"cc,"+t.gold+"66)",c.hours.toFixed(1)+" h",c.days+" siku / days · wastani / avg "+(c.days?(c.hours/c.days).toFixed(1):"0")+" h"))}
+    </>}
+    {loansOwed.length>0&&<>
+      <div style={lbl}>MIKOPO BADO INADAIWA / LOANS STILL OWED</div>
+      {loansOwed.map(c=>row("l"+c.s.id,nm(c),c.loanLeft/lMax*100,t.rd,money(c.loanLeft)))}
+    </>}
+  </Card>;
+}
+
 function PayReportTab({onNav}){
   const {t}=useT();
   const {staff,allCosts,fetchRange,recordCost,updateCost}=useAdmin();
@@ -3020,6 +3065,7 @@ function PayReportTab({onNav}){
           {monthly&&sum("ded")>0&&<div style={{textAlign:"center",fontFamily:"sans-serif",fontSize:11.5,color:t.text,marginTop:8}}>💳 Makato ya mikopo / Loan deductions: <b>−{money(sum("ded"))}</b> · Salio la mikopo / Loans still owed: <b style={{color:t.rd}}>{money(sum("loanLeft"))}</b></div>}
           <div style={{textAlign:"center",fontFamily:"sans-serif",fontSize:10,color:t.dim2,marginTop:6}}>TZS{monthly?" · masaa "+sum("hours").toFixed(1)+" · wafanyakazi "+cards.length:" · wafanyakazi "+cards.length}</div>
         </Card>
+        <HRCharts cards={cards} monthly={monthly} money={money}/>
         <div style={{display:"flex",gap:8,flexWrap:"wrap",margin:"0 0 12px"}}>
           <button type="button" onClick={()=>setDoc({kind:"team"})} style={solid(t.gold,t.onGold)}>🖨 Ripoti ya timu / Team report</button>
           <button type="button" onClick={()=>copy("team",teamText())} style={ghost}>{copied==="team"?"✓ Imenakiliwa / Copied":"📋 Nakili / Copy"}</button>
