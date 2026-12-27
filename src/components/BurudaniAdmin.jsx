@@ -3,6 +3,8 @@ import { supabase } from "../lib/supabase";
 import { useFunCfg, setFunCfg } from "../lib/funCfg";
 
 const TZ = "Africa/Dar_es_Salaam";
+// The deployed function's web address ends with a dash ("fixtures-sync-"): Supabase cannot rename it, so the app calls it by that exact name.
+const FX_FN = "fixtures-sync-";
 const KINDS = { sports: "⚽ Watu wazima: Michezo / Adults: Sports", other: "🎉 Watu wazima: Nyingine / Adults: Other", kids: "🎈 Watoto / Kids" };
 // <input type=datetime-local> has no time zone: we always mean Tanzania time (UTC+3, no daylight saving).
 const toInput = (iso) => {
@@ -60,7 +62,7 @@ export default function BurudaniAdmin({ t }) {
   const [fxMsg, setFxMsg] = useState("");
   // The function answers with a JSON body even on an error status (400 no_key / 502 feed down): read it so the owner sees the real reason.
   const fxCall = async (action) => {
-    const { data, error } = await supabase.functions.invoke("fixtures-sync", { body: { action } });
+    const { data, error } = await supabase.functions.invoke(FX_FN, { body: { action } });
     if (!error) return data || {};
     try { const b = await error.context.json(); return b || { ok: false, error: "call" }; } catch { return { ok: false, error: "call" }; }
   };
