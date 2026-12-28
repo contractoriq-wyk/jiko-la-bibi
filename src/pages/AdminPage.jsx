@@ -60,7 +60,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-141 · 27 Dec 2026, Monthly forecast & financial early warnings";
+const APP_VERSION = "V4.0-142 · 27 Dec 2026, Stock intelligence & waste control";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -5321,7 +5321,6 @@ function AkiliTab() {
   const [akiliRange,setAkiliRange]=useState("30days");
   const [topItemsN,setTopItemsN]=useState(10);
   const [slowN,setSlowN]=useState(6);
-  const [stockN,setStockN]=useState(10);
   const [advisorN,setAdvisorN]=useState(3);
   const [akiliCustomStart,setAkiliCustomStart]=useState(today());
   const [akiliCustomEnd,setAkiliCustomEnd]=useState(today());
@@ -5453,20 +5452,10 @@ function AkiliTab() {
   },[costMap,gross,costs,staff,compassTarget]);
   const health=Math.min(100,Math.max(0,50+(margin/100*30)+(itemStats.length>5?10:0)+(gross>500000?10:0)));
   const hc=health>=70?t.gr:health>=40?t.gold:t.rd;
-  // Low-stock prediction: sales velocity per item over last 14 days
-  const stockPredictions = useMemo(()=>{
-    const s14 = allSales.filter(s=>s.sale_date>=dateStrET(new Date(Date.now()-14*86400000)));
-    const velo = {};
-    s14.forEach(s=>{
-      if(!velo[s.item_id]) velo[s.item_id]={name:s.item_name,qty:0,days:new Set()};
-      velo[s.item_id].qty+=s.quantity;
-      velo[s.item_id].days.add(s.sale_date);
-    });
-    return Object.entries(velo).map(([id,v])=>{
-      const perDay = v.qty/14; // average over full 14-day window (accounts for gaps)
-      return {id,name:v.name,perDay,qty14:v.qty};
-    }).filter(p=>p.perDay>0).sort((a,b)=>b.perDay-a.perDay);
-  },[allSales]);
+  // Stock cover uses a consistent completed, paged 30-day window independent of selected finance period.
+  const stockEnd=hrAdd(today(),-1),stockStart=hrAdd(stockEnd,-29);
+  const stockHistory=useFinanceRows(stockStart,stockEnd,true);
+  const stockPlan=useMemo(()=>stockIntelligence142(productCatalog140(customItems,menuEdits),stockQty,stock,itemCosts,stockHistory.sales,today(),stockHistory.ready),[customItems,menuEdits,stockQty,stock,itemCosts,stockHistory.sales,stockHistory.ready]);
 
   // Best day/hour analysis — uses created_at timestamps from last 30 days
   const dayHourAnalysis = useMemo(()=>{
@@ -5543,12 +5532,12 @@ function AkiliTab() {
 
   // Shared Stock Forecast list — hoisted here so both the live UI and the Picha Kamili
   // export use the exact same filtered list (was previously computed separately in each).
-  const stockList = useMemo(()=>stockPredictions.filter(p=>stockQty[p.id]>0),[stockPredictions,stockQty]);
+  const stockList = useMemo(()=>!presenterMode&&synced&&stockHistory.ready?stockPlan.rows.filter(r=>r.cover!==null).map(r=>({...r,perDay:r.velocity})):[],[stockPlan,presenterMode,synced,stockHistory.ready]);
 
   // Resolved "how many to show" counts for each ranked list, driven by the CountSelector controls.
   const topItemsShown = topItemsN==="All" ? itemsView.length : Math.min(topItemsN,itemsView.length);
   const slowShown = slowN==="All" ? slowMoving.length : Math.min(slowN,slowMoving.length);
-  const stockShown = stockN==="All" ? stockList.length : Math.min(stockN,stockList.length);
+  const stockShown = Math.min(10,stockList.length);
   const advisorShown = marginAdvice ? (advisorN==="All" ? marginAdvice.top.length : Math.min(advisorN,marginAdvice.top.length)) : 0;
 
   // Revenue trend line, following whichever period is selected in Analysis Period —
@@ -5662,7 +5651,7 @@ function AkiliTab() {
     if(slowMoving.length>0){
       lines.push(``,`⚠️ Bidhaa Zisizouzwa / Slow-Moving: ${slowMoving.length} bidhaa`);
     }
-    const lowStock = stockPredictions.filter(p=>stockQty[p.id]>0 && (stockQty[p.id]/p.perDay)<5);
+    const lowStock = !presenterMode&&synced&&stockHistory.ready?stockPlan.rows.filter(r=>["zero","urgent","low"].includes(r.status)):[];
     if(lowStock.length>0){
       lines.push(`📦 Stoki Inayoisha / Low Stock: ${lowStock.length} bidhaa`);
     }
@@ -5861,18 +5850,18 @@ function AkiliTab() {
       // Stock Forecast — was missing from this export entirely; mirrors the live Utabiri wa Stoki card
       if(stockList.length>0){
         ctx.fillStyle = "#0B1F45"; ctx.font="bold 15px Arial"; ctx.textAlign="left";
-        ctx.fillText("\ud83d\udce6 Utabiri wa Stoki / Stock Forecast", PAD, y);
+        ctx.fillText("\ud83d\udce6 Stoo (siku 30 kamili) / Stock cover (30 complete days)", PAD, y);
         y += 22;
         stockList.slice(0,stockShown).forEach(p=>{
-          const qty = stockQty[p.id]||0;
-          const daysLeft = p.perDay>0 ? qty/p.perDay : 99;
+          const qty = p.qty;
+          const daysLeft = p.cover;
           const color = daysLeft<2 ? "#C62828" : daysLeft<5 ? "#B8860B" : "#1B7A20";
           ctx.fillStyle = "rgba(11,31,69,0.85)"; ctx.font="bold 12px Arial"; ctx.textAlign="left";
           ctx.fillText(p.name, PAD, y);
           ctx.fillStyle = "rgba(11,31,69,0.5)"; ctx.font="10px Arial";
           ctx.fillText(qty+" units left \u00b7 "+p.perDay.toFixed(1)+"/siku wastani", PAD, y+15);
           ctx.fillStyle = color; ctx.font="bold 14px Georgia, serif"; ctx.textAlign="right";
-          ctx.fillText(daysLeft>=99?"\u2014":daysLeft.toFixed(1)+" siku", W-PAD, y+6);
+          ctx.fillText(daysLeft.toFixed(1)+" siku", W-PAD, y+6);
           y += 40;
         });
         y += 10;
@@ -6215,33 +6204,7 @@ function AkiliTab() {
           <span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>{trendData[trendData.length-1]?.label}</span>
         </div>
       </Card>
-      {stockList.length>0 && <Card fold={"ak-stock"} foldDef={false} style={{padding:"1rem"}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:4}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
-            <IconBadge emoji="📦" color={t.bl}/>
-            <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Utabiri wa Stoki / Stock Forecast</p>
-          </div>
-          {stockList.length>5 && <CountSelector value={stockN} onChange={setStockN} total={stockList.length}/>}
-        </div>
-        {stockList.slice(0,stockShown).map(p=>{
-          const qty = stockQty[p.id]||0;
-          const daysLeft = p.perDay>0 ? qty/p.perDay : 99;
-          const urgent = daysLeft<2, warn = daysLeft>=2&&daysLeft<5;
-          const color = urgent?t.rd:warn?t.gold:t.gr;
-          return (
-            <div key={p.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderBottom:"1px solid "+t.border}}>
-              <div style={{flex:1,minWidth:0}}>
-                <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text}}>{p.name}</div>
-                <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,marginTop:1}}>{qty} units left · {p.perDay.toFixed(1)}/siku wastani</div>
-              </div>
-              <div style={{textAlign:"right",flexShrink:0}}>
-                <div style={{fontFamily:"Georgia,serif",fontSize:15,fontWeight:900,color}}>{daysLeft>=99?"—":daysLeft.toFixed(1)}</div>
-                <div style={{fontFamily:"sans-serif",fontSize:8,color,textTransform:"uppercase",fontWeight:700}}>siku/days</div>
-              </div>
-            </div>
-          );
-        })}
-      </Card>}
+      <StockIntelligencePanel142 data={stockPlan} status={stockHistory.error?"error":stockHistory.ready&&synced?"ok":"loading"} onRetry={stockHistory.reload}/>
       {dayHourAnalysis.bestDay && <Card fold={"ak-dayhour"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}><IconBadge emoji="🕐" color={t.bl}/><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Siku na Saa Bora / Best Day &amp; Hour ({rangeStart}–{rangeEnd})</p></div>
         <div style={{display:"flex",gap:10,marginBottom:14}}>
@@ -6506,6 +6469,116 @@ function AkiliTab() {
 // No stock movement ledger exists: these numbers are planning estimates, never physical stock guarantees.
 const INV_LOW=5, INV_COVER_DAYS=7, INV_WINDOW=30;
 const invNum=v=>v!==undefined&&v!==null&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
+// V142: read-only stock intelligence. Sales do not constitute a stock movement ledger.
+function stockIntelligence142(catalog,stockQty,stock,itemCosts,sales,asOf=today(),ready=true){
+  const end=hrAdd(asOf,-1),start=hrAdd(end,-29);
+  const S=ready?(sales||[]).filter(r=>r.sale_date>=start&&r.sale_date<=end):[];
+  const days=new Set(S.filter(r=>r.item_id&&productNumber140(r.quantity)>0&&productNumber140(r.total_price)>=0&&productNumber140(r.total_price)!==null).map(r=>r.sale_date)).size;
+  const history=new Map();
+  for(const r of S){
+    if(!r.item_id)continue;
+    const x=history.get(r.item_id)||{sold:0,days:new Set(),invalid:false,records:0};
+    const n=productNumber140(r.quantity),v=productNumber140(r.total_price);
+    x.records++;
+    // Refunds may not physically replenish stock; do not guess. Verify fractional/mixed units.
+    if(n===null||!Number.isSafeInteger(n)||n<=0||v===null||v<0)x.invalid=true;
+    else{x.sold+=n;x.days.add(r.sale_date);}
+    history.set(r.item_id,x);
+  }
+  const rows=(catalog||[]).filter(c=>!c.hidden&&c.packaged&&!c.mixed).map(c=>{
+    const q=invNum(stockQty[c.id]),qty=q!==null&&Number.isSafeInteger(q)?q:null,unitCost=invNum(itemCosts[c.id]),cost=unitCost>0?unitCost:null;
+    const h=history.get(c.id)||{sold:0,days:new Set(),invalid:false,records:0},unavailable=!!stock[c.id],conflict=unavailable&&qty>0;
+    const historyOK=ready&&days>=7&&start>=BUSINESS_START_DATE,velocity=historyOK&&!h.invalid&&h.days.size>=3&&h.sold>0?h.sold/30:null;
+    const cover=velocity!==null&&qty!==null&&!conflict?qty/velocity:null;
+    const reorder=cover!==null?Math.max(0,Math.ceil(velocity*7-qty)):null;
+    const slow=historyOK&&!h.invalid&&h.records===0&&qty>0;
+    const status=conflict?"conflict":qty===null?"unknown":qty===0?"zero":h.invalid?"review":cover!==null&&cover<2?"urgent":cover!==null&&cover<7?"low":slow?"slow":unavailable?"unavailable":velocity===null?"sample":"ok";
+    return {...c,qty,cost,unavailable,conflict,sold:ready&&!h.invalid?h.sold:null,saleDays:h.days.size,invalid:h.invalid,velocity,cover,reorder,slow,status,orderValue:reorder!==null&&cost!==null?reorder*cost:null,stockValue:qty!==null&&cost!==null?qty*cost:null};
+  }).sort((a,b)=>["conflict","zero","urgent","low","unknown","review","unavailable","slow","sample","ok"].indexOf(a.status)-["conflict","zero","urgent","low","unknown","review","unavailable","slow","sample","ok"].indexOf(b.status)||(a.cover??Infinity)-(b.cover??Infinity)||a.name.localeCompare(b.name));
+  const orders=rows.filter(r=>r.reorder>0);
+  return {start,end,days,ready,rows,known:rows.filter(r=>r.qty!==null).length,shortages:rows.filter(r=>["zero","urgent","low"].includes(r.status)).length,conflicts:rows.filter(r=>r.conflict).length,unknown:rows.filter(r=>r.qty===null).length,slow:rows.filter(r=>r.slow).length,orders:orders.length,pricedOrders:orders.filter(r=>r.orderValue!==null).length,orderValue:orders.reduce((n,r)=>n+(r.orderValue??0),0)};
+}
+function stockAdvisor142(d){
+  const compact=r=>({name:r.name,status:r.status,count:r.qty,estDays:r.cover,reorderUnits:r.reorder,estimatedPurchaseValue:r.orderValue});
+  return {start:d.start,end:d.end,recordedSalesDays:d.days,eligibleItems:d.rows.length,countedItems:d.known,shortages:d.shortages,conflicts:d.conflicts,unknownCounts:d.unknown,slow:d.slow,orders:d.orders,pricedOrders:d.pricedOrders,estimatedPricedOrders:d.orderValue,alerts:d.rows.filter(r=>!["ok","sample"].includes(r.status)).slice(0,6).map(compact),
+    definition:"Recorded count snapshot, packaged single-unit drinks only, last 30 completed Tanzania calendar days, unrecorded days treated as zero, 7 recorded business sales days and 3 product sales days minimum. Refund/fractional/invalid records or availability-count conflicts withhold reorder estimate. Verify actual counts and unit compatibility. No receipt, movement, ingredient or waste ledger: alerts are not evidence of loss or theft. Estimated purchase value uses current unit costs, not expenses."};
+}
+function stockReconcile142(input,unitCost=null){
+  const keys=["opening","received","sold","waste","other","closing"];
+  const nums=keys.map(k=>/^\d{1,8}$/.test(String(input[k]??""))?Number(input[k]):null);
+  if(nums.some(n=>n===null))return null;
+  const [opening,received,sold,waste,other,closing]=nums,expected=opening+received-sold-waste-other;
+  if(expected<0)return {invalid:true};
+  const difference=closing-expected,c=invNum(unitCost),known=c!==null&&c>0;
+  return {expected,difference,waste,wasteValue:known?waste*c:null,differenceValue:known?difference*c:null,invalid:false};
+}
+const STOCK_STATUS_142={conflict:"Hali na idadi hazilingani / Count-status mismatch",zero:"Idadi ni sifuri / Zero recorded count",urgent:"Chini ya siku 2 / Under 2 days",low:"Chini ya siku 7 / Under 7 days",unknown:"Idadi haijulikani / Count unknown",review:"Hakiki marejesho au vipimo / Check refunds or units",unavailable:"Haipatikani / Marked unavailable",slow:"Hakuna mauzo / No recorded sales",sample:"Sampuli ndogo / Limited history",ok:"Siku 7 au zaidi / 7+ days"};
+function StockIntelligencePanel142({data,status="ok",onRetry,compact=false}){
+  const {t,presenterMode}=useT();
+  const [filter,setFilter]=useState("action"),[limit,setLimit]=useState(5);
+  if(presenterMode)return null;
+  const box={background:t.cardBg,border:"1px solid "+t.border,borderRadius:15,padding:12,margin:"10px 0",minWidth:0,fontFamily:"system-ui,sans-serif",color:t.text};
+  const sub={fontSize:11,color:t.dim,lineHeight:1.45,margin:"6px 0"};
+  const title=<b style={{fontSize:15,color:t.gold}}>Akili ya stoo / Stock intelligence</b>;
+  if(status!=="ok"||!data)return <section style={box}>{title}<p style={sub}>{status==="error"?"Historia haipatikani / History unavailable":"Inapakia / Loading"}</p>{status==="error"&&onRetry&&<button onClick={onRetry}>Jaribu tena / Retry</button>}</section>;
+  const d=data,m=n=>Number.isFinite(n)?fmt(Math.round(n)):"—",count=n=>n===null?"—":n;
+  const kpi=(l,v,color)=><div style={{background:t.bg3,borderRadius:10,padding:9,minWidth:0}}><div style={{fontSize:10.5,color:t.dim}}>{l}</div><b style={{display:"block",fontSize:22,color,overflowWrap:"anywhere"}}>{v}</b></div>;
+  const opts=[["action","Kagua / Review"],["order","Nunua / Reorder"],["slow","Mauzo sifuri / No sales"],["all","Zote / All"]];
+  const filtered=d.rows.filter(r=>filter==="all"||filter==="order"&&r.reorder>0||filter==="slow"&&r.slow||filter==="action"&&!["ok","sample"].includes(r.status));
+  return <section style={box} aria-label="Akili ya stoo / Stock intelligence">
+    {title}<p style={sub}>{d.start} – {d.end} · Siku 30 kamili / 30 complete days · {d.days}/30 siku zenye mauzo / sales days. Vinywaji vya vipande sawa tu / Compatible packaged drinks only.</p>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
+      {kpi("Stoo inayohitaji ukaguzi / Shortage alerts",d.shortages,t.rd)}{kpi("Hali haitoshei / Count-status mismatch",d.conflicts,t.gold)}
+      {kpi("Idadi haijulikani / Unknown counts",d.unknown,t.bl)}{kpi("Hakuna mauzo / No recorded sales",d.slow,t.pu)}
+    </div>
+    <div style={{display:"flex",justifyContent:"space-between",gap:6,fontSize:11,marginTop:9}}><span>Idadi iliyowekwa / Recorded count coverage</span><b>{d.known}/{d.rows.length}</b></div>
+    <div role="progressbar" aria-label="Recorded count coverage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={d.rows.length?Math.round(d.known/d.rows.length*100):0} style={{height:7,borderRadius:4,background:t.bg3,overflow:"hidden",margin:"4px 0 8px"}}><div style={{height:"100%",width:(d.rows.length?d.known/d.rows.length*100:0)+"%",background:t.bl}}/></div>
+    {d.days<7&&<p style={sub}>Sampuli haitoshi; hakuna utabiri wa ununuzi / Too few recorded sales days; no reorder projection.</p>}
+    <div style={{background:t.bg3,borderRadius:10,padding:9,margin:"8px 0"}}>
+      <div style={{fontSize:11}}>Ununuzi wa siku 7 (makadirio) / Estimated 7-day purchase</div>
+      <b style={{fontSize:19,color:t.gold,overflowWrap:"anywhere"}}>{d.pricedOrders?m(d.orderValue):"—"}</b>
+      <div style={sub}>{d.orders} bidhaa / items · {d.pricedOrders} zenye gharama / priced. Si Gharama iliyolipwa / Not recorded expense.</div>
+    </div>
+    <div role="group" aria-label="Chuja stoo / Stock filters" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}>{opts.map(([k,l])=><button key={k} aria-pressed={filter===k} onClick={()=>{setFilter(k);setLimit(5)}} style={{minHeight:42,minWidth:0,padding:5,borderRadius:9,border:"1px solid "+(filter===k?t.gold:t.border),background:filter===k?t.bg3:"transparent",color:filter===k?t.gold:t.text,fontWeight:750,fontSize:11}}>{l}</button>)}</div>
+    {!filtered.length&&<p style={sub}>Hakuna bidhaa zinazolingana / No matching products.</p>}
+    {filtered.slice(0,compact?Math.min(limit,5):limit).map(r=>{
+      const c=["zero","urgent","conflict"].includes(r.status)?t.rd:r.status==="ok"?t.gr:t.gold;
+      return <article key={r.id} style={{borderTop:"1px solid "+t.border,padding:"8px 0",marginTop:4,minWidth:0}}>
+        <div style={{display:"flex",alignItems:"start",justifyContent:"space-between",gap:6}}><div style={{minWidth:0,overflowWrap:"anywhere"}}><b style={{fontSize:12.5}}>{r.name}</b><div style={{fontSize:10.5,color:c}}>{STOCK_STATUS_142[r.status]}</div></div><b style={{fontSize:13,overflowWrap:"anywhere",minWidth:0}}>{count(r.qty)} <span style={{fontSize:10,color:t.dim}}>vipande / units</span></b></div>
+        {r.cover!==null&&<><div style={{display:"flex",justifyContent:"space-between",gap:5,fontSize:11,marginTop:5}}><span>Siku za stoo / Est. cover</span><b>{r.cover.toFixed(1)}</b></div><div style={{height:7,background:t.bg3,borderRadius:5,overflow:"hidden",margin:"4px 0"}}><div style={{height:"100%",background:c,width:Math.min(100,r.cover/7*100)+"%"}}/></div></>}
+        {r.reorder>0&&<div style={{fontSize:11,color:t.gold}}>Pendekezo / Reorder: <b>{r.reorder} vipande / units</b> · {m(r.orderValue)}</div>}
+        {r.invalid&&<p style={sub}>Hakiki rekodi kabla ya kuagiza / Verify sales records before ordering.</p>}
+      </article>;
+    })}
+    {!compact&&filtered.length>limit&&<button onClick={()=>setLimit(v=>v+10)} style={{width:"100%",minHeight:42,borderRadius:8,border:"1px solid "+t.border,background:t.bg3,color:t.text}}>Zaidi / More ({filtered.length-limit})</button>}
+    <p style={sub}>Kasi = mauzo ÷ siku 30 za kalenda; siku bila rekodi = 0. Angalau siku 7 za mauzo na 3 za bidhaa. / Sales pace = units ÷ 30 calendar days; missing dates = 0. At least 7 business sales days and 3 product sales days. Thibitisha vipimo na stoo halisi / Verify unit compatibility and physical stock. Si ushahidi wa upotevu / Not evidence of loss.</p>
+  </section>;
+}
+function StockReconciliation142({data}){
+  const {t,presenterMode}=useT();
+  const [id,setId]=useState(""),[draft,setDraft]=useState({}),[day,setDay]=useState("");
+  if(presenterMode)return null;
+  const item=data?.rows.find(r=>r.id===id),result=item&&day>=BUSINESS_START_DATE&&day<=data.end?stockReconcile142(draft,item.cost):null;
+  const sub={fontSize:11,color:t.dim,lineHeight:1.45};
+  const field={width:"100%",minWidth:0,boxSizing:"border-box",minHeight:42,borderRadius:8,border:"1px solid "+t.border,padding:7,background:t.inputBg,color:t.inputColor,fontSize:12};
+  const labels=[["opening","Idadi ya mwanzo / Opening count"],["received","Zilizopokelewa / Received"],["sold","Zilizouzwa halisi / Physically sold"],["waste","Zilizoharibika / Recorded waste"],["other","Zilizotoka nyingine / Other out"],["closing","Idadi ya mwisho halisi / Physical closing count"]];
+  return <section style={{padding:12,margin:"10px 0",borderRadius:15,border:"1px solid "+t.border,background:t.cardBg,color:t.text,fontFamily:"system-ui,sans-serif",minWidth:0}} aria-label="Ukaguzi wa upotevu / Waste and count check">
+    <b style={{fontSize:15,color:t.gold}}>Ukaguzi wa upotevu / Waste & count check</b>
+    <p style={sub}>Karatasi ya ukaguzi wa siku moja; haihifadhiwi wala kubadili stoo au Faida. / One-day worksheet; not saved and does not change stock or profit. Jaza idadi halisi; marejesho, zawadi na uhamisho lazima zilinganishwe kwa vipimo sawa. / Confirm physical movements in matching units; returned units that re-enter stock count as received, gifts/transfers out as other out.</p>
+    <label style={{fontSize:11,display:"block"}}>Bidhaa / Product<select value={id} onChange={e=>{setId(e.target.value);setDraft({})}} style={field}><option value="">Chagua / Choose</option>{(data?.rows||[]).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+    {item&&<><label style={{fontSize:11,display:"block",marginTop:7}}>Tarehe / Date<input type="date" max={data.end} min={BUSINESS_START_DATE} value={day} onChange={e=>{setDay(e.target.value);setDraft({})}} style={field}/></label>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:7,marginTop:8}}>{labels.map(([k,l])=><label key={k} style={{fontSize:11,minWidth:0,overflowWrap:"anywhere"}}>{l}<input inputMode="numeric" maxLength={8} value={draft[k]??""} placeholder="0" onChange={e=>setDraft(v=>({...v,[k]:e.target.value}))} style={field}/></label>)}</div>
+    {!result?<p style={sub}>Chagua tarehe iliyokamilika, jaza kila idadi (0 ikiwa hakuna). / Select completed date and enter each count, including zero.</p>:result.invalid?<p style={{...sub,color:t.rd}}>Idadi inayotakiwa haiwezi kuwa hasi / Expected stock cannot be negative. Check inputs.</p>:<div style={{background:t.bg3,borderRadius:10,padding:9,marginTop:9}}>
+      <div style={{fontSize:11}}>Idadi inayotarajiwa / Expected closing: <b>{result.expected}</b></div>
+      <div style={{fontSize:11,marginTop:4}}>Tofauti ya idadi / Count difference: <b style={{fontSize:18,color:result.difference===0?t.gr:t.rd}}>{result.difference>0?"+":""}{result.difference}</b></div>
+      <div style={{fontSize:11,marginTop:4}}>Upotevu uliowekwa / Entered waste: <b>{result.waste} · {result.wasteValue===null?"—":fmt(result.wasteValue)}</b></div>
+      <div style={{fontSize:11,marginTop:4}}>Thamani ya tofauti / Estimated count difference value: <b>{result.differenceValue===null?"—":fmt(result.differenceValue)}</b></div>
+      <p style={sub}>{result.difference===0?"Idadi zinalingana / Counts reconcile":"Kagua tofauti; si ushahidi wa wizi / Investigate discrepancy; not proof of theft."} Thamani hutumia gharama ya sasa, si gharama mpya / Value uses current unit cost, not a new expense.</p>
+    </div>}
+    <button type="button" onClick={()=>setDraft({})} style={{width:"100%",minHeight:42,marginTop:7,borderRadius:8,border:"1px solid "+t.border,background:t.bg3,color:t.text}}>Futa fomu / Clear worksheet</button></>}
+  </section>;
+}
+
 function inventoryIntelligence({catalog,stockQty,stock,itemCosts,sales,ready}){
   const history=new Map();
   for(const r of sales){
@@ -6515,13 +6588,12 @@ function inventoryIntelligence({catalog,stockQty,stock,itemCosts,sales,ready}){
     x.sold+=qty;x.revenue+=amount;x.records++;history.set(id,x);
   }
   const hasHistory=ready&&history.size>0;
+  const stockPlan=new Map(stockIntelligence142(catalog,stockQty,stock,itemCosts,sales,today(),ready).rows.map(r=>[r.id,r]));
   const productRows=new Map(productIntelligence140(sales,itemCosts,catalog,stock,stockQty).rows.map(r=>[r.id,r]));
   const rows=catalog.map(c=>{
     const qty=invNum(stockQty[c.id]), cost=invNum(itemCosts[c.id]), unavailable=!!stock[c.id];
-    const h=history.get(c.id)||{sold:0,revenue:0,records:0};
-    const average=hasHistory&&c.packaged?h.sold/INV_WINDOW:null;
-    const cover=average>0&&qty!==null?qty/average:null;
-    const order=cover!==null&&cover<INV_COVER_DAYS?Math.max(0,Math.ceil(average*INV_COVER_DAYS-qty)):null;
+    const plan=stockPlan.get(c.id);
+    const cover=plan?.cover??null, order=plan?.reorder??null;
     // For variable-size meals and bottle/shot sales there is no reliable one-to-one quantity/cost conversion.
     const stockValue=qty!==null&&cost!==null&&!c.mixed?qty*cost:null;
     const p=productRows.get(c.id);
@@ -6529,7 +6601,7 @@ function inventoryIntelligence({catalog,stockQty,stock,itemCosts,sales,ready}){
     const unitGap=c.price!==null&&cost!==null&&cost>0&&!c.mixed?c.price-cost:null;
     return {...c,qty,cost,unavailable,sold:hasHistory?(p?.qty??0):null,recordedRevenue:hasHistory?(p?.rev??0):null,stockValue,contribution,unitGap,cover,order,
       low:qty!==null&&qty<=INV_LOW,conflict:unavailable&&qty!==null&&qty>0,
-      slow:hasHistory&&c.packaged&&qty>0&&h.sold===0};
+      slow:!!plan?.slow};
   });
   return {
     rows,known:rows.filter(r=>r.qty!==null).length,
@@ -6567,6 +6639,7 @@ function InventoryIntelligencePanel(){
   },[customItems,menuEdits,prices]);
   const data=useMemo(()=>inventoryIntelligence({catalog,stockQty,stock,itemCosts,sales:history.sales,ready:history.ready}),[catalog,stockQty,stock,itemCosts,history.sales,history.ready]);
   const products=useMemo(()=>productIntelligence140(history.sales,itemCosts,productCatalog140(customItems,menuEdits),stock,stockQty),[history.sales,itemCosts,customItems,menuEdits,stock,stockQty]);
+  const stockPlan=useMemo(()=>stockIntelligence142(catalog,stockQty,stock,itemCosts,history.sales,today(),history.ready),[catalog,stockQty,stock,itemCosts,history.sales,history.ready]);
   const readyStock=synced===true||data.known>0;
   const groups=[["Chakula / Food",r=>r.kind==="food"],["Vinywaji / Drinks",r=>r.kind!=="food"]].map(([label,match])=>{const all=data.rows.filter(r=>match(r)&&r.sold>0),known=all.filter(r=>r.contribution!==null);return {label,total:all.length,known:known.length,contribution:known.reduce((n,r)=>n+r.contribution,0),revenue:known.reduce((n,r)=>n+(r.recordedRevenue||0),0)};});
   const money=n=>n===null?"—":presenterMode?"TZS •••":fmt(n);
@@ -6617,6 +6690,8 @@ function InventoryIntelligencePanel(){
         <span style={{fontSize:10,color:"#D3DDEA"}}>Gharama / Cost coverage</span>
       </div>
     </div>
+    <StockIntelligencePanel142 data={stockPlan} status={history.error?"error":history.ready&&synced?"ok":"loading"} onRetry={history.reload}/>
+    {history.ready&&synced&&<StockReconciliation142 data={stockPlan}/>}
     <ProductIntelligence140 data={products} ready={history.ready&&synced} loading={history.loading} error={history.error} start={start} end={end}/>
     <Card style={{padding:12}}>
       <div style={{display:"flex",alignItems:"start",justifyContent:"space-between",gap:10,marginBottom:9}}>
@@ -8226,6 +8301,10 @@ function localAdvice(ctx,q){
     const d=ctx.monthlyForecast;
     L.push("Makadirio ya mwezi / Monthly outlook ("+d.start.slice(0,7)+", through "+d.yesterday+"): "+(d.salesReady?f(d.projectedSales)+" mauzo / projected sales":"Mauzo hayajakadirika / Sales estimate unavailable")+". "+(d.profitReady?f(d.profit)+" faida / projected profit; "+f(d.total)+" mauzo ya kufidia gharama / sales to cover projected costs. "+costText138({goods:d.goods,staff:d.payroll,operations:d.operations},d.staff).join("; "):"Faida haijakadiriwa / Profit estimate withheld due to record coverage or payroll baseline.")+" Mfano tu / Scenario only; 28 completed calendar days; payroll separate monthly estimate, all projected costs fixed for sales sensitivity.");
   }
+  if(ctx.stockIntelligence&&/stoo|stoki|stock|inventory|waste|upotevu|nunua|reorder/.test(ql)){
+    const d=ctx.stockIntelligence;
+    L.push("Akili ya stoo / Stock intelligence: "+d.shortages+" tahadhari za stoo / shortage alerts, "+d.conflicts+" hali na idadi hazilingani / count-status mismatches, "+d.unknownCounts+" idadi haijulikani / unknown counts. "+d.orders+" bidhaa za kukagua ununuzi / items to review for purchasing. "+d.alerts.map(r=>r.name+": "+(STOCK_STATUS_142[r.status]||r.status)+(r.reorderUnits>0?" · "+r.reorderUnits+" vipande / units":"")).join("; ")+". Hakiki idadi halisi; hakuna daftari la upotevu / Verify physical counts; no waste ledger. Hii si ushahidi wa wizi / Not proof of theft.");
+  }
   L.push("➡️ Hatua ya wiki hii: chagua jambo MOJA hapo juu na ulijaribu kwa siku 7, kisha linganisha mauzo. / This week: pick ONE point above, try it for 7 days, then compare sales.");
   L.push("ℹ️ Hii ni uchambuzi wa msingi kutoka takwimu zako (si AI). Unganisha Claude/Gemini/ChatGPT/Grok upate ushauri wa kina zaidi. / Basic analysis from your numbers (not AI). Connect an AI for deeper advice.");
   return L.join("\n\n");
@@ -8238,6 +8317,7 @@ const ADV_PROVIDERS=[
   {k:"grok",   name:"Grok",    by:"xAI",       c:"#6B7280"},
 ];
 const ADV_QUICK=[
+  ["📦","Stoo gani inahitaji ukaguzi na ununuzi?","Which stock items need checking and reordering?"],
   ["📅","Makadirio ya mauzo na faida ya mwezi huu ni yapi?","What is this month’s sales and profit outlook?"],
   ["📈","Biashara yangu inaendeleaje? Nieleze kwa lugha rahisi.","How is my business doing? Explain simply."],
   ["💡","Nifanye nini wiki hii kuongeza mauzo?","What should I do this week to raise sales?"],
@@ -8294,7 +8374,7 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems,itemCosts,inclu
       dataCoverage:{firstSale:dates[0]||null,lastSale:dates[dates.length-1]||null,daysWithSalesLast28:Object.keys(byDay).length},
       revenue:{last7Days:last7,previous7Days:prev7,last28Days:last28},
       salesByWeekdayAvg:byWeekday,
-      dailyRevenue60:daily60.rev, dailyCosts60:Object.fromEntries(byCostDay.map(r=>[r.d,r.goods+r.operations])), dailyProfitBeforeStaffPay60:Object.fromEntries(byCostDay.map(r=>[r.d,r.p])), monthlyStaffPay:monthlyStaff138(costs,from60.slice(0,7)+"-01",td,true), dailyCostGroups60:Object.fromEntries(byCostDay.map(r=>[r.d,{goods:r.goods,operations:r.operations,purchases:r.purchases,item:r.item,total:r.goods+r.operations}])), costGroupsLast28:groupedCosts, monthlyForecast:forecast141(sales,costs,itemCosts,includeStaffCosts,td), productIntelligence28:productAdvisor140(productIntelligence140(S,itemCosts,productCatalog140(customItems,menuEdits),stock,stockQty)), profitDrivers28:profitDrivers139(sales,costs,sales,costs,itemCosts,includeStaffCosts,from28,td), costGroupingNote:COST_GROUP_NOTE_138+" Daily cost charts and dailyCosts60 exclude staff pay; monthlyStaffPay is grouped by salary-month tag when present, otherwise recorded payment month; dailyProfitBeforeStaffPay60 is sales minus goods and operations, excludes staff, and is not full-period Faida. profitDrivers28 compares full recorded profit with the preceding equal-length period; staff pay remains on the original ledger date in period profit. Do not treat payroll as operating-cost inflation or reallocate payroll across days.", weeklyRevenue_weekStartsSaturday:weeklyOut, weeklyCosts_weekStartsSaturday:lastK(weeklyC,30), monthlyRevenue:monthlyOut, monthlyCosts:lastK(monthlyC,12), topItemsAllTime:topAll,
+      dailyRevenue60:daily60.rev, dailyCosts60:Object.fromEntries(byCostDay.map(r=>[r.d,r.goods+r.operations])), dailyProfitBeforeStaffPay60:Object.fromEntries(byCostDay.map(r=>[r.d,r.p])), monthlyStaffPay:monthlyStaff138(costs,from60.slice(0,7)+"-01",td,true), dailyCostGroups60:Object.fromEntries(byCostDay.map(r=>[r.d,{goods:r.goods,operations:r.operations,purchases:r.purchases,item:r.item,total:r.goods+r.operations}])), costGroupsLast28:groupedCosts, monthlyForecast:forecast141(sales,costs,itemCosts,includeStaffCosts,td), stockIntelligence:stockAdvisor142(stockIntelligence142(productCatalog140(customItems,menuEdits),stockQty,stock,itemCosts,sales,td)), productIntelligence28:productAdvisor140(productIntelligence140(S,itemCosts,productCatalog140(customItems,menuEdits),stock,stockQty)), profitDrivers28:profitDrivers139(sales,costs,sales,costs,itemCosts,includeStaffCosts,from28,td), costGroupingNote:COST_GROUP_NOTE_138+" Daily cost charts and dailyCosts60 exclude staff pay; monthlyStaffPay is grouped by salary-month tag when present, otherwise recorded payment month; dailyProfitBeforeStaffPay60 is sales minus goods and operations, excludes staff, and is not full-period Faida. profitDrivers28 compares full recorded profit with the preceding equal-length period; staff pay remains on the original ledger date in period profit. Do not treat payroll as operating-cost inflation or reallocate payroll across days.", weeklyRevenue_weekStartsSaturday:weeklyOut, weeklyCosts_weekStartsSaturday:lastK(weeklyC,30), monthlyRevenue:monthlyOut, monthlyCosts:lastK(monthlyC,12), topItemsAllTime:topAll,
       topItemsLast28:top.slice(0,12).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
       slowestSoldItemsLast28:top.slice(3).slice(-6).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
       serviceMixRevenueLast28:Object.fromEntries(Object.entries(mix).map(([k,v])=>[k,Math.round(v)])),
@@ -8396,6 +8476,7 @@ function AdvisorDecisionPanel({ctx,state,staffIncluded,onRefresh,onQuestion}){
   const noAmount="—";
   const actions=[];
   if(ctx.monthlyForecast?.profitReady&&ctx.monthlyForecast.profit<0)actions.push({c:t.rd,head:"Hasara ya makadirio / Projected loss",detail:"Kagua mwelekeo wa mwezi na lengo la mauzo / Review monthly outlook and sales target.",q:"Makadirio ya mwezi huu na lengo la mauzo ni yapi?"});
+  if(ctx.stockIntelligence?.conflicts>0)actions.push({c:t.gold,head:"Kagua tofauti za stoo / Review stock mismatches",detail:"Idadi na hali ya bidhaa hazilingani / Recorded count and availability disagree.",q:"Stoo gani inahitaji ukaguzi na ununuzi?"});
   if(!hasRecords)actions.push({c:t.gold,head:"Hakuna rekodi / No records",detail:"Ingiza mauzo na gharama kabla ya kufanya uamuzi. / Record sales and expenses before deciding.",q:"Nifanye nini kuhakikisha rekodi za biashara ni kamili?"});
   if(missing)actions.push({c:t.gold,head:"Kamilisha gharama za bidhaa / Complete item costs",detail:missing+" rekodi hazina gharama ya bidhaa; Faida inaweza kuwa kubwa kuliko halisi. / Records lack item costs; profit may be overstated.",q:"Nihakikishe vipi gharama za bidhaa zimekamilika?"});
   if(hasRecords&&ctx.daysWithDailyExpensesLast28===0)actions.push({c:t.gold,head:"Kagua gharama za siku / Check daily expenses",detail:"Hakuna gharama za siku zilizoandikwa katika kipindi hiki. / No daily expenses recorded in this period.",q:"Nifuatilieje gharama za siku?"});
@@ -8421,6 +8502,7 @@ function AdvisorDecisionPanel({ctx,state,staffIncluded,onRefresh,onQuestion}){
       </div>
       <div style={{fontSize:10.5,color:"#CBD5E1",lineHeight:1.4,marginTop:8}}>{FINANCE_FORMULA} Makadirio kwa gharama zilizowekwa sasa / Estimate using current configured costs.</div>
     </div>
+    {ctx.stockIntelligence&&<div style={box}><b style={{fontSize:13,color:t.gold}}>Akili ya stoo / Stock intelligence</b><p style={sub}>{ctx.stockIntelligence.shortages} tahadhari / shortage alerts · {ctx.stockIntelligence.conflicts} tofauti / mismatches · {ctx.stockIntelligence.unknownCounts} idadi haijulikani / unknown counts.</p>{ctx.stockIntelligence.alerts.slice(0,3).map((r,i)=><div key={i} style={{borderTop:"1px solid "+t.border,padding:"6px 0",fontSize:11,overflowWrap:"anywhere"}}><b>{r.name}</b> · {STOCK_STATUS_142[r.status]}{r.reorderUnits>0?" · "+r.reorderUnits+" vipande / units":""}</div>)}<p style={sub}>Kagua idadi halisi; si ushahidi wa upotevu / Verify counts; not proof of loss.</p><button style={{...btn,width:"100%"}} onClick={()=>onQuestion("Stoo gani inahitaji ukaguzi na ununuzi?")}>Uliza kuhusu stoo / Ask about stock</button></div>}
     <Forecast141 data={ctx.monthlyForecast}/>
     <ProfitDrivers139 data={ctx.profitDrivers28} status={ctx.profitDrivers28?"ok":"unavailable"} onQuestion={onQuestion}/>
     {ctx.productIntelligence28&&<div style={box}>
