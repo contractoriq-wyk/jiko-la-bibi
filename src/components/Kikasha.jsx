@@ -21,7 +21,7 @@ function loadCropper() {
 const PURCHASE_CATS = [["bulk_beer", "🍺 Bia / Beer"], ["bulk_spirits", "🥃 Pombe kali / Spirits"], ["bulk_cold_drinks", "🥤 Vinywaji baridi / Soft drinks"], ["bulk_ingredients", "🍛 Malighafi / Ingredients"], ["bulk_other", "📦 Nyingine / Other"]];
 
 // Kikasha: staff send photos / taps from Tanzania, the owner reviews here and saves in one tap.
-export default function Kikasha({ t, fmt, dark }) {
+export default function Kikasha({ t, fmt, dark, showFinancialReport=false, groupCosts, groupLabels }) {
   const A = useAdmin();
   const { prices, recordSale, recordCost, customItems = [], menuEdits = {}, allSales = [] } = A;
   const [rows, setRows] = useState([]);
@@ -306,7 +306,7 @@ export default function Kikasha({ t, fmt, dark }) {
           <input type="file" accept="image/*" disabled={!!busy} style={{ display: "none" }} onChange={(e) => { pick(e.target.files && e.target.files[0]); e.target.value = ""; }} />
         </label>
       </div>
-      <MonthlyReport t={t} fmt={fmt} />
+      {showFinancialReport&&<MonthlyReport t={t} fmt={fmt} groupCosts={groupCosts} groupLabels={groupLabels} />}
       <div style={card}>
         <div style={{ fontWeight: 800 }}>🏦 Amana za benki / Bank deposits</div>
         <div style={{ fontSize: 13, margin: "6px 0" }}>Mwezi huu / This month: <b>{fmt(depMonth)}</b></div>
