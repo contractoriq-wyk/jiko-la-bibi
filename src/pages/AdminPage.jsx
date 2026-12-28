@@ -60,7 +60,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-139 · 27 Dec 2026, Profit drivers & decision intelligence";
+const APP_VERSION = "V4.0-140 · 27 Dec 2026, Product profitability & menu intelligence";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -5089,9 +5089,137 @@ function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,inclu
   </div>;
 }
 
+// V140 — item-level contribution uses actual recorded sales and the current configured unit cost.
+// It is not Faida (full business profit); mixed serving units and unknown/zero costs are excluded.
+const PRODUCT_KIND_140={all:"Zote / All",food:"Chakula / Food",soft:"Bila pombe / Soft drinks",beer:"Bia / Beer",spirits:"Pombe kali / Spirits"};
+const PRODUCT_STATUS_140={star:"Tangaza / Promote candidate",price:"Kagua bei / Review price",visibility:"Jaribu mwonekano / Test visibility",review:"Kagua menyu / Review assortment",negative:"Chini ya gharama / Below cost",sample:"Sampuli ndogo / Limited sample",missing:"Gharama haijawekwa / Cost missing",zero:"Hakiki gharama sifuri / Verify zero cost",mixed:"Vipimo tofauti / Mixed servings",unknown:"Bidhaa haijatambuliwa / Unknown product",invalid:"Hakiki rekodi / Verify records",inactive:"Haipo kwenye menyu / Inactive item",stock:"Hakiki stoo / Check stock"};
+const productNumber140=v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v))?Number(v):null;
+function productCatalog140(customItems=[],menuEdits={}){
+  const cm=Object.fromEntries(customItems.map(c=>[c.id,c.sectionName||""]));
+  const built=menu.map(m=>{
+    const it=withEdit(m,menuEdits),kind=classifyItem(m.id,m.section,it.name.sw,cm);
+    return {id:m.id,name:it.name.sw,kind,mixed:!!(m.sizes||m.choices||kind==="spirits"),hidden:!!menuEdits[m.id]?.hidden,packaged:m.section==="vinywaji"&&kind!=="spirits"&&!m.sizes&&!m.choices};
+  });
+  const custom=customItems.map(c=>{
+    const kind=classifyItem(c.id,"",c.sw,cm);
+    return {id:c.id,name:c.sw||c.id,kind,mixed:kind==="spirits",hidden:!!menuEdits[c.id]?.hidden,packaged:kind==="beer"||kind==="soft"&&/baridi|cold drink|soda|chupa|bottle|can\b/i.test((c.sectionName||"")+" "+c.sw)};
+  });
+  return [...built,...custom];
+}
+function productIntelligence140(sales=[],itemCosts={},catalog=[],stock={},stockQty={}){
+  const cat=new Map(catalog.map(c=>[c.id,c])),m=new Map();let unidentified=0,unidentifiedRevenue=0,invalidRevenue=0;
+  for(const s of sales){
+    const id=s.item_id,rev=productNumber140(s.total_price),qty=productNumber140(s.quantity);
+    if(rev===null)invalidRevenue++;
+    if(!id){unidentified++;unidentifiedRevenue+=rev??0;continue;}
+    const old=m.get(id)||{id,name:s.item_name||String(id),qty:0,rev:0,records:0,invalid:false};
+    old.records++;old.rev+=rev??0;old.qty+=qty??0;
+    // Signed refund/correction is supported if unit/revenue signs agree; zero-unit rows have no unit basis.
+    if(rev===null||qty===null||qty===0||qty>0&&rev<0||qty<0&&rev>0)old.invalid=true;
+    m.set(id,old);
+  }
+  const rows=[...m.values()].map(r=>{
+    const c=cat.get(r.id),unitCost=Object.prototype.hasOwnProperty.call(itemCosts,r.id)?productNumber140(itemCosts[r.id]):null;
+    const reason=!c?"unknown":r.invalid||r.qty<=0||r.rev<=0?"invalid":c.mixed?"mixed":unitCost===null||unitCost<0?"missing":unitCost===0?"zero":null;
+    const eligible=!reason,avg=eligible?r.rev/r.qty:null,contribution=eligible?r.rev-r.qty*unitCost:null,unitContribution=eligible?avg-unitCost:null;
+    const q=productNumber140(stockQty[r.id]);
+    const blocked=!!stock[r.id]||!!c?.packaged&&q!==null&&q>=0&&q<=INV_LOW;
+    return {...r,name:c?.name||r.name,kind:c?.kind||"unknown",eligible,reason,unitCost,avg,contribution,unitContribution,margin:eligible?contribution/r.rev*100:null,hidden:!!c?.hidden,blocked,stockUnknown:!!c?.packaged&&(q===null||q<0)};
+  });
+  const median=a=>{const s=[...a].sort((x,y)=>x-y),i=Math.floor(s.length/2);return s.length%2?s[i]:(s[i-1]+s[i])/2;};
+  const benchmarks={};
+  for(const k of ["food","soft","beer","spirits"]){
+    const eligible=rows.filter(r=>r.kind===k&&r.eligible&&!r.hidden&&r.qty>=3);
+    if(eligible.length>=2)benchmarks[k]={n:eligible.length,qty:median(eligible.map(r=>r.qty)),unit:median(eligible.map(r=>r.unitContribution))};
+  }
+  for(const r of rows){
+    const b=benchmarks[r.kind];
+    r.status=r.reason|| (r.hidden?"inactive":r.contribution<0?"negative":r.blocked?"stock":r.qty<3||!b?"sample":r.qty>=b.qty?(r.unitContribution>=b.unit&&r.contribution>0?"star":"price"):(r.unitContribution>=b.unit&&r.contribution>0?"visibility":"review"));
+  }
+  const known=rows.filter(r=>r.eligible),revenue=rows.reduce((n,r)=>n+r.rev,unidentifiedRevenue);
+  return {rows:rows.sort((a,b)=>b.rev-a.rev||a.name.localeCompare(b.name)),revenue,eligibleRevenue:known.reduce((n,r)=>n+r.rev,0),contribution:known.reduce((n,r)=>n+r.contribution,0),eligibleCount:known.length,unknownCount:rows.length-known.length,unidentified,invalidRevenue,benchmarks};
+}
+function productTarget140(row,target){
+  if(!row?.eligible||!Number.isFinite(target)||target<=0||target>=100)return null;
+  return Math.ceil(row.unitCost/(1-target/100)/100)*100;
+}
+function productAdvisor140(data){
+  const compact=r=>({name:r.name,kind:r.kind,sales:r.rev,units:r.qty,contribution:r.contribution,margin:r.margin,status:r.status,stockUnknown:r.stockUnknown});
+  const eligible=data.rows.filter(r=>r.eligible).sort((a,b)=>b.contribution-a.contribution);
+  return {soldProducts:data.rows.length,eligibleProducts:data.eligibleCount,excludedProducts:data.unknownCount,eligibleSales:data.eligibleRevenue,recordedSales:data.revenue,eligibleContribution:data.contribution,
+    leaders:eligible.slice(0,5).map(compact),review:data.rows.filter(r=>["negative","missing","zero","price","mixed","stock","invalid","unknown"].includes(r.status)).slice(0,5).map(compact),candidates:data.rows.filter(r=>r.status==="star"||r.status==="visibility").slice(0,5).map(compact),
+    definition:"Recorded sales minus current configured unit cost × net units, eligible single-unit products only. Not full Faida; excludes recorded purchases, staff and operations. Missing/zero or mixed units excluded, no historical cost or recipe ledger. Promotion candidates use category median net units and contribution per unit, at least 3 net units and 2 eligible active products. Verify availability and costs; not a forecast."};
+}
+function ProductIntelligence140({data,ready=true,loading=false,error=false,start,end}){
+  const {t,presenterMode}=useT();
+  const [kind,setKind]=useState("all"),[sort,setSort]=useState("contribution"),[limit,setLimit]=useState(5),[picked,setPicked]=useState(null),[target,setTarget]=useState(40),[decision,setDecision]=useState(null);
+  if(presenterMode)return null;
+  const list=data.rows.filter(r=>kind==="all"||r.kind===kind);
+  const shown=decision?list.filter(r=>r.status===decision):list;
+  const ranked=(sort==="contribution"?shown.filter(r=>r.eligible).sort((a,b)=>b.contribution-a.contribution):sort==="review"?shown.filter(r=>!["star","visibility"].includes(r.status)).sort((a,b)=>Number(b.status==="negative")-Number(a.status==="negative")||b.rev-a.rev):[...shown].sort((a,b)=>b.rev-a.rev));
+  const focus=ranked.find(r=>r.id===picked);
+  const targetPrice=productTarget140(focus,target);
+  const coverage=data.invalidRevenue===0&&data.revenue>0&&data.eligibleRevenue>=0&&data.eligibleRevenue<=data.revenue?data.eligibleRevenue/data.revenue*100:null;
+  const max=Math.max(1,...ranked.map(r=>Math.abs(sort==="contribution"?r.contribution:r.rev)));
+  const label=sort==="contribution"?"Mchango / Contribution":"Mauzo / Sales";
+  const money=v=>v===null?"—":fmt(v);
+  const pill=on=>({minWidth:0,minHeight:43,padding:"5px 7px",border:"1px solid "+(on?t.gold:t.border),background:on?t.gold+"18":t.bg4,color:on?t.gold:t.text,borderRadius:9,fontSize:11,fontWeight:700,overflowWrap:"anywhere"});
+  const color=r=>["star","visibility"].includes(r.status)?t.gr:r.status==="negative"?t.rd:["price","missing","zero","stock","invalid","mixed"].includes(r.status)?t.gold:t.dim;
+  return <section aria-label="Akili ya bidhaa / Product intelligence" style={{minWidth:0,fontFamily:"system-ui,sans-serif",color:t.text,margin:"10px 0"}}>
+    <div style={{background:"linear-gradient(145deg,#0B1F45,#162D48)",border:"1px solid #D4AF3755",borderRadius:17,padding:13,color:"#F8FAFC"}}>
+      <h3 style={{fontSize:19,fontWeight:850,margin:0}}>Akili ya bidhaa / Product intelligence</h3>
+      <p style={{fontSize:11,color:"#CBD5E1",margin:"4px 0 9px",lineHeight:1.4}}>{start} – {end} · Mauzo − gharama za bidhaa zilizouzwa / Sales less configured item costs. Si Faida / Not full profit.</p>
+      {!ready?<p role="status" style={{fontSize:12,color:"#F4D48A"}}>{error?"Rekodi hazikupatikana / Records unavailable":loading?"Inapakia / Loading":"Inasubiri takwimu / Waiting for data"}</p>:<>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:7}}>
+        {[[ "Mchango wa bidhaa zinazokubalika / Eligible contribution",data.eligibleCount?fmt(data.contribution):"—",data.contribution<0?"#FDA4AF":"#6EE7B7"],["Bidhaa zenye gharama zinazokubalika / Eligible sold products",data.eligibleCount+" / "+data.rows.length,"#F4D48A"],["Mauzo yaliyofunikwa / Sales coverage",coverage===null?"—":coverage.toFixed(1)+"%","#7DD3FC"],["Bidhaa za kukagua / Ineligible sold products",data.unknownCount,"#F4D48A"]].map(([l,v,c])=><div key={l} style={{minWidth:0,background:"#FFFFFF0E",border:"1px solid #FFFFFF22",borderRadius:10,padding:8}}><div style={{fontSize:10.5,color:"#CBD5E1",lineHeight:1.35}}>{l}</div><b style={{display:"block",fontSize:"clamp(15px,4.4vw,22px)",color:c,overflowWrap:"anywhere",marginTop:4}}>{v}</b></div>)}
+      </div>
+      {coverage!==null&&<div role="progressbar" aria-label="Mauzo yaliyofunikwa / Sales coverage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={coverage} style={{height:7,borderRadius:6,overflow:"hidden",marginTop:10,background:"#FFFFFF22"}}><div style={{width:coverage+"%",height:"100%",background:"#6EE7B7"}}/></div>}
+      {(data.unidentified>0||data.invalidRevenue>0)&&<div style={{fontSize:11,color:"#F4D48A",marginTop:7}}>Rekodi zenye utambulisho au kiasi pungufu / Records missing ID or valid revenue: {data.unidentified} / {data.invalidRevenue}</div>}
+      </>}
+    </div>
+    {ready&&<div style={{background:t.cardBg,border:"1px solid "+t.border,borderRadius:14,padding:11,marginTop:8}}>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:5,marginBottom:8}}>
+        {[["contribution","Mchango / Contribution"],["sales","Mauzo / Sales"],["review","Kagua / Review"]].map(([k,l])=><button key={k} type="button" aria-pressed={sort===k} onClick={()=>{setSort(k);setDecision(null);setPicked(null);setLimit(5);}} style={pill(sort===k)}>{l}</button>)}
+      </div>
+      <label style={{display:"block",fontSize:11,color:t.dim,marginBottom:7}}>Aina ya bidhaa / Product category <select value={kind} onChange={e=>{setKind(e.target.value);setDecision(null);setPicked(null);setLimit(5);}} style={{width:"100%",minWidth:0,minHeight:42,padding:7,borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,marginTop:4}}>{Object.entries(PRODUCT_KIND_140).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
+      <div style={{border:"1px solid "+t.border,borderRadius:10,padding:8,margin:"7px 0 9px"}}>
+        <div style={{display:"flex",justifyContent:"space-between",gap:5,alignItems:"center",marginBottom:6}}><b style={{fontSize:12}}>Ramani ya uamuzi / Menu decision matrix</b>{decision&&<button type="button" onClick={()=>{setDecision(null);setPicked(null);setLimit(5);}} style={{...pill(false),minHeight:34}}>Zote / All</button>}</div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5,fontSize:10,color:t.dim,textAlign:"center"}}><span>Idadi kubwa / Higher volume</span><span>Idadi ndogo / Lower volume</span>
+          {[["star","Tangaza / Promote",t.gr],["visibility","Ongeza mwonekano / Visibility",t.bl],["price","Kagua bei / Price review",t.gold],["review","Kagua menyu / Assortment",t.rd]].map(([k,l,c])=><button type="button" key={k} aria-pressed={decision===k} onClick={()=>{setDecision(decision===k?null:k);setSort("contribution");setPicked(null);setLimit(5);}} style={{minWidth:0,minHeight:65,padding:6,border:"1px solid "+(decision===k?c:t.border),background:t.bg4,color:t.text,borderRadius:8,fontSize:10.5,overflowWrap:"anywhere"}}><b style={{display:"block",fontSize:19,color:c}}>{list.filter(r=>r.status===k).length}</b>{l}</button>)}
+        </div>
+        <div style={{fontSize:10,color:t.dim,lineHeight:1.4,marginTop:5}}>Juu: mchango mkubwa kwa kipimo; chini: mchango mdogo kwa kipimo. / Top: higher unit contribution; bottom: lower. Bidhaa zinazokubalika zenye sampuli ya kutosha tu / Sufficient eligible samples only.</div>
+      </div>
+      {ranked.length===0&&<p style={{fontSize:12,color:t.dim}}>Hakuna bidhaa zinazokubalika / No matching eligible products</p>}
+      {ranked.slice(0,limit).map(r=>{
+        const v=sort==="contribution"?r.contribution:r.rev;
+        return <article key={r.id} style={{padding:"9px 0",borderTop:"1px solid "+t.border,minWidth:0}}>
+          <button type="button" aria-expanded={picked===r.id} onClick={()=>setPicked(picked===r.id?null:r.id)} style={{display:"block",textAlign:"left",width:"100%",minHeight:44,minWidth:0,background:"transparent",color:t.text,border:0,padding:0,cursor:"pointer"}}>
+            <div style={{display:"flex",justifyContent:"space-between",gap:7,alignItems:"baseline"}}><b style={{fontSize:13,minWidth:0,overflowWrap:"anywhere"}}>{r.name}</b><b style={{fontSize:13,color:v<0?t.rd:t.text,overflowWrap:"anywhere",textAlign:"right"}}>{money(v)}</b></div>
+            <div style={{display:"flex",justifyContent:"space-between",gap:6,flexWrap:"wrap",fontSize:10.5,color:t.dim,marginTop:4}}><span>{label} · {r.qty} idadi / units</span><span style={{color:color(r),fontWeight:750}}>{PRODUCT_STATUS_140[r.status]} {picked===r.id?"▴":"▾"}</span></div>
+            <div aria-hidden="true" style={{height:6,background:t.bg3,borderRadius:5,overflow:"hidden",marginTop:5}}><div style={{height:"100%",width:Math.abs(v)/max*100+"%",background:v<0?t.rd:sort==="contribution"?t.gr:t.gold}}/></div>
+          </button>
+          {picked===r.id&&<div style={{background:t.bg4,borderRadius:9,padding:9,marginTop:7,fontSize:11,lineHeight:1.45,color:t.dim}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
+              {[["Mauzo / Sales",money(r.rev)],["Mchango / Contribution",money(r.contribution)],["Bei wastani / Avg sale price",money(r.avg)],["Gharama ya sasa / Unit cost",money(r.unitCost)],["Mchango kwa kipimo / Contribution per unit",money(r.unitContribution)],["Asilimia ya mchango / Contribution margin",r.margin===null?"—":r.margin.toFixed(1)+"%"]].map(([l,v])=><div key={l} style={{minWidth:0}}>{l}<b style={{display:"block",color:t.text,overflowWrap:"anywhere"}}>{v}</b></div>)}
+            </div>
+            {r.eligible&&<><p style={{color:t.text,fontWeight:800,margin:"8px 0 4px"}}>Jaribio la bei / Price scenario</p>
+            <div style={{display:"flex",gap:5}}>{[30,40,50].map(n=><button type="button" key={n} aria-pressed={target===n} onClick={()=>setTarget(n)} style={{...pill(target===n),flex:1}}>{n}%</button>)}</div>
+            <p style={{margin:"6px 0 4px"}}>Bei ya mfano kwa mchango wa {target}% / Example price for {target}% contribution margin: <b style={{color:t.text}}>{money(targetPrice)}</b>. Gharama ÷ (1 − lengo), hadi TZS 100 inayofuata. / Cost ÷ (1 − target), rounded up to TZS 100. Si bei iliyopendekezwa moja kwa moja / Not an automatic price recommendation.</p>
+            {r.stockUnknown&&<p style={{color:t.gold,margin:"5px 0"}}>Idadi ya stoo haijulikani / Verify stock count before promotion.</p>}
+            {data.benchmarks[r.kind]&&<p style={{margin:"5px 0 0"}}>Kiwango cha kati cha aina hii / Category medians: {data.benchmarks[r.kind].qty} units · {fmt(data.benchmarks[r.kind].unit)} mchango kwa kipimo / contribution per unit.</p>}</>}
+          </div>}
+        </article>;
+      })}
+      {ranked.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+5)} style={{...pill(false),width:"100%",marginTop:6}}>Zaidi / Show more ({ranked.length-limit})</button>}
+      <p style={{fontSize:10.5,color:t.dim,lineHeight:1.45,margin:"9px 0 0"}}>Uamuzi: idadi na mchango kwa kipimo dhidi ya kiwango cha kati cha aina; bidhaa 2 au zaidi na idadi 3 au zaidi. / Candidates use category medians, at least 2 eligible active products and 3 net units. Missing, zero or mixed-unit costs excluded. Kagua stoo na gharama; si utabiri / Verify stock and costs; not a forecast.</p>
+      <p style={{fontSize:10.5,color:t.dim,lineHeight:1.45,margin:"5px 0 0"}}>Gharama ya sasa tu; hakuna mgawo wa ununuzi, malipo ya wafanyakazi au uendeshaji. / Current configured costs only; no allocation of purchases, staff pay or operations. No recipe or historical cost ledger.</p>
+    </div>}
+  </section>;
+}
+
 function AkiliTab() {
   const {t, presenterMode} = useT();
-  const {allSales,itemCosts,fetchRange,stockQty,customItems,menuEdits={},goals,setCompassTarget,includeStaffCosts,toggleIncludeStaffCosts,staff,showFullWeek,toggleShowFullWeek,closedWeekday,synced} = useAdmin();
+  const {allSales,itemCosts,fetchRange,stockQty,stock,customItems,menuEdits={},goals,setCompassTarget,includeStaffCosts,toggleIncludeStaffCosts,staff,showFullWeek,toggleShowFullWeek,closedWeekday,synced} = useAdmin();
   const [akiliRange,setAkiliRange]=useState("30days");
   const [topItemsN,setTopItemsN]=useState(10);
   const [slowN,setSlowN]=useState(6);
@@ -5142,7 +5270,9 @@ function AkiliTab() {
     if(r>=0.95) return {label:"Sawa Sawa", labelEn:"Breaking Even", color:t.gold};
     return {label:"Unapoteza", labelEn:"Losing Ground", color:t.rd};
   }
-  const itemStats=useMemo(()=>{const m={};s30.forEach(s=>{if(!m[s.item_id])m[s.item_id]={id:s.item_id,name:s.item_name,qty:0,rev:0,cost:0};m[s.item_id].qty+=s.quantity;m[s.item_id].rev+=s.total_price;m[s.item_id].cost+=(itemCosts[s.item_id]||0)*s.quantity;});return Object.values(m).map(i=>({...i,profit:i.rev-i.cost,margin:i.rev?Math.round((i.rev-i.cost)/i.rev*100):0})).sort((a,b)=>b.rev-a.rev);},[s30,itemCosts]);
+  const products=useMemo(()=>productIntelligence140(s30,itemCosts,productCatalog140(customItems,menuEdits),stock,stockQty),[s30,itemCosts,customItems,menuEdits,stock,stockQty]);
+  const itemStats=products.rows;
+
   const customSecMap=useMemo(()=>{const m={};customItems.forEach(c=>{m[c.id]=c.sectionName||"";});return m;},[customItems]);
   const catMix=useMemo(()=>{
     const m={food:{rev:0,qty:0},soft:{rev:0,qty:0},beer:{rev:0,qty:0},spirits:{rev:0,qty:0}};
@@ -5374,11 +5504,11 @@ function AkiliTab() {
   },[s30]);
 
   const insights=[];
-  itemStats.filter(i=>i.margin<0&&i.qty>0).slice(0,2).forEach(i=>insights.push({c:"danger",msg:i.name+" is losing money (margin "+i.margin+"%). Raise price or stop selling."}));
-  itemStats.filter(i=>i.margin>40&&i.qty>3).slice(0,2).forEach(i=>insights.push({c:"good",msg:i.name+" is your star product ("+i.margin+"% margin). Promote it more!"}));
+  if(!presenterMode)itemStats.filter(i=>i.eligible&&i.margin<0&&i.qty>0).slice(0,2).forEach(i=>insights.push({c:"danger",msg:i.name+" · Mchango hasi / Negative item contribution ("+i.margin.toFixed(1)+"%). Kagua bei na gharama / Review price and unit cost."}));
+  if(!presenterMode)itemStats.filter(i=>i.status==="star").slice(0,2).forEach(i=>insights.push({c:"good",msg:i.name+" · Jaribu kutangaza baada ya kukagua stoo / Promotion candidate; verify stock first."}));
   if(costs>gross*0.6&&gross>0)insights.push({c:"warn",msg:"Expenses are "+Math.round(costs/gross*100)+"% of revenue. Reduce costs to increase profit."});
   buildMixFlags(wkCmp).slice().reverse().forEach(f=>insights.unshift(f));
-  if(!Object.keys(itemCosts).length)insights.push({c:"info",msg:"Set item cooking costs in Menu tab to see true profit margins."});
+  if(products.unknownCount)insights.push({c:"info",msg:products.unknownCount+" bidhaa hazikubaliki kwa makadirio ya mchango / Sold products excluded from contribution estimates. Kagua gharama na vipimo / Review costs and units."});
 
   const [akiliPreview,setAkiliPreview]=useState(null);
   function sendAkiliReport(){
@@ -5402,6 +5532,10 @@ function AkiliTab() {
     if(itemStats.length>0){
       lines.push(`⭐ *Bidhaa Bora / Top Items:*`);
       itemStats.slice(0,3).forEach((it,i)=>lines.push(`${i+1}. ${it.name} — ${fmt(it.rev)}`));
+      if(!presenterMode&&products.eligibleCount){
+        lines.push("Mchango wa bidhaa zinazokubalika / Eligible contribution: "+fmt(products.contribution)+" ("+products.eligibleCount+"/"+products.rows.length+" products); si Faida / not full profit.");
+        products.rows.filter(r=>r.eligible).sort((a,b)=>b.contribution-a.contribution).slice(0,3).forEach(r=>lines.push(r.name+" — "+fmt(r.contribution)));
+      }
       lines.push(``);
     }
     if(catMix.total>0){
@@ -5894,6 +6028,7 @@ function AkiliTab() {
       <StaffCostToggle includeStaffCosts={includeStaffCosts} onToggle={toggleIncludeStaffCosts}/>
       {period.error&&<Card><p style={{color:t.rd}}>Imeshindwa kupakia rekodi / Could not load complete records.</p><button onClick={period.reload}>Jaribu tena / Retry</button></Card>}
       <AkiliHero sales={s30} itemCosts={itemCosts} costs={includeStaffCosts?c30:c30.filter(c=>c.category!=="staff")} start={rangeStart} end={rangeEnd} gross={gross} spend={costs} net={net} margin={margin} includeStaffCosts={includeStaffCosts} loading={loading} drivers={drivers}/>
+      <ProductIntelligence140 data={products} ready={period.ready&&synced} loading={loading} error={period.error} start={rangeStart} end={rangeEnd}/>
       {/* ═══ DIRA YA BIASHARA / BUSINESS COMPASS — bold, always visible, never masked ═══ */}
       <Card glow style={{padding:"1.3rem",marginBottom:10,border:"2px solid "+compassZone(costs>0?compassFull:1).color+"55"}}>
         <div style={{textAlign:"center",marginBottom:12}}>
@@ -6218,7 +6353,7 @@ function AkiliTab() {
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:12}}>
           <div style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
             <IconBadge emoji="🏆" color={t.gold}/>
-            <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Top Items / Bidhaa Bora</p>
+            <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Bidhaa kwa mauzo / Sales leaders</p>
           </div>
           {itemsView.length>5 && <CountSelector value={topItemsN} onChange={setTopItemsN} total={itemsView.length}/>}
         </div>
@@ -6241,9 +6376,9 @@ function AkiliTab() {
               <div style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:t.text,marginBottom:3}}>{item.name}</div>
               <Bar value={item.rev} max={itemsView[0].rev} color={i===0?t.gold:t.bl} h={5}/>
             </div>
-            <div style={{textAlign:"right",flexShrink:0}}>
+            <div style={{textAlign:"right",minWidth:0,maxWidth:"43%",overflowWrap:"anywhere"}}>
               <div style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.text}}>{fmt(item.rev)}</div>
-              {item.margin!==0&&<span style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:item.margin<0?t.rd:item.margin<15?t.gold:t.gr}}>{item.margin}%</span>}
+              {!presenterMode&&item.margin!==null&&<span style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:item.margin<0?t.rd:item.margin<15?t.gold:t.gr}}>{item.margin.toFixed(1)}% mchango / contribution</span>}
             </div>
           </div>
           );
@@ -6281,6 +6416,7 @@ function inventoryIntelligence({catalog,stockQty,stock,itemCosts,sales,ready}){
     x.sold+=qty;x.revenue+=amount;x.records++;history.set(id,x);
   }
   const hasHistory=ready&&history.size>0;
+  const productRows=new Map(productIntelligence140(sales,itemCosts,catalog,stock,stockQty).rows.map(r=>[r.id,r]));
   const rows=catalog.map(c=>{
     const qty=invNum(stockQty[c.id]), cost=invNum(itemCosts[c.id]), unavailable=!!stock[c.id];
     const h=history.get(c.id)||{sold:0,revenue:0,records:0};
@@ -6289,9 +6425,10 @@ function inventoryIntelligence({catalog,stockQty,stock,itemCosts,sales,ready}){
     const order=cover!==null&&cover<INV_COVER_DAYS?Math.max(0,Math.ceil(average*INV_COVER_DAYS-qty)):null;
     // For variable-size meals and bottle/shot sales there is no reliable one-to-one quantity/cost conversion.
     const stockValue=qty!==null&&cost!==null&&!c.mixed?qty*cost:null;
-    const contribution=ready&&h.records&&cost!==null&&!c.mixed?h.revenue-h.sold*cost:null;
-    const unitGap=c.price!==null&&cost!==null&&!c.mixed?c.price-cost:null;
-    return {...c,qty,cost,unavailable,sold:hasHistory?h.sold:null,recordedRevenue:hasHistory?h.revenue:null,stockValue,contribution,unitGap,cover,order,
+    const p=productRows.get(c.id);
+    const contribution=ready&&p?.eligible?p.contribution:null;
+    const unitGap=c.price!==null&&cost!==null&&cost>0&&!c.mixed?c.price-cost:null;
+    return {...c,qty,cost,unavailable,sold:hasHistory?(p?.qty??0):null,recordedRevenue:hasHistory?(p?.rev??0):null,stockValue,contribution,unitGap,cover,order,
       low:qty!==null&&qty<=INV_LOW,conflict:unavailable&&qty!==null&&qty>0,
       slow:hasHistory&&c.packaged&&qty>0&&h.sold===0};
   });
@@ -6330,6 +6467,7 @@ function InventoryIntelligencePanel(){
     return [...built,...custom];
   },[customItems,menuEdits,prices]);
   const data=useMemo(()=>inventoryIntelligence({catalog,stockQty,stock,itemCosts,sales:history.sales,ready:history.ready}),[catalog,stockQty,stock,itemCosts,history.sales,history.ready]);
+  const products=useMemo(()=>productIntelligence140(history.sales,itemCosts,productCatalog140(customItems,menuEdits),stock,stockQty),[history.sales,itemCosts,customItems,menuEdits,stock,stockQty]);
   const readyStock=synced===true||data.known>0;
   const groups=[["Chakula / Food",r=>r.kind==="food"],["Vinywaji / Drinks",r=>r.kind!=="food"]].map(([label,match])=>{const all=data.rows.filter(r=>match(r)&&r.sold>0),known=all.filter(r=>r.contribution!==null);return {label,total:all.length,known:known.length,contribution:known.reduce((n,r)=>n+r.contribution,0),revenue:known.reduce((n,r)=>n+(r.recordedRevenue||0),0)};});
   const money=n=>n===null?"—":presenterMode?"TZS •••":fmt(n);
@@ -6380,6 +6518,7 @@ function InventoryIntelligencePanel(){
         <span style={{fontSize:10,color:"#D3DDEA"}}>Gharama / Cost coverage</span>
       </div>
     </div>
+    <ProductIntelligence140 data={products} ready={history.ready&&synced} loading={history.loading} error={history.error} start={start} end={end}/>
     <Card style={{padding:12}}>
       <div style={{display:"flex",alignItems:"start",justifyContent:"space-between",gap:10,marginBottom:9}}>
         <div style={{minWidth:0}}><h3 style={{fontSize:15,fontWeight:850,color:t.text,margin:0}}>Hatua zinazofuata / Next actions</h3><div style={{fontSize:11,color:t.dim,lineHeight:1.4,marginTop:3}}>Kagua stoo halisi kabla ya kuagiza. / Verify physical counts before buying.</div></div>
@@ -7980,6 +8119,10 @@ function localAdvice(ctx,q){
     const d=ctx.profitDrivers28,sign=n=>(n>0?"+":n<0?"−":"")+f(Math.abs(n));
     L.push("📊 Tofauti ya faida / Profit change ("+d.start+"–"+d.end+" vs "+d.priorStart+"–"+d.priorEnd+"): "+sign(d.delta)+".\n"+d.effects.map(e=>DRIVER_LABELS_139[e.key]+": "+(e.key==="staff"&&!d.staff?"Haijajumuishwa / Excluded":sign(e.effect))).join("\n")+"\nMabadiliko kulingana na rekodi tu; si uthibitisho wa sababu. / Recorded changes only; not proof of causation.");
   }
+  if(ctx.productIntelligence28&&/chakula|menu|dish|bei|price|food|product|bidhaa|margin/.test(ql)){
+    const d=ctx.productIntelligence28;
+    L.push("🍛 Mchango wa bidhaa / Eligible contribution: "+(d.eligibleProducts?f(d.eligibleContribution):"—")+" ("+d.eligibleProducts+"/"+d.soldProducts+" products). Si Faida / Not full profit. "+d.excludedProducts+" bidhaa zimeondolewa kwa gharama au vipimo / excluded for cost or unit eligibility. "+d.leaders.slice(0,3).map(r=>r.name+": "+f(r.contribution)).join("; ")+". Kagua gharama za sasa na stoo kabla ya kutangaza / Verify current costs and stock before promotion.");
+  }
   L.push("➡️ Hatua ya wiki hii: chagua jambo MOJA hapo juu na ulijaribu kwa siku 7, kisha linganisha mauzo. / This week: pick ONE point above, try it for 7 days, then compare sales.");
   L.push("ℹ️ Hii ni uchambuzi wa msingi kutoka takwimu zako (si AI). Unganisha Claude/Gemini/ChatGPT/Grok upate ushauri wa kina zaidi. / Basic analysis from your numbers (not AI). Connect an AI for deeper advice.");
   return L.join("\n\n");
@@ -8002,7 +8145,7 @@ const ADV_QUICK=[
   ["🎄","Msimu ujao (Krismasi / Mwaka Mpya) nijiandaeje?","How should I prepare for the coming holiday season?"],
 ];
 // Numbers only — no customer phones, no staff names or salaries ever leave the app.
-function buildAdvisorContext(allSales,allCosts,staff,customItems,itemCosts,includeStaffCosts){
+function buildAdvisorContext(allSales,allCosts,staff,customItems,itemCosts,includeStaffCosts,menuEdits={},stock={},stockQty={}){
   try{
     const sales=(allSales||[]).filter(r=>r&&r.sale_date), costs=(allCosts||[]).filter(r=>r&&r.cost_date&&(includeStaffCosts||r.category!=="staff"));
     const td=today();
@@ -8047,7 +8190,7 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems,itemCosts,inclu
       dataCoverage:{firstSale:dates[0]||null,lastSale:dates[dates.length-1]||null,daysWithSalesLast28:Object.keys(byDay).length},
       revenue:{last7Days:last7,previous7Days:prev7,last28Days:last28},
       salesByWeekdayAvg:byWeekday,
-      dailyRevenue60:daily60.rev, dailyCosts60:Object.fromEntries(byCostDay.map(r=>[r.d,r.goods+r.operations])), dailyProfitBeforeStaffPay60:Object.fromEntries(byCostDay.map(r=>[r.d,r.p])), monthlyStaffPay:monthlyStaff138(costs,from60.slice(0,7)+"-01",td,true), dailyCostGroups60:Object.fromEntries(byCostDay.map(r=>[r.d,{goods:r.goods,operations:r.operations,purchases:r.purchases,item:r.item,total:r.goods+r.operations}])), costGroupsLast28:groupedCosts, profitDrivers28:profitDrivers139(sales,costs,sales,costs,itemCosts,includeStaffCosts,from28,td), costGroupingNote:COST_GROUP_NOTE_138+" Daily cost charts and dailyCosts60 exclude staff pay; monthlyStaffPay is grouped by salary-month tag when present, otherwise recorded payment month; dailyProfitBeforeStaffPay60 is sales minus goods and operations, excludes staff, and is not full-period Faida. profitDrivers28 compares full recorded profit with the preceding equal-length period; staff pay remains on the original ledger date in period profit. Do not treat payroll as operating-cost inflation or reallocate payroll across days.", weeklyRevenue_weekStartsSaturday:weeklyOut, weeklyCosts_weekStartsSaturday:lastK(weeklyC,30), monthlyRevenue:monthlyOut, monthlyCosts:lastK(monthlyC,12), topItemsAllTime:topAll,
+      dailyRevenue60:daily60.rev, dailyCosts60:Object.fromEntries(byCostDay.map(r=>[r.d,r.goods+r.operations])), dailyProfitBeforeStaffPay60:Object.fromEntries(byCostDay.map(r=>[r.d,r.p])), monthlyStaffPay:monthlyStaff138(costs,from60.slice(0,7)+"-01",td,true), dailyCostGroups60:Object.fromEntries(byCostDay.map(r=>[r.d,{goods:r.goods,operations:r.operations,purchases:r.purchases,item:r.item,total:r.goods+r.operations}])), costGroupsLast28:groupedCosts, productIntelligence28:productAdvisor140(productIntelligence140(S,itemCosts,productCatalog140(customItems,menuEdits),stock,stockQty)), profitDrivers28:profitDrivers139(sales,costs,sales,costs,itemCosts,includeStaffCosts,from28,td), costGroupingNote:COST_GROUP_NOTE_138+" Daily cost charts and dailyCosts60 exclude staff pay; monthlyStaffPay is grouped by salary-month tag when present, otherwise recorded payment month; dailyProfitBeforeStaffPay60 is sales minus goods and operations, excludes staff, and is not full-period Faida. profitDrivers28 compares full recorded profit with the preceding equal-length period; staff pay remains on the original ledger date in period profit. Do not treat payroll as operating-cost inflation or reallocate payroll across days.", weeklyRevenue_weekStartsSaturday:weeklyOut, weeklyCosts_weekStartsSaturday:lastK(weeklyC,30), monthlyRevenue:monthlyOut, monthlyCosts:lastK(monthlyC,12), topItemsAllTime:topAll,
       topItemsLast28:top.slice(0,12).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
       slowestSoldItemsLast28:top.slice(3).slice(-6).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
       serviceMixRevenueLast28:Object.fromEntries(Object.entries(mix).map(([k,v])=>[k,Math.round(v)])),
@@ -8174,6 +8317,13 @@ function AdvisorDecisionPanel({ctx,state,staffIncluded,onRefresh,onQuestion}){
       <div style={{fontSize:10.5,color:"#CBD5E1",lineHeight:1.4,marginTop:8}}>{FINANCE_FORMULA} Makadirio kwa gharama zilizowekwa sasa / Estimate using current configured costs.</div>
     </div>
     <ProfitDrivers139 data={ctx.profitDrivers28} status={ctx.profitDrivers28?"ok":"unavailable"} onQuestion={onQuestion}/>
+    {ctx.productIntelligence28&&<div style={box}>
+      <div style={title}>Akili ya bidhaa / Product intelligence</div>
+      <div style={{...sub,margin:"4px 0 8px"}}>{ctx.productIntelligence28.eligibleProducts} / {ctx.productIntelligence28.soldProducts} bidhaa zinazokubalika / eligible sold products · {ctx.productIntelligence28.excludedProducts} kagua / review. Mauzo − gharama za bidhaa / Sales less item costs; si Faida / not full profit.</div>
+      {ctx.productIntelligence28.leaders.slice(0,3).map((r,i)=><div key={r.name+"|"+r.kind+"|"+i} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border,fontSize:12,color:t.text}}><span style={{minWidth:0,overflowWrap:"anywhere"}}>{r.name}</span><b style={{color:r.contribution<0?t.rd:t.gr,textAlign:"right",overflowWrap:"anywhere"}}>{fmtN(r.contribution)}</b></div>)}
+      <button style={{...btn,width:"100%",marginTop:7}} onClick={()=>onQuestion("Bidhaa zipi zina mchango mzuri na zipi zinahitaji ukaguzi wa bei na gharama? / Which products have strong contribution and need price or cost review?")}>Uliza kuhusu bidhaa / Ask about products</button>
+    </div>}
+
     <div style={box}>
       <div style={{display:"flex",justifyContent:"space-between",gap:5,flexWrap:"wrap",alignItems:"center"}}><div style={title}>Mwendo wa mauzo / Sales momentum</div><b style={{fontSize:13,color:change===null?t.dim:change<0?t.rd:t.gr}}>{change===null?"—":(change>0?"+":"")+change+"%"}</b></div>
       <div style={{...sub,margin:"4px 0 9px"}}>Siku 7 (pamoja na leo) dhidi ya 7 zilizotangulia / Last 7 incl. today vs prior 7. Leo inaweza kuwa haijakamilika / Today may be incomplete.</div>
@@ -8211,7 +8361,7 @@ function advisorRequest(question,providers,useData,ctx,thread){
 }
 function AdvisorPrivate({useData,setUseData}){
   const {t}=useT();
-  const {staff,customItems,itemCosts,includeStaffCosts,synced}=useAdmin();
+  const {staff,customItems,itemCosts,includeStaffCosts,synced,menuEdits,stock,stockQty}=useAdmin();
   const [status,setStatus]=useState(null);        // {configured:[], used, cap}
   const [problem,setProblem]=useState("");        // "deploy" | "auth" | "other" | "local" | ""
   const [q,setQ]=useState("");
@@ -8235,7 +8385,7 @@ function AdvisorPrivate({useData,setUseData}){
       setHist({sales,costs,state:"ok",n:sales.length,from:ds[0]||null});
     }catch(e){ if(!dead) setHist(h=>({...h,state:"err"})); }
   })(); return ()=>{dead=true;}; },[historyRevision]);
-  const ctx=useMemo(()=>hist.state==="ok"&&synced?buildAdvisorContext(hist.sales,hist.costs,staff,customItems,itemCosts,includeStaffCosts):null,[hist,synced,staff,customItems,itemCosts,includeStaffCosts]);
+  const ctx=useMemo(()=>hist.state==="ok"&&synced?buildAdvisorContext(hist.sales,hist.costs,staff,customItems,itemCosts,includeStaffCosts,menuEdits,stock,stockQty):null,[hist,synced,staff,customItems,itemCosts,includeStaffCosts,menuEdits,stock,stockQty]);
 
   async function errInfo(error){
     try{ if(error&&error.context&&typeof error.context.json==="function"){ const j=await error.context.json(); return {status:error.context.status,...j}; } }catch(e){}
