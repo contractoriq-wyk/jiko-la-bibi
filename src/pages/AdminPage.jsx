@@ -60,7 +60,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-142 · 27 Dec 2026, Stock intelligence & waste control";
+const APP_VERSION = "V4.0-143 · 28 Dec 2026, Daily operations & reconciliation";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -1382,6 +1382,7 @@ function LeoTab({onGoTo,flags=[]}) {
           {flags.slice(0,2).map((f,i)=><div key={i} style={{fontSize:12,lineHeight:1.45,marginTop:i?5:0}}>{f.msg}</div>)}
           {flags.length>2&&<div style={{fontSize:10,color:t.dim2,marginTop:5}}>+{flags.length-2} zaidi / more — bonyeza / tap</div>}
         </button>);})()}
+      <PaymentCloseLoader143 onGoTo={onGoTo}/>
       <PulseCard/>
       <OpenClockCard lang="both"/>
       <QuickLook onGoTo={onGoTo}/>
@@ -1461,7 +1462,7 @@ function LeoTab({onGoTo,flags=[]}) {
 /* ═══ TAB 2: INGIZA ═══ */
 function BurudaniWrap(){const {t}=useT();return <BurudaniAdmin t={t}/>;}
 function MusicWrap(){const {t}=useT();return <MusicDJ t={t}/>;}
-function KikashaWrap(){const {t,dark}=useT();return <Kikasha t={t} fmt={fmt} dark={dark} showFinancialReport={true} groupCosts={costGroups138} groupLabels={COST_GROUP_LABELS_138}/>;}
+function KikashaWrap({mgr=false}){const {t,dark,presenterMode}=useT();if(presenterMode)return <p style={{padding:12,color:t.dim}}>Kikasha limefichwa / Inbox hidden in Presenter mode.</p>;return <Kikasha t={t} fmt={fmt} dark={dark} manager={mgr} showFinancialReport={!mgr} groupCosts={costGroups138} groupLabels={COST_GROUP_LABELS_138}/>;}
 function IngizaTab({mgr=false}) {
   const {t} = useT();
   const {prices,recordSale,recordCost,allCosts,deleteCost,updateCost,customItems,menuEdits={},menuSections={},menuOrder={}} = useAdmin();
@@ -1473,6 +1474,7 @@ function IngizaTab({mgr=false}) {
   const [svc,setSvc]=useState("pickup");
   const [saleBusy,setSaleBusy]=useState(false);
   const [saleOk,setSaleOk]=useState(false);
+  const [entryNotice,setEntryNotice]=useState("");
   const [serve,setServe]=useState("bottle");   // bottle | tot (spirits only)
   useEffect(()=>{ setServe("bottle"); },[item&&item.id]);
   const [costType,setCostType]=useState("daily");
@@ -1526,13 +1528,18 @@ function IngizaTab({mgr=false}) {
   const DCATS=[{k:"gas",l:"Gas/Gesi"},{k:"utilities",l:"Umeme-Maji-Intaneti/Utilities"},{k:"staff",l:"Staff/Wafanyakazi"},{k:"ingredients",l:"Ingredients/Malighafi"},{k:"rent",l:"Rent/Pango"},{k:"matengenezo",l:"Matengenezo/Maintenance"},{k:"vifaa",l:"Vifaa/Materials"},{k:"equipment",l:"🧰 TV-Kamera/Equipment"},{k:"contractor",l:"Mkandarasi/Contractor"},{k:"walinzi",l:"🛡️ Mlinzi-Usafi/Guard-Cleaner (si staff)"},{k:"other",l:"Other/Nyingine"}];
   const BCATS=[{k:"bulk_ingredients",l:"🍚 Bulk Ingredients"},...BEV_CATS,{k:"equipment",l:"🔧 Equipment/Vifaa"},{k:"marketing",l:"📣 Marketing"},{k:"bulk_other",l:"📦 Other Bulk"}];
   const inp = {width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
-  async function doSale(){if(!item||saleBusy)return;setSaleBusy(true);await recordSale(item,qty,svc,date,(serve==="tot"&&item.tot>0)?item.tot:undefined);setItem(null);setQty(1);setSaleBusy(false);setSaleOk(true);setTimeout(()=>setSaleOk(false),2000);}
-  async function doCost(){if(!amount||costBusy)return;setCostBusy(true);await recordCost(cat,desc,amount,date,costType);setAmount("");setDesc("");setCostBusy(false);setCostOk(true);setTimeout(()=>setCostOk(false),2000);}
+  const validDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&date>=BUSINESS_START_DATE&&date<=today();
+  const unit=item?((serve==="tot"&&item.tot>0)?item.tot:(prices[item.id]??item.price??item.sizes?.[0]?.price??0)):0;
+  const saleValid=validDate&&!!item&&Number.isSafeInteger(qty)&&qty>0&&Number.isFinite(Number(unit))&&Number(unit)>0;
+  const costValid=validDate&&/^\d{1,10}$/.test(amount)&&Number(amount)>0;
+  async function doSale(){if(!saleValid||saleBusy)return;setSaleBusy(true);setEntryNotice("");try{await recordSale(item,qty,svc,date,(serve==="tot"&&item.tot>0)?item.tot:undefined);setItem(null);setQty(1);setSaleOk(true);setEntryNotice("Ombi limetumwa; hakiki rekodi kabla ya kuingiza tena. / Submitted; verify the record before entering again.");setTimeout(()=>setSaleOk(false),2000);}catch{setEntryNotice("Uhifadhi haujathibitishwa; hakiki rekodi kabla ya kurudia. / Save unconfirmed; check records before retrying.");}finally{setSaleBusy(false);}}
+  async function doCost(){if(mgr||!costValid||costBusy)return;setCostBusy(true);setEntryNotice("");try{await recordCost(cat,desc,amount,date,costType);setAmount("");setDesc("");setCostOk(true);setEntryNotice("Ombi limetumwa; hakiki rekodi kabla ya kuingiza tena. / Submitted; verify the record before entering again.");setTimeout(()=>setCostOk(false),2000);}catch{setEntryNotice("Uhifadhi haujathibitishwa; hakiki rekodi kabla ya kurudia. / Save unconfirmed; check records before retrying.");}finally{setCostBusy(false);}}
   return (
     <div style={{padding:"1rem"}}>
+      {entryNotice&&<p role="status" style={{padding:10,background:t.bg3,borderRadius:9,fontSize:12,color:t.text,overflowWrap:"anywhere"}}>{entryNotice}</p>}
       <Card glow={!isToday} style={{padding:"1rem"}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:isToday?t.gr:t.gold,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 6px"}}>{isToday?"Today / Leo":"Past Date / Tarehe Iliyopita"}</p>
-        <input type="date" value={date} onChange={e=>setDate(e.target.value)} style={{...inp,border:"2px solid "+(isToday?t.gr:t.gold),fontWeight:700,fontSize:14,marginBottom:0,display:"block",minWidth:0,maxWidth:"100%",WebkitAppearance:"none",appearance:"none",minHeight:44}}/>
+        <input type="date" min={BUSINESS_START_DATE} max={today()} value={date} onChange={e=>setDate(e.target.value)} style={{...inp,border:"2px solid "+(isToday?t.gr:t.gold),fontWeight:700,fontSize:14,marginBottom:0,display:"block",minWidth:0,maxWidth:"100%",WebkitAppearance:"none",appearance:"none",minHeight:44}}/>
         {!isToday&&<p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.gold,marginTop:5,marginBottom:0}}>Entering data for: {date}</p>}
       </Card>
       <div style={{display:"grid",gridTemplateColumns:mgr?"1fr":"1fr 1fr",gap:8,margin:"10px 0"}}>
@@ -1569,8 +1576,8 @@ function IngizaTab({mgr=false}) {
             <div style={{display:"flex",gap:5,marginBottom:10}}>
               {[["pickup","Kuchukua"],["delivery","Delivery"],["dinein","Kula Hapa"]].map(([k,l])=><button key={k} onClick={()=>setSvc(k)} style={{flex:1,padding:"6px 4px",borderRadius:8,border:"1px solid "+(svc===k?t.gold:t.border),background:svc===k?t.gold+"18":"transparent",color:svc===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"10px",fontWeight:svc===k?700:400,cursor:"pointer"}}>{l}</button>)}
             </div>
-            <button onClick={doSale} disabled={saleBusy} style={{width:"100%",background:saleOk?"linear-gradient(135deg,"+t.gr+",#009940)":saleBusy?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:saleBusy?t.dim2:t.onGr,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:saleBusy?"default":"pointer",transition:"all 0.3s"}}>
-              {saleOk?"✓ Imehifadhiwa! / Saved!":saleBusy?"Saving...":"SAVE — "+item.name.sw+(serve==="tot"&&item.tot>0?" (Toti)":"")+" x"+qty}
+            <button onClick={doSale} disabled={saleBusy||!saleValid} style={{width:"100%",background:saleOk?"linear-gradient(135deg,"+t.gr+",#009940)":saleBusy?t.bg4:"linear-gradient(135deg,"+t.gr+",#009940)",color:saleBusy?t.dim2:t.onGr,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:saleBusy?"default":"pointer",transition:"all 0.3s"}}>
+              {saleOk?"Ombi limetumwa / Submitted":saleBusy?"Saving...":"SAVE — "+item.name.sw+(serve==="tot"&&item.tot>0?" (Toti)":"")+" x"+qty}
             </button>
           </div>}
         </Card>
@@ -1592,8 +1599,8 @@ function IngizaTab({mgr=false}) {
           <input value={desc} onChange={e=>setDesc(e.target.value)} placeholder={BEV_CATS.some(x=>x.k===cat)?"Maelezo / Details (e.g. Kreti 5 Kilimanjaro, Soda kreti 3)":cat==="walinzi"?"Jina na kazi / Name & job (e.g. Juma - Mlinzi, Desemba)":"Maelezo Kamili / Full description (e.g. Mkaa 10kg, Fundi Umeme - Switch)"} style={{...inp,marginBottom:8,minHeight:44,borderColor:!desc?t.gold+"55":t.border}}/>{!desc&&<p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.gold,margin:"-3px 0 8px",fontStyle:"italic"}}>💡 Andika maelezo kamili kwa ripoti bora / Write full description for clearer reports</p>}
           <input type="number" inputMode="numeric" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="Amount / Kiasi (TZS)" style={{...inp,marginBottom:6,minHeight:44}}/>
           <p style={{fontFamily:"Georgia,serif",fontSize:"15px",fontWeight:700,color:amount?t.rd:t.dim2,margin:"0 0 12px",minHeight:20}}>{amount?fmt(parseInt(amount)||0):"\u00a0"}</p>
-          <button onClick={doCost} disabled={costBusy||!amount} style={{width:"100%",background:costOk?"linear-gradient(135deg,"+t.gr+",#009940)":!amount?t.bg4:"linear-gradient(135deg,"+t.rd+",#a80018)",color:!amount?t.dim2:t.onGr,border:"none",borderRadius:12,padding:14,minHeight:48,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:!amount?"default":"pointer",transition:"all 0.3s"}}>
-            {costOk?"✓ Imehifadhiwa! / Saved!":costBusy?"Saving...":"SAVE EXPENSE / HIFADHI GHARAMA"}
+          <button onClick={doCost} disabled={costBusy||!costValid} style={{width:"100%",background:costOk?"linear-gradient(135deg,"+t.gr+",#009940)":!amount?t.bg4:"linear-gradient(135deg,"+t.rd+",#a80018)",color:!amount?t.dim2:t.onGr,border:"none",borderRadius:12,padding:14,minHeight:48,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:!amount?"default":"pointer",transition:"all 0.3s"}}>
+            {costOk?"Ombi limetumwa / Submitted":costBusy?"Saving...":"SAVE EXPENSE / HIFADHI GHARAMA"}
           </button>
         </Card>
       )}
@@ -3530,22 +3537,95 @@ function WakalaTab(){
 }
 
 /* ═══ MENEJA / MANAGER — the small, safe home a manager sees (sales, orders, inbox). The database enforces the limits too. ═══ */
+// V143: operational counts use the loaded order snapshot; never infer sales/payment from order status.
+function orderDate143(o){
+  const d=new Date(o.created_at||o.time||"");
+  return Number.isFinite(d.getTime())?dateStrET(d):null;
+}
+function orderQueue143(orders,day=today()){
+  const rows=(orders||[]).filter(Boolean),td=rows.filter(o=>orderDate143(o)===day);
+  const pending=rows.filter(o=>o.status==="pending"),old=pending.filter(o=>orderDate143(o)!==null&&orderDate143(o)<day);
+  return {today:td,pending,old,done:td.filter(o=>o.status==="done"),unknown:pending.filter(o=>!orderDate143(o)),todayPending:td.filter(o=>o.status==="pending")};
+}
+function paymentCheck143(sales,split,day){
+  const rows=(sales||[]).filter(r=>r.sale_date===day),num=v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v))?Number(v):null;
+  const vals=rows.map(r=>num(r.total_price));
+  if(vals.some(v=>v===null))return {status:"invalid",sales:null,records:rows.length};
+  const gross=vals.reduce((n,v)=>n+v,0);
+  if(!split||split.biz_date!==day)return {status:"missing",sales:gross,records:rows.length};
+  const lipa=num(split.lipa),cash=num(split.mkononi);
+  if(lipa===null||cash===null||lipa<0||cash<0)return {status:"invalid",sales:gross,records:rows.length};
+  const paid=lipa+cash,difference=paid-gross;
+  return {status:rows.length===0?"no-sales":difference===0?"match":"check",sales:gross,records:rows.length,lipa,cash,paid,difference};
+}
+function ManagerWorkflow143({orders=[],ordersReady=true,inbox=null,onGoTo,asOf=today()}){
+  const {t,presenterMode}=useT();
+  const q=orderQueue143(orders,asOf);
+  const tile=(k,l,desc,v,c)=><button onClick={()=>onGoTo(k)} style={{minWidth:0,minHeight:74,textAlign:"left",borderRadius:11,border:"1px solid "+t.border,background:t.bg3,color:t.text,padding:9,cursor:"pointer"}}><div style={{fontSize:11,fontWeight:750,overflowWrap:"anywhere"}}>{l}</div><b style={{fontSize:21,color:c,display:"block"}}>{presenterMode?"—":v}</b><div style={{fontSize:10,color:t.dim,overflowWrap:"anywhere"}}>{desc}</div></button>;
+  return <section aria-label="Kazi za leo / Today's work" style={{padding:12,background:t.cardBg,border:"1px solid "+t.border,borderRadius:14,marginBottom:10,fontFamily:"system-ui,sans-serif",minWidth:0}}>
+    <b style={{fontSize:15,color:t.gold}}>Kazi za leo / Today's work</b><p style={{fontSize:11,color:t.dim,margin:"4px 0 8px"}}>{asOf} · Saa za Tanzania / Tanzania date</p>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
+      {tile("maagizo","Maagizo yanayosubiri / Pending orders","Oda zilizopakiwa / Loaded orders",ordersReady?q.pending.length:"—",t.gold)}
+      {tile("maagizo","Oda za zamani / Older pending","Kabla ya leo / Before today",ordersReady?q.old.length:"—",t.rd)}
+      {tile("kikasha","Kikasha kipya / New inbox","Subiri ukaguzi / Await review",inbox===null?"—":inbox,t.bl)}
+      {tile("ingiza","Ingiza mauzo / Record sales","Chagua bidhaa / Choose item","+",t.gr)}
+    </div>
+    <p style={{fontSize:10.5,color:t.dim,margin:"7px 0 0"}}>Oda kutoka orodha iliyopakiwa (hadi 100); si historia yote. / Order counts from loaded list (up to 100), not full history.</p>
+  </section>;
+}
+function ManagerWorkflowLoader143({onGoTo}){
+  const {orders,synced}=useAdmin(),[inbox,setInbox]=useState(null);
+  useEffect(()=>{let alive=true;const load=async()=>{try{const {supabase}=SUPA;if(!supabase)return;const {count,error}=await supabase.from("sales_inbox").select("id",{head:true,count:"exact"}).eq("status","new");if(alive)setInbox(!error&&Number.isFinite(count)?count:null);}catch{if(alive)setInbox(null);}};load();const id=setInterval(load,60000);return()=>{alive=false;clearInterval(id);};},[]);
+  return <ManagerWorkflow143 orders={orders} ordersReady={synced} inbox={inbox} onGoTo={onGoTo}/>;
+}
+function PaymentClose143({data,date,status="ok",onDate,onRetry,onGoTo}){
+  const {t,presenterMode}=useT();
+  if(presenterMode)return null;
+  const box={padding:12,borderRadius:14,border:"1px solid "+t.border,background:t.cardBg,margin:"10px 0",minWidth:0,fontFamily:"system-ui,sans-serif",color:t.text};
+  const btn={minHeight:42,borderRadius:9,border:"1px solid "+t.border,background:t.bg3,color:t.text,fontSize:11,fontWeight:750,padding:7,cursor:"pointer"};
+  const sub={fontSize:11,color:t.dim,lineHeight:1.45,margin:"5px 0"};
+  const title=<b style={{fontSize:15,color:t.gold}}>Ukaguzi wa kufunga siku / Daily payment check</b>;
+  const amount=v=>Number.isFinite(v)?fmt(v):"—";
+  const row=(l,v,c=t.text)=><div style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border,fontSize:11.5}}><span style={{minWidth:0,overflowWrap:"anywhere"}}>{l}</span><b style={{color:c,textAlign:"right",minWidth:0,overflowWrap:"anywhere"}}>{amount(v)}</b></div>;
+  const stateLabel={match:"Rekodi zinalingana / Recorded amounts match",check:"Kagua tofauti / Review payment difference",missing:"Mgawanyo haupo / Payment split missing",invalid:"Kagua rekodi batili / Invalid records", "no-sales":"Hakuna rekodi za mauzo / No sales records"};
+  const color=data?.status==="match"?t.gr:t.gold;
+  return <section aria-label="Ukaguzi wa kufunga siku / Daily payment check" style={box}>{title}
+    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5,margin:"8px 0"}}><button onClick={()=>onDate(today())} aria-pressed={date===today()} style={btn}>Leo / Today</button><button onClick={()=>onDate(hrAdd(today(),-1))} aria-pressed={date===hrAdd(today(),-1)} style={btn}>Jana / Yesterday</button></div>
+    <label style={{fontSize:11}}>Tarehe / Date <input type="date" value={date} min={BUSINESS_START_DATE} max={today()} onChange={e=>onDate(e.target.value)} style={{...btn,boxSizing:"border-box",width:"100%",margin:"4px 0",background:t.inputBg,color:t.inputColor}}/></label>
+    {status!=="ok"||!data?<><p style={sub}>{status==="error"?"Rekodi hazijapatikana / Records unavailable":"Inapakia / Loading"}</p>{status==="error"&&<button style={btn} onClick={onRetry}>Jaribu tena / Retry</button>}</>:<>
+      <div style={{background:t.bg3,borderLeft:"3px solid "+color,padding:9,borderRadius:9,margin:"6px 0"}}><b style={{fontSize:12,color}}>{stateLabel[data.status]}</b><div style={sub}>{data.records} rekodi za mauzo / sales entries{date===today()?" · Leo bado inaendelea / Today may be incomplete":""}</div></div>
+      {row("Mauzo / Sales",data.sales,t.gold)}{row("Lipa / Digital payments",data.lipa)}{row("Mkononi / Cash payments",data.cash)}{row("Malipo yaliyoandikwa / Recorded payments",data.paid)}
+      {row("Tofauti (malipo − mauzo) / Difference (payments − sales)",data.status==="no-sales"?null:data.difference,color)}
+      <p style={sub}>Huu ni ukaguzi wa rekodi tu; si hesabu ya pesa halisi, amana za benki, au Faida. / Record comparison only, not a physical cash count, bank deposit or profit. Hakiki malipo, risiti na mauzo kabla ya kufunga. / Check payments, receipts and sales before closing.</p>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}><button style={btn} onClick={()=>onGoTo("kikasha")}>Fungua Kikasha / Open inbox</button><button style={btn} onClick={onRetry}>Onyesha upya / Refresh</button></div>
+    </>}
+  </section>;
+}
+function PaymentCloseLoader143({onGoTo}){
+  const {presenterMode}=useT();
+  return presenterMode?null:<PaymentCloseRead143 onGoTo={onGoTo}/>;
+}
+function PaymentCloseRead143({onGoTo}){
+  const [date,setDate]=useState(today()),[revision,setRevision]=useState(0),[state,setState]=useState(null);
+  const key=date+"|"+revision;
+  useEffect(()=>{let alive=true;(async()=>{try{const {supabase}=SUPA;if(!supabase)throw new Error("No connection");
+    const [sales,split]=await Promise.all([pagedFinanceRows("sales","sale_date",date,date,"sale_date,total_price"),supabase.from("day_pay_split").select("biz_date,lipa,mkononi").eq("biz_date",date).maybeSingle()]);
+    if(split.error)throw split.error;if(alive)setState({key,data:paymentCheck143(sales,split.data,date)});
+  }catch{if(alive)setState({key,error:true});}})();return()=>{alive=false;};},[date,key]);
+  const change=d=>{if(typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=BUSINESS_START_DATE&&d<=today())setDate(d);};
+  return <PaymentClose143 data={state?.key===key?state.data:null} date={date} onDate={change} onRetry={()=>setRevision(n=>n+1)} onGoTo={onGoTo} status={state?.key!==key?"loading":state.error?"error":"ok"}/>;
+}
+
 function ManagerHome({onGoTo}){
   const {t}=useT();
-  const btn=(k,ic,sw,en)=>(<button key={k} type="button" onClick={()=>onGoTo(k)} style={{display:"flex",alignItems:"center",gap:12,width:"100%",boxSizing:"border-box",minHeight:60,textAlign:"left",cursor:"pointer",background:t.cardBg,border:t.cardBorder,borderRadius:14,padding:"10px 14px",marginBottom:8,color:t.text,fontFamily:"sans-serif"}}>
-    <span aria-hidden="true" style={{fontSize:24,flexShrink:0}}>{ic}</span>
-    <span style={{flex:1,minWidth:0}}><span style={{display:"block",fontSize:14,fontWeight:800}}>{sw}</span><span style={{display:"block",fontSize:11,color:t.dim2}}>{en}</span></span>
-    <span aria-hidden="true" style={{color:t.dim2,fontSize:18}}>›</span></button>);
   return (
     <div style={{padding:"1rem"}}>
       <Card style={{padding:"12px 14px"}}>
         <div style={{fontFamily:"sans-serif",fontSize:14,fontWeight:800,color:t.text,marginBottom:4}}>👤 Karibu, Meneja / Welcome, Manager</div>
         <div style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,lineHeight:1.5}}>Hapa unaingiza mauzo na kushughulikia oda na Kikasha. Bei, mishahara, gharama na ripoti za pesa ni za mmiliki tu. / Here you enter sales and handle orders and the inbox. Prices, pay, costs and money reports are for the owner only.</div>
       </Card>
+      <ManagerWorkflowLoader143 onGoTo={onGoTo}/>
       <QuickLook onGoTo={onGoTo} limited/>
-      {btn("ingiza","➕","Ingiza Mauzo","Enter a sale")}
-      {btn("maagizo","🛎️","Oda za Wateja","Customer orders")}
-      {btn("kikasha","📥","Kikasha cha Mauzo","Sales inbox")}
     </div>
   );
 }
@@ -7207,8 +7287,8 @@ function MaagizoTab() {
   const set=k=>e=>setF(p=>({...p,[k]:e.target.value}));
   function save(){if(!f.customer.trim()||!f.items.trim())return;addOrder({id:Date.now(),time:new Date().toISOString(),...f,total:parseInt(f.total)||0,status:"pending"});setF({customer:"",phone:"",items:"",total:"",service:"pickup",notes:""});setShow(false);}
   // Orders saved by customers carry created_at (not time) — read either one.
-  const td=orders.filter(o=>new Date(o.created_at||o.time).toDateString()===new Date().toDateString());
-  const oldPend=orders.filter(o=>o.status==="pending"&&new Date(o.created_at||o.time).toDateString()!==new Date().toDateString()).sort((x,y)=>new Date(y.created_at||y.time)-new Date(x.created_at||x.time));
+  const queue=orderQueue143(orders),td=[...queue.today].sort((a,b)=>Number(b.status==="pending")-Number(a.status==="pending"));
+  const oldPend=[...queue.old,...queue.unknown].sort((x,y)=>new Date(y.created_at||y.time)-new Date(x.created_at||x.time));
   // Past orders already marked Done (older than today) — opened on demand, searchable, newest first
   const [showDone,setShowDone]=useState(false);
   const [doneQ,setDoneQ]=useState("");
@@ -7225,8 +7305,8 @@ function MaagizoTab() {
     })();
     return ()=>{live=false;};
   },[showDone,orders]);
-  const todayStr=new Date().toDateString();
-  const doneAll=(doneRows||orders).filter(o=>o.status==="done"&&new Date(o.created_at||o.time).toDateString()!==todayStr).sort((x,y)=>new Date(y.created_at||y.time)-new Date(x.created_at||x.time));
+  const todayStr=today();
+  const doneAll=(doneRows||orders).filter(o=>o.status==="done"&&orderDate143(o)!==todayStr).sort((x,y)=>new Date(y.created_at||y.time)-new Date(x.created_at||x.time));
   const dq=doneQ.trim().toLowerCase();
   const doneList=dq?doneAll.filter(o=>((o.customer_name||"")+" "+(o.customer_phone||"")+" "+(typeof o.items==="string"?o.items:JSON.stringify(o.items||""))).toLowerCase().includes(dq)):doneAll;
   const renderOrder=(o,withDate)=><Card key={o.id} style={{padding:"12px 14px",borderLeft:"3px solid "+(o.status==="done"?t.gr:t.gold),opacity:o.status==="done"?0.65:1,display:"flex",gap:8,alignItems:"flex-start"}}>
@@ -7258,6 +7338,14 @@ function MaagizoTab() {
         <Chip label="Pending" value={td.filter(o=>o.status==="pending").length} color={t.rd} icon="⏳"/>
         <Chip label="Done" value={td.filter(o=>o.status==="done").length} color={t.gr} icon="✅"/>
       </div>
+<p style={{fontSize:11,color:t.dim,margin:"0 0 9px"}}>{today()} · Tanzania · Oda zilizopakiwa (hadi 100) / Loaded orders (up to 100). Kukamilisha oda si uthibitisho wa malipo. / Done does not confirm payment.</p>
+      {oldPend.length>0&&<div style={{marginTop:6}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,margin:"6px 2px 8px"}}>
+          <p style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,letterSpacing:"1px",color:t.rd,margin:0,textTransform:"uppercase"}}>⏳ Maagizo ya zamani au tarehe haijulikani / Older or undated pending ({oldPend.length})</p>
+          <button onClick={()=>{ if(window.confirm("Maliza maagizo yote ya zamani ("+oldPend.length+")? / Mark all "+oldPend.length+" older orders as done?")) oldPend.forEach(o=>updateOrderStatus(o.id,"done")); }} style={{background:"transparent",border:"1.5px solid "+t.gr,color:t.gr,borderRadius:99,padding:"6px 10px",fontFamily:"sans-serif",fontSize:11,fontWeight:800,cursor:"pointer",flexShrink:0}}>✓ Maliza yote / All done</button>
+        </div>
+        {oldPend.map(o=>renderOrder(o,true))}
+      </div>}
 {repeatCustomers.length>0 && <Card style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}><IconBadge emoji="⭐" color={t.gold}/><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.gold,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Wateja wa Kudumu / Repeat Customers</p></div>
         <p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.dim2,margin:"0 0 10px"}}>Wameagiza mara 2+ / Ordered 2+ times</p>
@@ -7288,13 +7376,6 @@ function MaagizoTab() {
       {td.map(o=>renderOrder(o,false))}
       {td.length===0&&oldPend.length===0&&<p style={{textAlign:"center",padding:"2rem",color:t.dim2,fontFamily:"sans-serif",fontSize:13}}>No orders yet / Hakuna maagizo leo.</p>}
       {td.length===0&&oldPend.length>0&&<p style={{textAlign:"center",padding:"1rem",color:t.dim2,fontFamily:"sans-serif",fontSize:13}}>Hakuna maagizo mapya leo. / No new orders today.</p>}
-      {oldPend.length>0&&<div style={{marginTop:6}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,margin:"6px 2px 8px"}}>
-          <p style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:700,letterSpacing:"1px",color:t.rd,margin:0,textTransform:"uppercase"}}>⏳ Maagizo ya zamani yanayosubiri / Older orders still pending ({oldPend.length})</p>
-          <button onClick={()=>{ if(window.confirm("Maliza maagizo yote ya zamani ("+oldPend.length+")? / Mark all "+oldPend.length+" older orders as done?")) oldPend.forEach(o=>updateOrderStatus(o.id,"done")); }} style={{background:"transparent",border:"1.5px solid "+t.gr,color:t.gr,borderRadius:99,padding:"6px 10px",fontFamily:"sans-serif",fontSize:11,fontWeight:800,cursor:"pointer",flexShrink:0}}>✓ Maliza yote / All done</button>
-        </div>
-        {oldPend.map(o=>renderOrder(o,true))}
-      </div>}
       <div style={{marginTop:10}}>
         <button onClick={()=>setShowDone(v=>!v)} aria-expanded={showDone} style={{width:"100%",background:t.bg4,border:"1px solid "+t.border,color:t.text,borderRadius:12,padding:"12px 14px",fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <span>✅ Maagizo yaliyokamilika / Done orders</span><span style={{color:t.dim2,fontSize:12}}>{showDone?"▲":"▼"}</span>
@@ -9219,7 +9300,7 @@ export default function AdminPage({onExit}) {
         {["leo","ingiza","ripoti","malengo","akili","waombaji","mahudhurio","pointi","malipo","mihuri","wakala","tovuti"].includes(tab)&&<FoldBar/>}
         {tab==="leo"    &&(isMgr?<ManagerHome onGoTo={k=>{ if(MGR_TABS.includes(k)) setTab(k); }}/>:<LeoTab onGoTo={setTab} flags={mixFlags}/>)}
         {tab==="ingiza" &&<IngizaTab mgr={isMgr}/>}
-        {tab==="kikasha" &&<KikashaWrap/>}
+        {tab==="kikasha" &&<KikashaWrap mgr={isMgr}/>}
         {tab==="muziki" &&<MusicWrap/>}
         {tab==="burudani" &&<BurudaniWrap/>}
         {tab==="ripoti" &&<RipodiTab/>}
