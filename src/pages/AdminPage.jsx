@@ -60,7 +60,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-136 · 27 Dec 2026, Stability & dependency repair";
+const APP_VERSION = "V4.0-137 · 27 Dec 2026, Mshauri intelligence";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -7758,21 +7758,22 @@ function Unicorn({size=20,style}){
 }
 // Built-in analysis from the owner's own numbers — works with no AI key (plain rules, not AI).
 function localAdvice(ctx,q){
-  if(!ctx||!ctx.dataCoverage||!ctx.dataCoverage.firstSale) return "Bado hakuna mauzo ya kutosha kuchambua. Ingiza mauzo kwa siku chache kisha uliza tena.\n\nNot enough sales yet to analyse. Record sales for a few days and ask again.";
-  const f=n=>PRES?"TZS "+MASK:"TZS "+Math.round(n).toLocaleString("en-US"); const ql=String(q||"").toLowerCase(); const R=ctx.revenue;
+  if(!ctx||!ctx.dataCoverage||(!ctx.dataCoverage.daysWithSalesLast28&&!ctx.daysWithDailyExpensesLast28)) return "Bado hakuna mauzo ya kutosha kuchambua. Ingiza mauzo kwa siku chache kisha uliza tena.\n\nNot enough sales yet to analyse. Record sales for a few days and ask again.";
+  const f=n=>fmt(n); const ql=String(q||"").toLowerCase(); const R=ctx.revenue;
   const trend=R.previous7Days>0?Math.round((R.last7Days-R.previous7Days)/R.previous7Days*100):null;
   const wd=Object.entries(ctx.salesByWeekdayAvg||{}).sort((a,b)=>b[1].avg-a[1].avg);
   const SW={Sun:"Jumapili",Mon:"Jumatatu",Tue:"Jumanne",Wed:"Jumatano",Thu:"Alhamisi",Fri:"Ijumaa",Sat:"Jumamosi"};
   const best=wd[0], worst=wd[wd.length-1]; const top=ctx.topItemsLast28||[]; const slow=ctx.slowestSoldItemsLast28||[];
   const L=[];
-  const sumLine=()=>{ L.push("📊 Siku 7 zilizopita: "+f(R.last7Days)+(trend==null?"":(trend>=0?" (▲ ":" (▼ ")+Math.abs(trend)+"% kuliko wiki iliyopita)")+". Siku 28: "+f(R.last28Days)+". / Last 7 days "+f(R.last7Days)+(trend==null?"":", "+(trend>=0?"up ":"down ")+Math.abs(trend)+"% on the week before")+"; 28 days "+f(R.last28Days)+"."); };
-  const dayLine=()=>{ if(best&&worst&&best[0]!==worst[0]) L.push("📅 Siku bora: "+SW[best[0]]+" (wastani "+f(best[1].avg)+"). Siku dhaifu: "+SW[worst[0]]+" ("+f(worst[1].avg)+"). Jaribu ofa ndogo siku dhaifu — mfano punguzo la chai au pilau ya mchana. / Best day "+best[0]+", slowest "+worst[0]+". Try a small offer on the slow day."); };
-  const itemLine=()=>{ if(top.length) L.push("🍲 Vinavyouzwa zaidi: "+top.slice(0,3).map(x=>x.name).join(", ")+". Hakikisha havikosekani, na vipe nafasi mbele kwenye menyu. / Top sellers: keep them always in stock and first on the menu."+(slow.length?" Vinavyouzwa kidogo: "+slow.slice(0,3).map(x=>x.name).join(", ")+" — fikiria ofa au kuviondoa. / Slow sellers — promote or drop.":"")); };
-  const costLine=()=>{ if(ctx.costsLast28Total>0){ const pct=R.last28Days>0?Math.round(ctx.costsLast28Total/R.last28Days*100):null; const cats=Object.entries(ctx.costsLast28ByCategory||{}).sort((a,b)=>b[1]-a[1]).slice(0,2); L.push("💰 Gharama siku 28: "+f(ctx.costsLast28Total)+(pct==null?"":" ("+pct+"% ya mauzo)")+". Kubwa zaidi: "+cats.map(c=>c[0]+" "+f(c[1])).join(", ")+". Faida ya takriban: "+f(ctx.roughProfitLast28)+". / Costs "+f(ctx.costsLast28Total)+"; biggest: "+cats.map(c=>c[0]).join(", ")+"; rough profit "+f(ctx.roughProfitLast28)+"."); } else L.push("💰 Hakuna gharama zilizoingizwa siku 28 — ingiza gharama ili nikuambie faida halisi. / No costs recorded in 28 days — add them for a real profit picture."); };
+  const sumLine=()=>{ L.push("📊 Siku 7 (pamoja na leo): "+f(R.last7Days)+(trend==null?"":(trend>=0?" (▲ ":" (▼ ")+Math.abs(trend)+"% kuliko wiki iliyopita)")+". Siku 28: "+f(R.last28Days)+". / Last 7 days (including today) "+f(R.last7Days)+(trend==null?"":", "+(trend>=0?"up ":"down ")+Math.abs(trend)+"% on the week before")+"; 28 days "+f(R.last28Days)+"."); };
+  const dayLine=()=>{ if(best&&worst&&best[0]!==worst[0]) L.push("📅 Siku bora: "+SW[best[0]]+" (wastani "+f(best[1].avg)+"). Siku dhaifu: "+SW[worst[0]]+" ("+f(worst[1].avg)+"). Jaribu ofa ndogo siku dhaifu — mfano punguzo la chai au pilau ya mchana. / Best recorded sales-day average "+best[0]+", lowest "+worst[0]+". Test a small offer, then compare results."); };
+  const itemLine=()=>{ if(top.length) L.push("🍲 Vinavyouzwa zaidi: "+top.slice(0,3).map(x=>x.name).join(", ")+". Hakikisha havikosekani, na vipe nafasi mbele kwenye menyu. / Top sellers: keep them always in stock and first on the menu."+(slow.length?" Vinavyouzwa kidogo: "+slow.slice(0,3).map(x=>x.name).join(", ")+" — kagua faida na mahitaji kabla ya ofa au kuondoa. / Lower recorded sales — review demand and contribution before promoting or removing.":"")); };
+  const costLine=()=>{ if(ctx.costsLast28Total>0){ const pct=R.last28Days>0?Math.round(ctx.costsLast28Total/R.last28Days*100):null; const cats=Object.entries(ctx.costsLast28ByCategory||{}).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([k,v])=>[k==="item_costs"?"Gharama za bidhaa / Item costs":COST_LABEL_135[k]||"Nyingine / Other",v]); L.push("💰 Gharama siku 28: "+f(ctx.costsLast28Total)+(pct==null?"":" ("+pct+"% ya mauzo)")+". Kubwa zaidi: "+cats.map(c=>c[0]+" "+f(c[1])).join(", ")+". Faida inayokadiriwa: "+f(ctx.roughProfitLast28)+". / Costs "+f(ctx.costsLast28Total)+"; biggest: "+cats.map(c=>c[0]).join(", ")+"; estimated profit after daily expenses and item costs "+f(ctx.roughProfitLast28)+"."); } else L.push("💰 Hakuna gharama zilizoingizwa siku 28 — ingiza gharama ili nikuambie faida halisi. / No costs recorded in 28 days — add them for a real profit picture."); };
   if(/siku|day|slow|chini|weekday/.test(ql)){ dayLine(); sumLine(); }
   else if(/gharama|cost|punguz|cut|faida|profit/.test(ql)){ costLine(); sumLine(); }
   else if(/chakula|menu|dish|bei|price|food|add|ondoa/.test(ql)){ itemLine(); sumLine(); }
   else { sumLine(); dayLine(); itemLine(); costLine(); }
+  L.push(FINANCE_FORMULA+" "+(ctx.staffCostsIncluded?"Na wafanyakazi / Staff included.":"Bila wafanyakazi / Staff excluded.")+(ctx.missingItemCostRecords28?" "+ctx.missingItemCostRecords28+" rekodi hazina gharama ya bidhaa / sales records lack item costs.":"")+" Gharama ambazo hazijaandikwa hazihesabiwi / Unrecorded expenses are not included.");
   L.push("➡️ Hatua ya wiki hii: chagua jambo MOJA hapo juu na ulijaribu kwa siku 7, kisha linganisha mauzo. / This week: pick ONE point above, try it for 7 days, then compare sales.");
   L.push("ℹ️ Hii ni uchambuzi wa msingi kutoka takwimu zako (si AI). Unganisha Claude/Gemini/ChatGPT/Grok upate ushauri wa kina zaidi. / Basic analysis from your numbers (not AI). Connect an AI for deeper advice.");
   return L.join("\n\n");
@@ -7795,14 +7796,15 @@ const ADV_QUICK=[
   ["🎄","Msimu ujao (Krismasi / Mwaka Mpya) nijiandaeje?","How should I prepare for the coming holiday season?"],
 ];
 // Numbers only — no customer phones, no staff names or salaries ever leave the app.
-function buildAdvisorContext(allSales,allCosts,staff,customItems){
+function buildAdvisorContext(allSales,allCosts,staff,customItems,itemCosts,includeStaffCosts){
   try{
-    const sales=(allSales||[]).filter(r=>r&&r.sale_date), costs=(allCosts||[]).filter(r=>r&&r.cost_date);
+    const sales=(allSales||[]).filter(r=>r&&r.sale_date), costs=(allCosts||[]).filter(r=>r&&r.cost_date&&(includeStaffCosts||r.category!=="staff"));
     const td=today();
     const dayAdd=(s,n)=>{const d=new Date(s+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
     const from28=dayAdd(td,-27), from14=dayAdd(td,-13), from7=dayAdd(td,-6);
     const S=sales.filter(r=>r.sale_date>=from28&&r.sale_date<=td);
-    const rev=r=>Number(r.total_price)||((Number(r.quantity)||0)*(Number(r.unit_price)||0));
+    const rev=r=>Number(r.total_price||0);
+    const itemCost=r=>Number(itemCosts[r.item_id]||0)*Number(r.quantity||0);
     const sum=a=>a.reduce((x,r)=>x+rev(r),0);
     const last7=sum(S.filter(r=>r.sale_date>=from7)), prev7=sum(S.filter(r=>r.sale_date>=from14&&r.sale_date<from7)), last28=sum(S);
     const byDay={}; S.forEach(r=>{byDay[r.sale_date]=(byDay[r.sale_date]||0)+rev(r);});
@@ -7813,15 +7815,18 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems){
     const top=Object.values(items).sort((a,b)=>b.revenue-a.revenue);
     const mix={}; S.forEach(r=>{const k=r.service_type||"other";mix[k]=(mix[k]||0)+rev(r);});
     const C=costs.filter(r=>r.cost_date>=from28&&r.cost_date<=td); const cc={}; C.forEach(r=>{const k=r.category||"other";cc[k]=(cc[k]||0)+(Number(r.amount)||0);});
-    const costTotal=Object.values(cc).reduce((x,y)=>x+y,0);
+    const totals=financeTotals(S,C,itemCosts,includeStaffCosts);
+    const costTotal=totals.totalCost;
+    cc.item_costs=totals.item;
     const from60=dayAdd(td,-59); const d60={rev:{},cost:{}};
-    sales.forEach(r=>{ if(r.sale_date>=from60&&r.sale_date<=td) d60.rev[r.sale_date]=(d60.rev[r.sale_date]||0)+rev(r); });
+    sales.forEach(r=>{ if(r.sale_date>=from60&&r.sale_date<=td) d60.rev[r.sale_date]=(d60.rev[r.sale_date]||0)+rev(r); d60.cost[r.sale_date]=(d60.cost[r.sale_date]||0)+itemCost(r); });
     costs.forEach(r=>{ if(r.cost_date>=from60&&r.cost_date<=td) d60.cost[r.cost_date]=(d60.cost[r.cost_date]||0)+(Number(r.amount)||0); });
-    const sortR=o=>Object.fromEntries(Object.entries(o).sort().map(([k,v])=>[k,Math.round(v)]));
+    const sortR=o=>Object.fromEntries(Object.entries(o).sort());
     const daily60={rev:sortR(d60.rev),cost:sortR(d60.cost)};
     const weekly={}; const monthly={};
     sales.forEach(r=>{ const d=new Date(r.sale_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); weekly[wk]=(weekly[wk]||0)+rev(r); const mo=r.sale_date.slice(0,7); monthly[mo]=(monthly[mo]||0)+rev(r); });
     const weeklyC={}; const monthlyC={};
+    sales.forEach(r=>{ const d=new Date(r.sale_date+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+1)%7); const wk=d.toISOString().slice(0,10), mo=r.sale_date.slice(0,7); weeklyC[wk]=(weeklyC[wk]||0)+itemCost(r); monthlyC[mo]=(monthlyC[mo]||0)+itemCost(r); });
     costs.forEach(r=>{ const d=new Date(r.cost_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); const a=Number(r.amount)||0; weeklyC[wk]=(weeklyC[wk]||0)+a; const mo=r.cost_date.slice(0,7); monthlyC[mo]=(monthlyC[mo]||0)+a; });
     const allItems={}; sales.forEach(r=>{ const n=r.item_name||r.item_id||"?"; const o=allItems[n]||(allItems[n]={name:n,qty:0,revenue:0}); o.qty+=Number(r.quantity)||0; o.revenue+=rev(r); });
     const topAll=Object.values(allItems).sort((a,b)=>b.revenue-a.revenue).slice(0,10).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)}));
@@ -7832,14 +7837,15 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems){
     return {
       asOf:td, timezoneNote:"Business dates are Tanzania time (Dar es Salaam, East Africa Time); staff clock times are shown in Tanzania and US Eastern.", currency:"TZS", weekStartsOn:"Saturday",
       dataCoverage:{firstSale:dates[0]||null,lastSale:dates[dates.length-1]||null,daysWithSalesLast28:Object.keys(byDay).length},
-      revenue:{last7Days:Math.round(last7),previous7Days:Math.round(prev7),last28Days:Math.round(last28)},
+      revenue:{last7Days:last7,previous7Days:prev7,last28Days:last28},
       salesByWeekdayAvg:byWeekday,
       dailyRevenue60:daily60.rev, dailyCosts60:daily60.cost, weeklyRevenue_weekStartsSaturday:weeklyOut, weeklyCosts_weekStartsSaturday:lastK(weeklyC,30), monthlyRevenue:monthlyOut, monthlyCosts:lastK(monthlyC,12), topItemsAllTime:topAll,
       topItemsLast28:top.slice(0,12).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
-      slowestSoldItemsLast28:top.slice(-6).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
+      slowestSoldItemsLast28:top.slice(3).slice(-6).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)})),
       serviceMixRevenueLast28:Object.fromEntries(Object.entries(mix).map(([k,v])=>[k,Math.round(v)])),
       costsLast28ByCategory:Object.fromEntries(Object.entries(cc).map(([k,v])=>[k,Math.round(v)])),
-      costsLast28Total:Math.round(costTotal), roughProfitLast28:Math.round(last28-costTotal),
+      costsLast28Total:costTotal, roughProfitLast28:totals.net,
+      profitDefinition:FINANCE_FORMULA, staffCostsIncluded:includeStaffCosts, missingItemCostRecords28:totals.missing, dailyExpensesLast28:totals.overhead, itemCostsLast28:totals.item, daysWithDailyExpensesLast28:new Set(C.map(r=>r.cost_date)).size,
       activeStaffCount:(staff||[]).filter(s=>s.active!==false).length, customMenuItems:(customItems||[]).length,
     };
   }catch(e){ return null; }
@@ -7911,12 +7917,108 @@ function AdviceCard({a,t,onAsk,compact}){
     {a.caveat&&<div style={{marginTop:8,fontSize:10.5,color:t.dim,lineHeight:1.4,overflowWrap:"anywhere"}}>⚠️ {a.caveat}</div>}
   </div>;
 }
-function AdvisorTab(){
+function AdvisorTrend({ctx}){
   const {t}=useT();
-  const {allSales,allCosts,staff,customItems}=useAdmin();
+  const [selected,setSelected]=useState(null);
+  const dates=Array.from({length:14},(_,i)=>{const d=new Date(ctx.asOf+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-13+i);return d.toISOString().slice(0,10);});
+  const rows=dates.map(d=>({d,s:ctx.dailyRevenue60[d]||0,c:ctx.dailyCosts60[d]||0,recorded:d in ctx.dailyRevenue60||d in ctx.dailyCosts60}));
+  const max=Math.max(1,...rows.flatMap(r=>[Math.abs(r.s),Math.abs(r.c)]));
+  const picked=rows.find(r=>r.d===selected)||rows[rows.length-1];
+  const legend={fontSize:10.5,color:t.dim,display:"flex",gap:12,flexWrap:"wrap"};
+  return <div>
+    <div style={legend}><span><b style={{color:t.bl}}>■</b> Mauzo / Sales</span><span><b style={{color:t.pu}}>■</b> Gharama / Costs</span></div>
+    <div aria-label="Select a date to inspect" style={{display:"grid",gridTemplateColumns:"repeat(14,minmax(0,1fr))",gap:2,margin:"8px 0",minWidth:0}}>
+      {rows.map(r=><button key={r.d} type="button" aria-pressed={picked.d===r.d} aria-label={r.d+" "+(r.recorded?"Mauzo / sales "+fmt(r.s)+", gharama / costs "+fmt(r.c):"Hakuna rekodi / no records")} onClick={()=>setSelected(r.d)} style={{border:"1px solid "+(picked.d===r.d?t.gold:"transparent"),background:t.bg4,borderRadius:4,padding:"1px",minWidth:0,minHeight:0,width:"100%",cursor:"pointer"}}>
+        <div style={{height:75,display:"flex",alignItems:"flex-end",gap:1,justifyContent:"center"}}>{r.recorded?[[r.s,t.bl],[r.c,t.pu]].map(([v,c],i)=><span key={i} style={{width:"43%",height:v===0?1:Math.max(2,Math.abs(v)/max*75),background:c,borderRadius:"2px 2px 0 0",opacity:v<0?.5:1}}/>):<span style={{fontSize:10,color:t.dim2}}>—</span>}</div><div style={{fontSize:8.5,color:t.dim,marginTop:3}}>{r.d.slice(-2)}</div>
+      </button>)}
+    </div>
+    <label style={{fontSize:11,color:t.dim,display:"flex",gap:8,alignItems:"center",marginBottom:6}}>Tarehe / Date <select value={picked.d} onChange={e=>setSelected(e.target.value)} style={{minWidth:0,maxWidth:"100%",padding:6,color:t.inputColor,background:t.inputBg,border:"1px solid "+t.border,borderRadius:6}}>{rows.map(r=><option key={r.d} value={r.d}>{r.d}</option>)}</select></label><div style={{background:t.bg4,padding:8,borderRadius:8,fontSize:11,color:t.text,lineHeight:1.5,overflowWrap:"anywhere"}}><b>{picked.d}</b>{picked.recorded?<div>Mauzo / Sales: {fmt(picked.s)} · Gharama / Costs: {fmt(picked.c)}<div>Faida / Profit: <b style={{color:picked.s-picked.c<0?t.rd:t.gr}}>{fmt(picked.s-picked.c)}</b></div></div>:<div>Hakuna rekodi / No records</div>}</div>
+    {rows.some(r=>r.s<0||r.c<0)&&<div style={{fontSize:10,color:t.dim}}>Pau zilizofifia ni kiasi hasi / Faded bars are negative amounts.</div>}
+  </div>;
+}
+// Local decision centre: only complete paged history + synced settings, no AI request.
+function AdvisorDecisionPanel({ctx,state,staffIncluded,onRefresh,onQuestion}){
+  const {t}=useT();
+  const [expanded,setExpanded]=useState(false);
+  const box={background:t.cardBg,border:"1px solid "+t.border,borderRadius:15,padding:12,minWidth:0,fontFamily:"system-ui,sans-serif"};
+  const btn={border:"1px solid "+t.border,background:t.bg4,color:t.text,borderRadius:9,padding:"7px 10px",fontSize:11,fontWeight:700,cursor:"pointer"};
+  const title={fontSize:12,fontWeight:800,color:t.text};
+  const sub={fontSize:10.5,color:t.dim,lineHeight:1.4};
+  if(!ctx)return <section style={box} aria-label="Inahitaji wewe / Needs you"><div style={title}>Inahitaji wewe / Needs you</div><p style={sub}>{state==="loading"||state==="ok"?"Inasubiri takwimu na mipangilio kamili / Waiting for complete figures and settings":"Takwimu hazijapatikana / Figures unavailable"}</p><button style={btn} onClick={onRefresh}>Pakia tena / Reload</button></section>;
+  const R=ctx.revenue, costs=ctx.costsLast28Total, net=ctx.roughProfitLast28;
+  const hasRecords=ctx.dataCoverage.daysWithSalesLast28>0||ctx.daysWithDailyExpensesLast28>0;
+  const missing=ctx.missingItemCostRecords28;
+  const margin=R.last28Days>0?Math.round(net/R.last28Days*100):null;
+  const change=R.previous7Days>0?Math.round((R.last7Days-R.previous7Days)/R.previous7Days*100):null;
+  const color=net<0?t.rd:t.gr;
+  const fmtN=v=>fmt(v);
+  const noAmount="—";
+  const actions=[];
+  if(!hasRecords)actions.push({c:t.gold,head:"Hakuna rekodi / No records",detail:"Ingiza mauzo na gharama kabla ya kufanya uamuzi. / Record sales and expenses before deciding.",q:"Nifanye nini kuhakikisha rekodi za biashara ni kamili?"});
+  if(missing)actions.push({c:t.gold,head:"Kamilisha gharama za bidhaa / Complete item costs",detail:missing+" rekodi hazina gharama ya bidhaa; Faida inaweza kuwa kubwa kuliko halisi. / Records lack item costs; profit may be overstated.",q:"Nihakikishe vipi gharama za bidhaa zimekamilika?"});
+  if(hasRecords&&ctx.daysWithDailyExpensesLast28===0)actions.push({c:t.gold,head:"Kagua gharama za siku / Check daily expenses",detail:"Hakuna gharama za siku zilizoandikwa katika kipindi hiki. / No daily expenses recorded in this period.",q:"Nifuatilieje gharama za siku?"});
+  if(hasRecords&&net<0)actions.push({c:t.rd,head:"Gharama zinazidi mauzo / Costs exceed sales",detail:"Pengo la kufidia / Gap to cover: "+fmtN(-net)+". Kagua gharama kabla ya kuongeza matumizi. / Review costs before spending more.",q:"Gharama zipi nipunguze bila kuharibu ubora?"});
+  if(change!==null&&change<0)actions.push({c:t.gold,head:"Mauzo yameshuka / Sales fell",detail:Math.abs(change)+"% dhidi ya siku 7 zilizotangulia. / Versus the preceding 7 days. Leo bado inaweza kuendelea / Today may be incomplete.",q:"Nifanye nini wiki hii kuongeza mauzo?"});
+  if(ctx.topItemsLast28.length)actions.push({c:t.bl,head:"Linda bidhaa zinazoongoza / Protect top sellers",detail:ctx.topItemsLast28[0].name+" · "+fmtN(ctx.topItemsLast28[0].revenue)+" mauzo / sales. Kagua stoo / Check stock.",q:"Chakula gani nikiongeze, nikiondoa au nibadilishe bei?"});
+  if(!actions.length)actions.push({c:t.bl,head:"Kagua rekodi / Review records",detail:"Linganisha gharama na mauzo; hakikisha hakuna gharama iliyokosekana. / Reconcile costs and sales; verify no expenses are missing.",q:"Biashara yangu inaendeleaje?"});
+  const visible=expanded?actions:actions.slice(0,1);
+  const previousMax=Math.max(R.last7Days,R.previous7Days,1);
+  const nonnegCosts=ctx.dailyExpensesLast28>=0&&ctx.itemCostsLast28>=0&&costs>0;
+  return <section aria-label="Mshauri business intelligence" style={{display:"grid",gap:9,minWidth:0,fontFamily:"system-ui,sans-serif"}}>
+    <div style={{...box,padding:11,borderLeft:"4px solid "+actions[0].c}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:6,marginBottom:5}}><div style={title}>Inahitaji wewe / Needs you</div><span style={{fontSize:10,color:t.dim}}>{actions.length} · Hatua / Actions</span></div>
+      {visible.map(a=><div key={a.head} style={{borderTop:"1px solid "+t.border,padding:"7px 0 4px"}}><b style={{fontSize:12,color:a.c,overflowWrap:"anywhere"}}>{a.head}</b><div style={{...sub,overflowWrap:"anywhere",marginTop:3}}>{a.detail}</div><button style={{...btn,minHeight:34,marginTop:5}} onClick={()=>onQuestion(a.q)}>Uliza kuhusu hili / Ask about this →</button></div>)}
+      {actions.length>1&&<button aria-expanded={expanded} style={{...btn,width:"100%",marginTop:5}} onClick={()=>setExpanded(v=>!v)}>{expanded?"Ficha / Collapse":"Hatua zaidi / More actions ("+(actions.length-1)+")"}</button>}
+    </div>
+    <div style={{...box,padding:12,background:"linear-gradient(140deg,#0B1F45,#122940)",color:"#F8FAFC",border:"1px solid #D4AF3766"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:5,flexWrap:"wrap"}}><div style={{fontSize:12,fontWeight:800,color:"#F6D487"}}>Siku 28 / Last 28 days</div><button onClick={onRefresh} style={{...btn,color:"#E2E8F0",background:"#FFFFFF0D",border:"1px solid #FFFFFF40"}}>Sasisha / Refresh</button></div>
+      <p style={{fontSize:10.5,color:"#CBD5E1",margin:"3px 0 9px"}}>{staffIncluded?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"} · {ctx.dataCoverage.daysWithSalesLast28} siku za mauzo / sales days</p>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:7}}>
+        {[["Faida / Profit",net,net<0?"#FDA4AF":"#6EE7B7"],["Mauzo / Sales",R.last28Days,"#F6D487"],["Gharama / Costs",costs,"#FDA4AF"]].map(([l,v,c],i)=><div key={l} style={{gridColumn:i===0?"1 / -1":undefined,minWidth:0,padding:9,borderRadius:10,background:"#FFFFFF0D",border:"1px solid #FFFFFF20"}}><div style={{fontSize:11,color:"#CBD5E1"}}>{l}</div><div style={{fontSize:i===0?"clamp(24px,6vw,32px)":"clamp(14px,4vw,21px)",fontWeight:850,color:c,overflowWrap:"anywhere",fontVariantNumeric:"tabular-nums",lineHeight:1.25,marginTop:2}}>{hasRecords?fmtN(v):noAmount}</div>{i===0&&<div style={{fontSize:10.5,color:"#CBD5E1",marginTop:2}}>{margin===null?"Asilimia haipatikani / Margin unavailable":"Asilimia ya faida / Profit margin: "+margin+"%"}</div>}</div>)}
+      </div>
+      <div style={{fontSize:10.5,color:"#CBD5E1",lineHeight:1.4,marginTop:8}}>{FINANCE_FORMULA} Makadirio kwa gharama zilizowekwa sasa / Estimate using current configured costs.</div>
+    </div>
+    <div style={box}>
+      <div style={{display:"flex",justifyContent:"space-between",gap:5,flexWrap:"wrap",alignItems:"center"}}><div style={title}>Mwendo wa mauzo / Sales momentum</div><b style={{fontSize:13,color:change===null?t.dim:change<0?t.rd:t.gr}}>{change===null?"—":(change>0?"+":"")+change+"%"}</b></div>
+      <div style={{...sub,margin:"4px 0 9px"}}>Siku 7 (pamoja na leo) dhidi ya 7 zilizotangulia / Last 7 incl. today vs prior 7. Leo inaweza kuwa haijakamilika / Today may be incomplete.</div>
+      {[["Siku 7 / Last 7",R.last7Days,t.bl],["Zilizotangulia / Prior 7",R.previous7Days,t.dim2]].map(([l,v,c])=><div key={l} style={{marginTop:8}}><div style={{display:"flex",justifyContent:"space-between",gap:7,fontSize:11,color:t.text,flexWrap:"wrap"}}><span>{l}</span><b>{hasRecords?fmtN(v):noAmount}</b></div><div style={{height:9,background:t.bg3,borderRadius:5,overflow:"hidden",marginTop:4}}><div style={{height:"100%",width:Math.max(0,v/previousMax*100)+"%",background:c,borderRadius:5}}/></div></div>)}
+      {change===null&&<div style={{...sub,marginTop:6}}>Hakuna msingi wa kulinganisha / No prior sales baseline.</div>}
+    </div>
+    <div style={box}>
+      <div style={title}>Siku 14 / 14-day sales & costs</div>
+      <div style={{...sub,margin:"3px 0 8px"}}>Mauzo na gharama zilizoandikwa / Recorded sales and costs. — = hakuna rekodi / no records.</div>
+      <AdvisorTrend ctx={ctx}/>
+    </div>
+    <div style={box}>
+      <div style={title}>Gharama zinakwenda wapi? / Where costs go</div>
+      {nonnegCosts&&<div role="img" aria-label="Daily expenses and item costs proportions" style={{display:"flex",height:13,borderRadius:7,overflow:"hidden",background:t.bg3,margin:"9px 0"}}><div style={{width:ctx.dailyExpensesLast28/costs*100+"%",background:t.bl}}/><div style={{width:ctx.itemCostsLast28/costs*100+"%",background:t.pu}}/></div>}
+      {[["Gharama za siku / Daily expenses",ctx.dailyExpensesLast28,t.bl],["Gharama za bidhaa / Item costs",ctx.itemCostsLast28,t.pu]].map(([l,v,c])=><div key={l} style={{display:"flex",alignItems:"center",gap:6,justifyContent:"space-between",flexWrap:"wrap",fontSize:11,color:t.text,marginTop:6}}><span><span style={{display:"inline-block",width:9,height:9,background:c,borderRadius:3,marginRight:5}}/>{l}</span><b style={{overflowWrap:"anywhere"}}>{hasRecords?fmtN(v):noAmount}</b></div>)}
+      <div style={{...sub,marginTop:8,color:net<0?color:t.dim}}>Gharama zisizoandikwa hazihesabiwi / Unrecorded expenses are not included.</div>
+    </div>
+  </section>;
+}
+
+function AdvisorTab(){
+  const {t,presenterMode}=useT();
+  const [useData,setUseData]=useState(true);
+  // Arbitrary saved AI text can contain unmasked figures or names. Never mount it in Presenter mode.
+  if(presenterMode)return <Card style={{margin:12,padding:16}}><b style={{color:t.gold}}>Mchana / Presenter</b><p style={{color:t.dim,fontSize:13}}>Mshauri amefichwa ili kulinda takwimu na mazungumzo binafsi. / Advisor hidden to protect private figures and conversations.</p></Card>;
+  return <AdvisorPrivate useData={useData} setUseData={setUseData}/>;
+}
+function advisorFallback(useData,ctx,question){
+  if(!useData)return "Takwimu zako zimezimwa. Unganisha AI kwa ushauri wa jumla, au washa takwimu kwa uchambuzi wa biashara. / My numbers is off. Connect AI for general advice, or enable numbers for business analysis.";
+  if(!ctx)return "Takwimu kamili hazijapatikana. Pakia historia tena kisha jaribu. / Complete figures are unavailable. Reload history and retry.";
+  return localAdvice(ctx,question);
+}
+function advisorRequest(question,providers,useData,ctx,thread){
+  const history=useData&&ctx?thread.slice(-3).map(h=>({q:h.q,a:(h.final&&h.final.text)||""})).filter(h=>h.a):[];
+  return {action:"council",question,providers,context:useData?ctx:null,history,lang:"auto"};
+}
+function AdvisorPrivate({useData,setUseData}){
+  const {t}=useT();
+  const {staff,customItems,itemCosts,includeStaffCosts,synced}=useAdmin();
   const [status,setStatus]=useState(null);        // {configured:[], used, cap}
   const [problem,setProblem]=useState("");        // "deploy" | "auth" | "other" | "local" | ""
-  const [useData,setUseData]=useState(true);
   const [q,setQ]=useState("");
   const [busy,setBusy]=useState(false);
   const [secs,setSecs]=useState(0);
@@ -7927,17 +8029,18 @@ function AdvisorTab(){
   const [msg,setMsg]=useState("");
   const [copied,setCopied]=useState("");
   const [hist,setHist]=useState({sales:null,costs:null,state:"loading",n:0,from:null});
+  const [historyRevision,setHistoryRevision]=useState(0);
   useEffect(()=>{ let dead=false; (async()=>{
     try{
       const {supabase}=await Promise.resolve(SUPA); if(!supabase){ setHist(h=>({...h,state:"local"})); return; }
-      const page=async(table,cols,col)=>{ let out=[],from=0; for(let i=0;i<80;i++){ const {data,error}=await supabase.from(table).select(cols).gte(col,BUSINESS_START_DATE).order(col,{ascending:true}).range(from,from+999); if(error) throw error; out=out.concat(data||[]); if(!data||data.length<1000) break; from+=1000; } return out; };
+      const page=(table,cols,col)=>pagedFinanceRows(table,col,BUSINESS_START_DATE,today(),cols);
       const [sales,costs]=await Promise.all([ page("sales","sale_date,item_id,item_name,section_id,quantity,unit_price,total_price,service_type","sale_date"), page("daily_costs","cost_date,category,amount","cost_date") ]);
       if(dead) return;
       const ds=sales.map(r=>r.sale_date).sort();
       setHist({sales,costs,state:"ok",n:sales.length,from:ds[0]||null});
     }catch(e){ if(!dead) setHist(h=>({...h,state:"err"})); }
-  })(); return ()=>{dead=true;}; },[]);
-  const ctx=useMemo(()=>buildAdvisorContext(hist.sales||allSales,hist.costs||allCosts,staff,customItems),[hist,allSales,allCosts,staff,customItems]);
+  })(); return ()=>{dead=true;}; },[historyRevision]);
+  const ctx=useMemo(()=>hist.state==="ok"&&synced?buildAdvisorContext(hist.sales,hist.costs,staff,customItems,itemCosts,includeStaffCosts):null,[hist,synced,staff,customItems,itemCosts,includeStaffCosts]);
 
   async function errInfo(error){
     try{ if(error&&error.context&&typeof error.context.json==="function"){ const j=await error.context.json(); return {status:error.context.status,...j}; } }catch(e){}
@@ -7947,14 +8050,15 @@ function AdvisorTab(){
     const {supabase}=await Promise.resolve(SUPA);
     if(!supabase) return {error:{local:true}};
     const run=supabase.functions.invoke("ask-advisor",{body});
-    const guard=new Promise(res=>setTimeout(()=>res({data:null,error:{message:"timeout",timeout:true}}),110000));
-    const {data,error}=await Promise.race([run,guard]);
+    let timer;
+    const guard=new Promise(res=>{timer=setTimeout(()=>res({data:null,error:{message:"timeout",timeout:true}}),110000);});
+    const {data,error}=await Promise.race([run,guard]).finally(()=>clearTimeout(timer));
     if(error){ if(error.timeout) return {error:{timeout:true,message:"timeout"}}; const info=await errInfo(error); return {error:info}; }
     return {data};
   }
   async function loadStatus(){
     setProblem("");
-    const r=await call({action:"status"});
+    const r=await call({action:"status"}).catch(()=>({error:{message:"network failed"}}));
     if(r.error){
       const s=r.error.status;
       const pr=r.error.local?"local":s===404||(!s&&/fetch|send|network|failed/i.test(String(r.error.message||"")))?"deploy":s===403||s===401?"auth":"other";
@@ -7983,21 +8087,21 @@ function AdvisorTab(){
 
   async function send(text){
     const question=(text||q).trim(); if(!question||busy) return;
-    const addLocal=(note,res)=>{ setThread(p=>[...p,{id:"l"+Date.now(),qid:null,q:question,ts:new Date().toISOString(),results:res||[],final:{provider:"local",ok:true,text:(note?note+"\n\n":"")+localAdvice(ctx,question),model:"takwimu zako / your numbers"}}]); setQ(""); };
+    if(useData&&!ctx){setMsg("Subiri takwimu zipakiwe au uzime Takwimu zangu. / Wait for figures or turn off My numbers.");return;}
+    const addLocal=(note,res)=>{ const answer=advisorFallback(useData,ctx,question); setThread(p=>[...p,{id:"l"+Date.now(),qid:null,q:question,ts:new Date().toISOString(),results:res||[],final:{provider:"local",ok:true,text:(note?note+"\n\n":"")+answer,model:"uchambuzi wa msingi / basic analysis"}}]); setQ(""); };
     if(!configured.length){ setMsg(""); addLocal(""); return; }
     setMsg(""); setBusy(true);
-    const history=thread.slice(-3).map(h=>({q:h.q,a:(h.final&&h.final.text)||""})).filter(h=>h.a);
-    const r=await call({action:"council",question,providers:configured,context:useData?ctx:null,history,lang:"auto"});
+    const r=await call(advisorRequest(question,configured,useData,ctx,thread)).catch(()=>({error:{message:"network"}}));
     setBusy(false);
     if(r.error){
       const e=r.error;
       if(e.error==="cap"||e.status===429){ setMsg("Umefikia kikomo cha leo ("+(e.cap||"?")+"). Kesho utaweza tena. / Daily limit reached."); return; }
       if(e.status===403||e.status===401){ setMsg("Akaunti hii si msimamizi. Toka na uingie tena. / This account is not the admin — sign out and in again."); return; }
-      addLocal("⏱️ AI imechelewa au haikupatikana sasa hivi. Hapa kuna uchambuzi wa haraka kutoka takwimu zako; jaribu tena baadaye. / The AI was slow or unreachable. Here is a quick analysis from your numbers; try again later.");
+      addLocal("⏱️ AI imechelewa au haikupatikana sasa hivi. Jaribu tena baadaye. / The AI was slow or unreachable. Try again later.");
       return;
     }
     const d=r.data;
-    if(!d.final){ addLocal("⏱️ Washauri wa AI hawakujibu (zimejaa au zimechelewa). Hapa kuna uchambuzi wa haraka kutoka takwimu zako. Bonyeza 'Angalia majibu ya kila AI' kuona sababu. / The AI advisors did not answer. Here is a quick analysis from your numbers. Tap 'See each AI' below for the reason.",d.results||[]); setOpen(o=>({...o,["l"+Date.now()]:false})); }
+    if(!d.final){ addLocal("⏱️ Washauri wa AI hawakujibu (zimejaa au zimechelewa). Bonyeza 'Angalia majibu ya kila AI' kuona sababu. / The AI advisors did not answer. Tap 'See each AI' below for the reason.",d.results||[]); setOpen(o=>({...o,["l"+Date.now()]:false})); }
     else setThread(p=>[...p,{id:d.qid,qid:d.qid,q:question,ts:new Date().toISOString(),results:d.results||[],final:d.final}]);
     setStatus(s=>s?{...s,used:d.used,cap:d.cap}:s);
     setQ("");
@@ -8016,19 +8120,22 @@ function AdvisorTab(){
   const inp={width:"100%",padding:"10px 12px",borderRadius:12,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
   const Step=({n,children})=><div style={{display:"flex",gap:8,marginBottom:8}}><div style={{flex:"0 0 22px",height:22,borderRadius:"50%",background:t.gold,color:t.onGold,fontSize:11,fontWeight:800,display:"grid",placeItems:"center"}}>{n}</div><div style={{fontFamily:"sans-serif",fontSize:11.5,color:t.text,lineHeight:1.55,minWidth:0,overflowWrap:"anywhere"}}>{children}</div></div>;
   const nAI=configured.length;
+  const refreshHistory=()=>{setHist(h=>({...h,state:"loading"}));setHistoryRevision(v=>v+1);};
 
   return (
-    <div style={{padding:"1rem"}}>
-      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:12}}>
+    <div style={{padding:"12px",minWidth:0}}>
+      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:10}}>
         <div style={{flex:"0 0 auto",width:56,height:56,borderRadius:"50%",background:"#F6E7B4",border:"2px solid "+t.gold,display:"grid",placeItems:"center",overflow:"hidden"}}><Unicorn size={44}/></div>
         <div style={{minWidth:0}}>
           <div style={{fontFamily:"Georgia,serif",fontSize:18,fontWeight:800,color:t.gold,lineHeight:1.2}}>Mshauri wa Biashara</div>
-          <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,lineHeight:1.4}}>Uliza chochote kuhusu biashara, Goba, wateja na utamaduni. / Ask about your business, Goba, customers and culture.</div>
+          <div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,lineHeight:1.4}}>Maamuzi kutoka takwimu zako / Decisions from your numbers</div>
         </div>
       </div>
 
+      <AdvisorDecisionPanel ctx={ctx} state={hist.state} staffIncluded={includeStaffCosts} onRefresh={refreshHistory} onQuestion={text=>{setQ(text);document.getElementById("advisor-question")?.focus();}}/>
+      <div style={{fontSize:14,fontWeight:800,color:t.text,margin:"14px 0 8px"}}>Uliza Mshauri / Ask the advisor</div>
       <div style={{background:t.bg4,border:"1.5px solid "+t.gold+"66",borderRadius:16,padding:10,marginBottom:8}}>
-        <textarea value={q} onChange={e=>setQ(e.target.value.slice(0,2000))} rows={3} placeholder="Andika swali lako hapa… / Type your question here…" style={{...inp,resize:"none",minHeight:70,maxHeight:160,fontSize:14}} onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey&&window.matchMedia&&window.matchMedia("(min-width: 700px)").matches){ e.preventDefault(); send(); } }}/>
+        <textarea id="advisor-question" value={q} onChange={e=>setQ(e.target.value.slice(0,2000))} rows={3} placeholder="Andika swali lako hapa… / Type your question here…" style={{...inp,resize:"none",minHeight:70,maxHeight:160,fontSize:14}} onKeyDown={e=>{ if(e.key==="Enter"&&!e.shiftKey&&window.matchMedia&&window.matchMedia("(min-width: 700px)").matches){ e.preventDefault(); send(); } }}/>
         <button onClick={()=>send()} disabled={busy||!q.trim()} style={{width:"100%",marginTop:8,background:busy||!q.trim()?t.bg:t.gold,color:busy||!q.trim()?t.dim2:"#fff",border:"1px solid "+(busy||!q.trim()?t.border:t.gold),borderRadius:12,padding:"12px",fontSize:14,fontWeight:800,cursor:"pointer"}}>{busy?"⏳ Washauri "+nAI+" wanashauriana… "+secs+"s":"🔍 Uliza / Ask"}</button>
         {busy&&<div style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,textAlign:"center",marginTop:6,lineHeight:1.4}}>Inachukua sekunde 15–40. Usifunge ukurasa. / Takes 15–40 seconds. Please keep this page open.</div>}
       </div>
@@ -8036,14 +8143,15 @@ function AdvisorTab(){
 
       <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
         {status&&ADV_PROVIDERS.map(p=>{ const ok=configured.includes(p.k); return <button key={p.k} onClick={()=>{ if(!ok) setShowSetup(true); }} title={ok?p.name+" imeunganishwa":"Unganisha "+p.name} style={{background:ok?p.c+"1f":"transparent",border:"1px solid "+(ok?p.c+"77":t.border),color:ok?p.c:t.dim2,borderRadius:99,padding:"4px 9px",fontSize:10.5,fontWeight:700,cursor:ok?"default":"pointer"}}>{ok?"✓ ":"+ "}{p.name}</button>; })}
-        <label style={{display:"flex",alignItems:"center",gap:6,fontFamily:"sans-serif",fontSize:11,color:t.text,cursor:"pointer",marginLeft:"auto",minHeight:36,padding:"4px 2px"}}><input type="checkbox" checked={useData} onChange={e=>setUseData(e.target.checked)} style={{width:24,height:24,flex:"none"}}/> 📊 Takwimu zangu / My numbers</label>
-        <span style={{flexBasis:"100%",fontFamily:"sans-serif",fontSize:9.5,color:t.dim2,textAlign:"right"}}>{hist.state==="loading"?"📚 Inapakia historia… / Loading history…":hist.state==="ok"?"📚 Historia: "+(hist.from||"—")+" → leo / today · "+hist.n+" mauzo / sales":"📚 Historia haikupakiwa — natumia ilichopakiwa / history not loaded, using what is loaded"}</span>
+        <label style={{display:"flex",alignItems:"center",gap:6,fontFamily:"sans-serif",fontSize:11,color:t.text,cursor:"pointer",marginLeft:"auto",minHeight:36,padding:"4px 2px"}}><input type="checkbox" checked={useData} onChange={e=>setUseData(e.target.checked)} style={{width:24,height:24,flex:"none"}}/> 📊 Tumia takwimu zangu / Use my numbers</label>
+        {!useData&&<span style={{fontSize:10,color:t.dim,flexBasis:"100%"}}>Takwimu na historia ya mazungumzo hazitumwi kiotomatiki. Maelezo ya biashara yaliyohifadhiwa bado yanaweza kutumika na seva. / Figures and chat history are not sent automatically. Saved business notes may still be used by the server.</span>}
+        <span style={{flexBasis:"100%",fontFamily:"sans-serif",fontSize:9.5,color:t.dim2,textAlign:"right"}}>{hist.state==="loading"?"📚 Inapakia historia… / Loading history…":hist.state==="ok"?"📚 Historia: "+(hist.from||"—")+" → leo / today · "+hist.n+" mauzo / sales":"📚 Historia haikupakiwa / History unavailable"}</span>
         {status&&status.cap!=null&&<span style={{flexBasis:"100%",fontFamily:"sans-serif",fontSize:9.5,color:t.dim2,textAlign:"right"}}>Leo / Today: {status.used==null?"—":status.used}/{status.cap}</span>}
       </div>
 
       {problem&&problem!=="deploy"&&<div style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,marginBottom:8}}>{problem==="auth"?"🔒 Akaunti hii si msimamizi / This account is not the admin. ":"⚠️ Hitilafu ya muda. / Temporary problem. "}<button onClick={loadStatus} style={{background:"none",border:"none",color:t.gold,fontWeight:800,cursor:"pointer",fontSize:11,textDecoration:"underline"}}>Angalia tena / Check again</button></div>}
       {(problem==="deploy"||(status&&!configured.length))&&<div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",background:t.gold+"14",border:"1px solid "+t.gold+"55",borderRadius:12,padding:"9px 11px",marginBottom:10}}>
-        <span style={{flex:"1 1 180px",fontFamily:"sans-serif",fontSize:11,color:t.text,lineHeight:1.5}}>🔌 AI bado haijaunganishwa — nitajibu kwa <b>takwimu zako</b> (uchambuzi wa msingi). / AI not connected yet — I answer from <b>your numbers</b> (basic analysis).</span>
+        <span style={{flex:"1 1 180px",fontFamily:"sans-serif",fontSize:11,color:t.text,lineHeight:1.5}}>🔌 AI bado haijaunganishwa — uchambuzi wa msingi unapatikana takwimu zikiwashwa na kupakiwa. / AI not connected — basic analysis is available when numbers are enabled and loaded.</span>
         <button onClick={()=>{setShowSetup(true);}} style={{background:t.gold,color:t.onGold,border:"none",borderRadius:9,padding:"8px 12px",fontSize:11.5,fontWeight:800,cursor:"pointer"}}>Unganisha AI / Connect</button>
       </div>}
 
