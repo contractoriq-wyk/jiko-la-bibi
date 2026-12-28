@@ -20,11 +20,34 @@ function loadCropper() {
 }
 const PURCHASE_CATS = [["bulk_beer", "🍺 Bia / Beer"], ["bulk_spirits", "🥃 Pombe kali / Spirits"], ["bulk_cold_drinks", "🥤 Vinywaji baridi / Soft drinks"], ["bulk_ingredients", "🍛 Malighafi / Ingredients"], ["bulk_other", "📦 Nyingine / Other"]];
 
+// V143: review gate; never silently omit a malformed line or submit an empty import.
+function inboxReview143(rev,items,manager=false,asOf=darISO()){
+  if(!rev)return {valid:false,reason:"Hakuna ukaguzi / No review"};
+  const n=v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v))?Number(v):null;
+  const positive=v=>n(v)!==null&&n(v)>0;
+  const validDate=typeof rev.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(rev.date)&&rev.date<=asOf&&rev.date>="2026-05-06"&&Number.isFinite(Date.parse(rev.date+"T12:00:00Z"))&&new Date(rev.date+"T12:00:00Z").toISOString().slice(0,10)===rev.date;
+  const expenses=rev.spending||[],lines=rev.lines||[],purchases=rev.purchases||[];
+  const hasPay=positive(rev.lipa)||positive(rev.mkononi);
+  if([rev.lipa,rev.mkononi].some(v=>v!==undefined&&v!==null&&(n(v)===null||n(v)<0)))return {valid:false,reason:"Kagua mgawanyo wa malipo / Check payment amounts"};
+  if(!validDate)return {valid:false,reason:"Tarehe si sahihi / Invalid business date"};
+  if(manager&&(rev.type!=="sales"||expenses.length>0||hasPay))return {valid:false,reason:"Mmiliki akague ukurasa wenye gharama au malipo / Owner must review a page with costs or payment totals"};
+  if(rev.type==="receipt")return {valid:positive(rev.amount),reason:"Weka kiasi chanya / Enter a positive amount",warn:false};
+  if(!["sales","buying"].includes(rev.type))return {valid:false,reason:"Aina haijulikani / Unknown type"};
+  if(expenses.some(l=>!positive(l.amount)))return {valid:false,reason:"Kagua kila gharama / Check every expense line"};
+  if(rev.type==="sales"&&lines.some(l=>!items.some(it=>it.id===l.itemId)||!positive(l.qty)||!positive(l.unit)))return {valid:false,reason:"Chagua bidhaa na kiasi/bei chanya kwa kila mstari / Resolve every item, quantity and price"};
+  if(rev.type==="buying"&&purchases.some(l=>!positive(l.amount)&&!(positive(l.qty)&&positive(l.unit))))return {valid:false,reason:"Kagua kila mstari wa manunuzi / Check every purchase line"};
+  if(!(expenses.length+(rev.type==="sales"?lines.length:purchases.length)))return {valid:false,reason:"Hakuna mistari ya kuhifadhi / No rows to save"};
+  const total=rev.type==="sales"?sumLines(lines):sumPurchases(purchases);
+  const warn=hasPay||positive(rev.writtenTotal)&&Math.round(total)!==Math.round(rev.writtenTotal)||lines.some(l=>l.off||l.mathBad||l.why==="guess")||purchases.some(l=>l.mathBad);
+  return {valid:true,warn,hasPay};
+}
 // Kikasha: staff send photos / taps from Tanzania, the owner reviews here and saves in one tap.
-export default function Kikasha({ t, fmt, dark, showFinancialReport=false, groupCosts, groupLabels }) {
+export default function Kikasha({ t, fmt, dark, showFinancialReport=false, groupCosts, groupLabels, manager=false }) {
   const A = useAdmin();
   const { prices, recordSale, recordCost, customItems = [], menuEdits = {}, allSales = [] } = A;
   const [rows, setRows] = useState([]);
+  const [queueState,setQueueState]=useState("loading");
+  const [ack,setAck]=useState(false);
   const [deps, setDeps] = useState([]);
   const [aliases, setAliases] = useState({});
   const [busy, setBusy] = useState("");
@@ -45,18 +68,20 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
   }, [prices, customItems, menuEdits, extra]);
 
   const load = useCallback(async () => {
-    if (!supabase) return;
+    if (!supabase){setQueueState("error");return;}
+    setQueueState("loading");
     const [a, b, c] = await Promise.all([
       supabase.from("sales_inbox").select("id,created_at,biz_date,kind,staff_name,payload,status").eq("status", "new").order("created_at", { ascending: false }).limit(60),
-      supabase.from("bank_deposits").select("*").order("dep_date", { ascending: false }).limit(200),
+      manager?Promise.resolve({data:[]}):supabase.from("bank_deposits").select("*").order("dep_date", { ascending: false }).limit(200),
       supabase.from("inbox_aliases").select("alias,item_id"),
     ]);
     if (a.data) setRows(a.data);
+    setQueueState(a.error?"error":"ok");
     if (b.data) setDeps(b.data);
     if (c.data) { const m = {}; c.data.forEach((r) => { m[r.alias] = r.item_id; }); setAliases(m); }
     if (a.error || b.error) setMsg(["bad", "Jedwali bado halijawekwa — endesha SQL ya Kikasha kwanza / Run the Kikasha SQL first"]);
-  }, []);
-  useEffect(() => { load(); }, [load]);
+  }, [manager]);
+  useEffect(() => { load().catch(()=>setQueueState("error")); }, [load]);
 
   async function readPhoto(dataUrl, k, d, from) {
     setBusy("Inasoma picha… / Reading photo…"); setMsg(null);
@@ -83,8 +108,9 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
   }
 
   function openReview(read, k, d, from, image) {
-    setPickI(null); setPq(""); setOpen({});
+    setPickI(null); setPq(""); setOpen({}); setAck(false);
     const rk = read.kind || (k === "photo" ? "sales" : k);
+    if(manager&&(rk!=="sales"||(read.spending||[]).length||toNum(read.lipa)>0||toNum(read.mkononi)>0)){setMsg(["bad","Mmiliki akague ukurasa wenye gharama au malipo / Owner must review this submission"]);return;}
     const date2 = /^\d{4}-\d\d-\d\d$/.test(read.date || "") ? read.date : d;
     if (rk === "receipt") { setRev({ type: "receipt", from, image, date: date2, amount: toNum(read.amount), bank: read.bank || "", depositor: read.depositor || "", reference: read.reference || "", notes: read.notes || "" }); return; }
     if (rk === "buying") { setRev({ type: "buying", from, image, date: date2, ...buildPurchases(read) }); return; }
@@ -103,7 +129,8 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
   }
 
   async function openRow(r) {
-    setMsg(null);
+    setMsg(null);setAck(false);
+    if(manager&&(r.kind==="receipt"||["buying","receipt"].includes(r.payload?.kind))){setMsg(["bad","Mmiliki akague / Owner review required"]);return;}
     if (r.kind === "tap") {
       const lines = (r.payload.lines || []).map((l) => ({ name: l.name, qty: l.qty, unit_price: l.unit, amount: l.qty * l.unit, _id: l.id }));
       const rv = buildReview({ date: r.biz_date, lines }, items, aliases, (it) => it.price);
@@ -117,14 +144,17 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
     await readPhoto(data.image, k, r.biz_date, r.id);
   }
 
-  async function skip(id) { await supabase.from("sales_inbox").update({ status: "skipped" }).eq("id", id); load(); }
+  async function skip(id) { const r=rows.find(x=>x.id===id);if(manager&&(r?.kind==="receipt"||["buying","receipt"].includes(r?.payload?.kind)))return;if(!window.confirm("Ruka ujumbe huu? / Skip this submission?"))return;try{const {error}=await supabase.from("sales_inbox").update({ status: "skipped" }).eq("id", id);if(error)throw error;await load();}catch{setMsg(["bad","Haijathibitishwa / Skip unconfirmed"]);} }
   const upd = (i, p) => setRev((v) => ({ ...v, lines: v.lines.map((l, k) => (k === i ? { ...l, ...p } : l)) }));
   const updSp = (i, p) => setRev((v) => ({ ...v, spending: v.spending.map((l, k) => (k === i ? { ...l, ...p } : l)) }));
 
   const existing = useMemo(() => (rev && rev.date ? allSales.filter((s) => s.sale_date === rev.date).reduce((a, s) => a + (s.total_price || 0), 0) : 0), [rev && rev.date, allSales]);
 
+  useEffect(()=>{setAck(false);},[rev]);
+  const gate=inboxReview143(rev,items,manager);
+  const needsAck=!!rev&&(gate.warn||rev.type==="sales"&&existing>0);
   async function saveAll() {
-    if (!rev || busy) return;
+    if (!rev || busy||!gate.valid||needsAck&&!ack) return;
     setBusy("Inahifadhi… / Saving…");
     try {
       if (rev.type === "receipt") {
@@ -143,15 +173,15 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
           if (key && l.why !== "tap" && l.why !== "alias" && l.why !== "written" && supabase) supabase.from("inbox_aliases").upsert({ alias: key, item_id: l.itemId, updated_at: new Date().toISOString() }).then(() => {});
         }
         for (const s of rev.spending.filter((x) => x.amount > 0)) await recordCost(s.cat, s.desc || s.cat, s.amount, rev.date, "daily");
-        if (supabase && (rev.lipa > 0 || rev.mkononi > 0)) { try { await supabase.from("day_pay_split").upsert({ biz_date: rev.date, lipa: Math.round(rev.lipa || 0), mkononi: Math.round(rev.mkononi || 0), updated_at: new Date().toISOString() }); } catch (e) { /* split table not created yet */ } }
+        if (supabase && (rev.lipa > 0 || rev.mkononi > 0)) { const {error}=await supabase.from("day_pay_split").upsert({ biz_date: rev.date, lipa: Math.round(rev.lipa || 0), mkononi: Math.round(rev.mkononi || 0), updated_at: new Date().toISOString() }); if(error)throw error; }
       }
-      if (rev.from) await supabase.from("sales_inbox").update({ status: "done" }).eq("id", rev.from);
-      setMsg(["ok", "✓ Imehifadhiwa / Saved"]); setRev(null); load();
-    } catch (e) { setMsg(["bad", "Hitilafu wakati wa kuhifadhi / Error while saving"]); } finally { setBusy(""); }
+      if (rev.from) {const {error}=await supabase.from("sales_inbox").update({ status: "done" }).eq("id", rev.from);if(error){setMsg(["bad","Ombi limetumwa lakini hali ya Kikasha haijathibitishwa. Hakiki rekodi kabla ya kurudia / Submitted but inbox status unconfirmed. Verify records before retrying."]);setRev(null);load();return;}}
+      setMsg(["ok", "Ombi limetumwa. Hakiki rekodi kabla ya kurudia / Submitted. Verify records before retrying."]); setRev(null); load();
+    } catch (e) { setMsg(["bad", "Huenda baadhi ya mistari imehifadhiwa; hakiki rekodi kabla ya kurudia / Some rows may have saved; verify records before retrying"]); setRev(null); } finally { setBusy(""); }
   }
 
   const card = { background: t.cardBg, border: "1px solid " + t.border, borderRadius: 14, padding: 14, marginBottom: 12 };
-  const inp = { padding: "10px 8px", borderRadius: 8, border: "1px solid " + t.border, background: t.bg2, color: t.text, fontSize: 14, fontFamily: "sans-serif", minWidth: 0 };
+  const inp = { boxSizing:"border-box",maxWidth:"100%",padding: "10px 8px", borderRadius: 8, border: "1px solid " + t.border, background: t.bg2, color: t.text, fontSize: 14, fontFamily: "sans-serif", minWidth: 0 };
   const btn = (c) => ({ border: "none", borderRadius: 10, padding: "12px 14px", fontFamily: "sans-serif", fontWeight: 800, fontSize: 14, background: c, color: "#fff", cursor: "pointer" });
 
   const month = darISO().slice(0, 7);
@@ -160,13 +190,14 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
   if (rev) {
     const tot = rev.type === "receipt" ? rev.amount : rev.type === "buying" ? sumPurchases(rev.purchases) : sumLines(rev.lines);
     const bad = (rev.type === "sales" || rev.type === "buying") && rev.writtenTotal && Math.round(tot) !== Math.round(rev.writtenTotal);
+    if(manager&&!gate.valid&&(rev.type!=="sales"||(rev.spending||[]).length||rev.lipa>0||rev.mkononi>0))return <div style={card}><p>{gate.reason}</p><button onClick={()=>setRev(null)} style={btn("#667085")}>Funga / Close</button></div>;
     return (
-      <div style={{ fontFamily: "sans-serif", color: t.text }}>
+      <div style={{ fontFamily: "sans-serif", color: t.text }}> 
         <div style={{ ...card }}>
           <div style={{ fontWeight: 800, fontSize: 16 }}>{KIND[rev.type === "sales" ? "sales" : rev.type]} {rev.staff ? "· " + rev.staff : ""}</div>
           <div style={{ fontSize: 12, opacity: .75, margin: "4px 0 10px" }}>Kagua kisha hifadhi. Kijani = imetambulika, njano = angalia, nyekundu = chagua bidhaa. / Check, then save.</div>
-          <label style={{ fontSize: 12, fontWeight: 700 }}>Tarehe / Date <input type="date" aria-label="Tarehe" value={rev.date} onChange={(e) => setRev({ ...rev, date: e.target.value })} style={{ ...inp, marginLeft: 8 }} /></label>
-          {existing > 0 && rev.type === "sales" && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#FEF0C7", color: "#7A2E0E", fontSize: 12 }}>⚠️ Tarehe hii tayari ina mauzo {fmt(existing)}. Kuhifadhi kutaongeza juu yake. / This date already has sales — saving adds to them.</div>}
+          <label style={{ fontSize: 12, fontWeight: 700 }}>Tarehe / Date <input type="date" min="2026-05-06" max={darISO()} aria-label="Tarehe" value={rev.date} onChange={(e) => setRev({ ...rev, date: e.target.value })} style={{ ...inp, marginLeft: 8 }} /></label>
+          {!manager&&existing > 0 && rev.type === "sales" && <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: "#FEF0C7", color: "#7A2E0E", fontSize: 12 }}>⚠️ Tarehe hii tayari ina mauzo {fmt(existing)}. Kuhifadhi kutaongeza juu yake. / This date already has sales — saving adds to them.</div>}
         </div>
         {rev.image && <img src={rev.image} alt="Picha ya ukurasa" style={{ width: "100%", maxHeight: 260, objectFit: "contain", borderRadius: 12, marginBottom: 12, background: "#0002" }} />}
         {rev.type === "receipt" ? (
@@ -250,7 +281,7 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
               })}
               <button onClick={() => setRev((v) => ({ ...v, purchases: [...v.purchases, { k: Date.now(), raw: "", qty: 1, unit: 0, amount: 0, cat: "bulk_other", mathBad: false }] }))} style={{ ...btn(t.gold || "#B8860B"), padding: "9px 12px" }}>+ Ongeza / Add</button>
             </div>}
-            <div style={card}>
+            {!manager&&<div style={card}>
               <div style={{ fontWeight: 800, marginBottom: 6 }}>Matumizi / Spending</div>
               {rev.spending.length === 0 && <div style={{ fontSize: 12, opacity: .7 }}>Hakuna. / None.</div>}
               {rev.spending.map((s, i) => (
@@ -261,7 +292,7 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
                   <button aria-label="Ondoa" onClick={() => setRev((v) => ({ ...v, spending: v.spending.filter((_, k) => k !== i) }))} style={{ ...btn("#98A2B3"), padding: "8px 11px" }}>✕</button>
                 </div>))}
               <button onClick={() => setRev((v) => ({ ...v, spending: [...v.spending, { k: Date.now(), desc: "", amount: 0, cat: "ingredients" }] }))} style={{ ...btn(t.gold || "#B8860B"), padding: "9px 12px" }}>+ Ongeza / Add</button>
-            </div>
+            </div>}
           </>
         )}
         <div style={{ ...card, position: "sticky", bottom: 8 }}>
@@ -269,10 +300,12 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
             Jumla ya mistari / Lines total: <b>{fmt(tot)}</b>
             {rev.writtenTotal > 0 && <div style={{ color: bad ? "#B42318" : "#067647", fontWeight: 700 }}>{bad ? "⚠️ Ukurasa unasema " + fmt(rev.writtenTotal) + " — tofauti " + fmt(Math.abs(tot - rev.writtenTotal)) : "✓ Inalingana na jumla ya ukurasa " + fmt(rev.writtenTotal)}</div>}
             {rev.type === "sales" && (rev.lipa > 0 || rev.mkononi > 0) && (() => { const pay = rev.lipa + rev.mkononi, ok2 = Math.round(pay) === Math.round(tot); return <div style={{ marginTop: 4, fontSize: 13 }}>📱 Lipa {fmt(rev.lipa)} + 💵 Mkononi {fmt(rev.mkononi)} = <b>{fmt(pay)}</b><div style={{ color: ok2 ? "#067647" : "#B42318", fontWeight: 700 }}>{ok2 ? "✓ Malipo yanalingana na mauzo" : "⚠️ Malipo na mauzo vinatofautiana kwa " + fmt(Math.abs(pay - tot)) + " / payments differ from sales"}</div></div>; })()}
-            {rev.type === "sales" && rev.lines.some((l) => !l.itemId) && <div style={{ color: "#B42318" }}>Mistari nyekundu haitahifadhiwa hadi uchague bidhaa. / Red lines are skipped.</div>}
+            {rev.type === "sales" && rev.lines.some((l) => !l.itemId) && <div style={{ color: "#B42318" }}>Chagua bidhaa kwa kila mstari kabla ya kuhifadhi. / Resolve every line before submitting.</div>}
           </div>}
+          {!gate.valid&&<p role="status" style={{fontSize:12,color:t.rd,overflowWrap:"anywhere"}}>{gate.reason}</p>}
+          {needsAck&&<label style={{display:"flex",gap:8,alignItems:"start",fontSize:12,margin:"7px 0",lineHeight:1.4}}><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>Nimekagua mistari na mauzo yaliyopo; mgawanyo wa malipo, ikiwa upo, utabadilisha jumla ya siku. / I checked the lines and existing sales; payment split, if present, replaces the day total.</label>}
           <div style={{ display: "flex", gap: 8 }}>
-            <button disabled={!!busy} onClick={saveAll} style={{ ...btn("#067647"), flex: 1, opacity: busy ? .6 : 1 }}>{busy || "✓ Hifadhi yote / Save all"}</button>
+            <button disabled={!!busy||!gate.valid||needsAck&&!ack} onClick={saveAll} style={{ ...btn("#067647"), flex: 1, opacity: busy||!gate.valid||needsAck&&!ack ? .6 : 1 }}>{busy || "Wasilisha / Submit reviewed rows"}</button>
             <button disabled={!!busy} onClick={() => setRev(null)} style={btn("#667085")}>{rev.from ? "Funga" : "Piga tena"}</button>
           </div>
         </div>
@@ -285,7 +318,8 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
       <div style={card}>
         <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 4 }}>📥 Kikasha / Inbox</div>
         <div style={{ fontSize: 12, opacity: .75, marginBottom: 10 }}>Wafanyakazi wanatuma picha au mauzo kwa <b>jikolabibijjj.com/mauzo</b>. Wewe unakagua na kuhifadhi kwa mguso mmoja.</div>
-        {rows.length === 0 && <div style={{ fontSize: 13, opacity: .7 }}>Hakuna kitu kipya. / Nothing new.</div>}
+        <div style={{display:"flex",gap:8,alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",marginBottom:8}}><b style={{fontSize:12}}>{queueState==="ok"?rows.length+" ujumbe uliopakiwa / loaded submissions (max 60)":queueState==="error"?"Haijapakia / Unavailable":"Inapakia / Loading"}</b><button onClick={()=>load().catch(()=>setQueueState("error"))} style={{...btn("#0F766E"),padding:"8px 10px",fontSize:11}}>Onyesha upya / Refresh</button></div>
+        {queueState==="ok"&&rows.length===0&&<div style={{fontSize:13,opacity:.7}}>Hakuna kitu kipya / Nothing new.</div>}
         {rows.map((r) => (
           <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 0", borderTop: "1px solid " + t.border }}>
             <div style={{ flex: 1, minWidth: 0, fontSize: 13 }}>
@@ -299,19 +333,19 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
       <div style={card}>
         <div style={{ fontWeight: 800, marginBottom: 8 }}>📷 Pakia picha mwenyewe / Upload a photo yourself</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-          <select aria-label="Aina ya picha" value={kind} onChange={(e) => setKind(e.target.value)} style={{ ...inp, flex: "1 1 160px" }}>{Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          <input aria-label="Tarehe" type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inp} />
+          <select aria-label="Aina ya picha" value={kind} onChange={(e) => setKind(e.target.value)} style={{ ...inp, flex: "1 1 160px" }}>{Object.entries(KIND).filter(([k])=>!manager||k==="sales"||k==="auto").map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <input aria-label="Tarehe" type="date" min="2026-05-06" max={darISO()} value={date} onChange={(e) => setDate(e.target.value)} style={inp} />
         </div>
         <label style={{ ...btn("#0F766E"), display: "block", textAlign: "center", opacity: busy ? .6 : 1 }}>{busy || "📷 Chagua picha / Choose photo"}
           <input type="file" accept="image/*" disabled={!!busy} style={{ display: "none" }} onChange={(e) => { pick(e.target.files && e.target.files[0]); e.target.value = ""; }} />
         </label>
       </div>
-      {showFinancialReport&&<MonthlyReport t={t} fmt={fmt} groupCosts={groupCosts} groupLabels={groupLabels} />}
-      <div style={card}>
+      {!manager&&showFinancialReport&&<MonthlyReport t={t} fmt={fmt} groupCosts={groupCosts} groupLabels={groupLabels} />}
+      {!manager&&<div style={card}>
         <div style={{ fontWeight: 800 }}>🏦 Amana za benki / Bank deposits</div>
         <div style={{ fontSize: 13, margin: "6px 0" }}>Mwezi huu / This month: <b>{fmt(depMonth)}</b></div>
         {deps.slice(0, 8).map((d) => <div key={d.id} style={{ fontSize: 12, display: "flex", justifyContent: "space-between", borderTop: "1px solid " + t.border, padding: "5px 0" }}><span>{d.dep_date} · {d.bank || "—"}</span><b>{fmt(d.amount)}</b></div>)}
-      </div>
+      </div>}
       {msg && <div role="status" style={{ ...card, color: msg[0] === "ok" ? "#067647" : "#B42318", fontWeight: 700 }}>{msg[1]}</div>}
     </div>);
 }
