@@ -75,17 +75,16 @@ export function OpenClockFront() {
 
 export function ServiceButtons({ goMenu }) {
   const { lang } = useLang();
-  const [dlOn, setDlOn] = useState(true);
+  const [dlOn, setDlOn] = useState(false);
   useEffect(() => { let live = true; loadDelivery().then((d) => { if (live) setDlOn(d.on); }); return () => { live = false; }; }, []);
   function pick(svc) {
     try { localStorage.setItem(SERVICE_KEY, svc); } catch (e) {}
     goMenu();
   }
-  const btn = { flex:1, border:"none", borderRadius:99, padding:"14px 10px", fontFamily:"sans-serif", fontWeight:800, fontSize:14, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:8, boxShadow:"0 4px 14px rgba(11,31,69,0.18)" };
   return (
-    <div style={{ display:"flex", gap:10, padding:"16px 14px 6px" }}>
-      <button onClick={() => pick("pickup")}   style={{ ...btn, background:GOLD, color:NAVY2 }}>🥡 {lang === "sw" ? "Agiza Kuchukua" : "Order Pickup"}</button>
-      {dlOn && <button onClick={() => pick("delivery")} style={{ ...btn, background:NAVY, color:GOLD }}>🛵 {lang === "sw" ? "Agiza Delivery" : "Order Delivery"}</button>}
+    <div className="sig-order-actions">
+      {business.services.pickup && <button onClick={() => pick("pickup")} className="sig-primary">{lang === "sw" ? "Agiza chakula - chukua dukani" : "Order food - pickup"} <i className="ti ti-arrow-right" aria-hidden="true" /></button>}
+      {business.services.delivery && dlOn && <button onClick={() => pick("delivery")} className="sig-delivery">{lang === "sw" ? "Agiza Delivery" : "Order Delivery"} <i className="ti ti-bike" aria-hidden="true" /></button>}
     </div>
   );
 }
@@ -197,7 +196,7 @@ function Marquee({ count, cardW, gap = 10, speed = 28, reverse = false, render }
   const box = useRef(null);
   const st = useRef({ pos:0, last:0, quiet:0, vis:true, half:1 });
   const [still, setStill] = useState(false);   // "reduce motion": plain swipe row, one copy
-  const reps = Math.max(1, Math.ceil(900 / (count * (cardW + gap))));
+  const reps = count > 0 ? Math.max(1, Math.ceil(900 / (count * (cardW + gap)))) : 0;
   const unit = [];
   for (let r = 0; r < reps; r++) for (let i = 0; i < count; i++) unit.push(i);
   const copies = still ? 1 : 3;
@@ -275,7 +274,7 @@ function Marquee({ count, cardW, gap = 10, speed = 28, reverse = false, render }
   );
 }
 
-export function Favorites({ onPick }) {
+export function Favorites({ onPick, onMenu, children }) {
   const { lang } = useLang();
   const [data, setData] = useState(null);   // { rows, edits, customs } once Akili's list is available
   useEffect(() => {
@@ -288,10 +287,13 @@ export function Favorites({ onPick }) {
         if (r.error) r = await supabase.from("popular_dishes").select("menu_id,label,rank,pinned,hidden");   // "kind" column not added yet
         const rows = (!r.error && Array.isArray(r.data)) ? r.data : [];
         const e = await supabase.from("menu_item_edits").select("item_id,hidden,sw,en,em,ph");
-        const c = await supabase.from("custom_menu_items").select("id,sw,en,em,ph,active").eq("active", true);
+        const c = await supabase.from("custom_menu_items").select("id,sw,en,em,ph,pr,active").eq("active", true);
+        const [priceRes, stockRes] = await Promise.all([supabase.from("price_overrides").select("item_id,price"), supabase.from("stock_status").select("item_id,out_of_stock")]);
+        const prices = Object.fromEntries((priceRes.data || []).map(x => [x.item_id, x.price]));
+        const stocks = Object.fromEntries((stockRes.data || []).map(x => [x.item_id, x.out_of_stock]));
         const edits = {}; (e.data || []).forEach(x => { edits[x.item_id] = x; });
         const customs = {}; (c.data || []).forEach(x => { customs[x.id] = x; });
-        if (alive) setData({ rows, edits, customs });
+        if (alive) setData({ rows, edits, customs, prices, stocks, pricesReady: !priceRes.error && !e.error && !c.error });
       } catch (err) { /* keep defaults */ }
     })();
     return () => { alive = false; };
@@ -333,29 +335,31 @@ export function Favorites({ onPick }) {
       .map(x => resolveItem(x.menu_id, x.label, data.edits, data.customs)).filter(Boolean).slice(0, 4),
   })).filter(k => k.items.length) : [];
 
+  // Keep the actual menu as the ordering authority: favorite shortcuts open its current
+  // item, including price overrides, protein choices and stock, instead of the static catalog.
+  function priceLabel(f) {
+    if (!data?.pricesReady) return lang === "sw" ? "Angalia menyu" : "See menu";
+    const m = f.menu, c = data.customs[f.id];
+    const price = data.prices[f.id] != null ? Number(data.prices[f.id]) : (m?.sizes?.[0]?.price ?? m?.price ?? Number(String(c?.pr || "").split("/")[0].replace(/,/g,"").trim()));
+    const multiple = !!m?.sizes || String(c?.pr || "").includes("/");
+    return Number.isFinite(price) && price > 0 ? "TSh " + price.toLocaleString("en-US") + (multiple ? "+" : "") : (lang === "sw" ? "Angalia menyu" : "See menu");
+  }
   return (
-    <div style={{ padding:"10px 14px 4px" }}>
-      <h2 style={{ margin:"0 0 2px", fontFamily:"Georgia,serif", fontSize:18, color:NAVY }}>{lang === "sw" ? "Vipendwa vya Wateja" : "Crowd Favorites"}</h2>
-      <p style={{ margin:"0 0 10px", fontFamily:"sans-serif", fontSize:11.5, color:"rgba(11,31,69,0.72)" }}>
-        {fromAkili ? (lang === "sw" ? "Vinavyonunuliwa zaidi wiki hizi" : "What our guests order most lately") : (lang === "sw" ? "Mapishi ya Bibi yanayopendwa" : "Bibi's most-loved plates")}
-      </p>
-      <Marquee count={food.length} cardW={156} speed={30} render={(i, dup) => { const f = food[i]; return (
-          <button onClick={() => f.menu && onPick(f.menu)} tabIndex={dup ? -1 : 0} style={{ width:"100%", textAlign:"left", background:"#fff", border:"1px solid rgba(212,175,55,0.22)", borderRadius:14, padding:0, cursor:"pointer", overflow:"hidden", boxShadow:"0 2px 10px rgba(11,31,69,0.08)", position:"relative", display:"flex", flexDirection:"column" }}>
-            <div style={{ aspectRatio:"1 / 1", background:"#F9F3E8", display:"grid", placeItems:"center", fontSize:44, overflow:"hidden", position:"relative" }}>
-              {f.photo ? <img src={f.photo} alt="" loading="lazy" draggable={false} style={{ width:"100%", height:"100%", objectFit:"cover", display:"block" }} onError={e => { e.target.style.display = "none"; }} /> : f.emoji}
-              {fromAkili && !f.pad && f.rank <= 3 && (
-                <span style={{ position:"absolute", top:8, left:8, background:GOLD, color:NAVY2, fontFamily:"sans-serif", fontWeight:900, fontSize:10.5, padding:"3px 8px", borderRadius:99, boxShadow:"0 1px 6px rgba(0,0,0,0.25)" }}>
-                  {f.rank === 1 ? "🔥 #1" : "#" + f.rank}
-                </span>
-              )}
-            </div>
-            <div style={{ padding:"9px 10px 11px" }}>
-              <div style={{ fontFamily:"sans-serif", fontSize:12.5, fontWeight:700, color:NAVY, lineHeight:1.3, minHeight:34, display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }}>{f.name[lang]}</div>
-            </div>
-          </button>); }} />
-
+    <section className="sig-favorites">
+      <div className="sig-section-title"><h2>{lang === "sw" ? "Chakula chetu" : "Our food"}</h2><button onClick={onMenu}>{lang === "sw" ? "Menyu yote" : "Full menu"} <i className="ti ti-chevron-right" aria-hidden="true" /></button></div>
+      {fromAkili && <p className="sig-fav-note">{lang === "sw" ? "Vipendwa vya wateja" : "Customer favorites"}</p>}
+      <div className="sig-food-rail" aria-label={lang === "sw" ? "Chakula chetu" : "Our food"}>
+        {food.map((f) => {
+          const unavailable = data?.stocks?.[f.id] === true;
+          return <button key={f.id} className="sig-food-card" onClick={() => onPick(f.id)} aria-label={(lang === "sw" ? "Tazama " : "View ") + f.name[lang]}>
+            <div className="sig-food-photo"><span aria-hidden="true">{f.emoji}</span>{f.photo && <img src={f.photo} alt="" loading="lazy" onError={e => { e.currentTarget.hidden = true; }} />}</div>
+            <div className="sig-food-info"><strong>{f.name[lang]}</strong><div><span>{unavailable ? (lang === "sw" ? "Imeisha" : "Sold out") : priceLabel(f)}</span><i className="ti ti-plus" aria-hidden="true" /></div></div>
+          </button>;
+        })}
+      </div>
+      {children}
       {rails.map((k, ri) => (
-        <div key={k.kind} style={{ marginTop:18 }}>
+        <div key={k.kind} className="sig-drink-rail" style={{ marginTop:18 }}>
           <h3 style={{ margin:"0 0 8px", fontFamily:"Georgia,serif", fontSize:16, color:NAVY, display:"flex", alignItems:"center", gap:8 }}>
             <span>{k.icon}</span><span>{lang === "sw" ? k.sw : k.en}</span>
             {k.adult && <span style={{ fontFamily:"sans-serif", fontSize:9.5, fontWeight:800, color:"#8B1A1A", border:"1px solid #8B1A1A", borderRadius:5, padding:"1px 5px" }}>18+</span>}
@@ -370,6 +374,6 @@ export function Favorites({ onPick }) {
               </div>); }} />
         </div>
       ))}
-    </div>
+    </section>
   );
 }

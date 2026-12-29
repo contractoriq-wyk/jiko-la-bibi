@@ -75,7 +75,7 @@ export default function Hero({ compact = false }) {
       </div>
 
       {/* Gold edge */}
-      <div style={{ height:"2px", background:"linear-gradient(to right,transparent,#6b4e0a,#D4AF37,#f7e8a0,#D4AF37,#6b4e0a,transparent)" }} />
+      <div className="sig-hero-edge" style={{ height:"2px", background:"linear-gradient(to right,transparent,#6b4e0a,#D4AF37,#f7e8a0,#D4AF37,#6b4e0a,transparent)" }} />
 
       {/* Buttons (hidden on the new home screen, which has its own Order Pickup / Delivery buttons) */}
       {!compact && <div style={{ display:"flex", gap:"10px", flexWrap:"wrap", justifyContent:"center", padding:"16px 14px 18px" }}>
@@ -101,7 +101,7 @@ export default function Hero({ compact = false }) {
       </div>}
 
       {/* Kanga stripe */}
-      <div style={{
+      <div className="sig-hero-edge" style={{
         height:"6px",
         background:"repeating-linear-gradient(45deg,#D4AF37 0,#D4AF37 7px,#06132E 7px,#06132E 14px)",
       }} />
