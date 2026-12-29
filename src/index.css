@@ -168,3 +168,59 @@ body {
 .sig-header .sig-header-actions span{font-family:system-ui,sans-serif!important}
 .sig-food-rail{scrollbar-color:#806b36 #102743}
 .sig-item-overlay :is(button,a):focus-visible{outline:3px solid #b98c15;outline-offset:3px}
+
+/* V147a — live winding-down clock in the welcome card, not the page footer.
+   A compact two-column layout on phones; three columns when the card has room. */
+.sig-hero-grid{container-type:inline-size;min-width:0}
+.sig-welcome{
+ display:grid;grid-template-columns:minmax(0,34%) minmax(0,1fr);
+ grid-template-areas:"picture copy" "picture clock";grid-template-rows:auto auto;
+ overflow:hidden;border:1px solid #354963;border-radius:16px;background:#102743;
+ min-width:0;min-height:0;align-items:stretch;gap:0;
+}
+.sig-welcome>img{grid-area:picture;position:static;display:block;width:100%;height:100%;min-width:0;min-height:0;max-height:none;object-fit:cover;border-radius:0;align-self:stretch}
+.sig-welcome>.sig-welcome-copy{grid-area:copy;padding:12px 10px 7px;align-self:center;min-width:0;background:none;margin:0}
+.sig-welcome h1{font-size:clamp(20px,5.5vw,29px);line-height:1.14}
+.sig-welcome h1 em{display:block}
+.sig-welcome p{font-size:11px;line-height:1.35;margin:5px 0 0;color:var(--sig-soft)}
+.sig-welcome>.sig-welcome-clock{grid-area:clock;padding:2px 8px 8px;align-self:stretch;min-width:0;background:none;margin:0}
+.sig-clock{container-type:inline-size;position:relative;overflow:hidden;padding:8px;border:1px solid rgba(255,255,255,.25);border-radius:12px;color:white;font:600 11px/1.25 system-ui,sans-serif;box-shadow:0 3px 12px #0003}
+.sig-clock-heading{display:flex;align-items:center;gap:5px;margin-bottom:5px;min-width:0}
+.sig-clock-heading strong{font-family:Georgia,serif;font-size:clamp(12px,7cqw,20px);line-height:1.15;font-weight:800;overflow-wrap:anywhere}
+.sig-clock-avatar{flex:none;line-height:0;display:block}
+.sig-clock-avatar img{width:32px!important;height:32px!important}
+.sig-clock-label{font-size:clamp(8px,4.2cqw,11px);letter-spacing:.025em;font-weight:800;color:#fff;margin:2px 0 5px}
+.sig-clock-digits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.sig-clock-digits>div{min-width:0;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.27);border-radius:7px;padding:4px 1px;text-align:center}
+.sig-clock-digits strong{font:900 clamp(16px,13cqw,32px)/1.05 Georgia,serif;font-variant-numeric:tabular-nums;color:#fff;display:block;text-shadow:0 1px 5px #0005}
+.sig-clock-digits>div>span{font-size:clamp(7px,3.9cqw,10px);font-weight:800;line-height:1.1;display:block;margin-top:3px}
+.sig-clock-digits .sig-clock-full-label{display:none}
+.sig-clock-track{height:5px;border-radius:99px;background:#ffffff50;margin:9px 0 5px;overflow:hidden}
+.sig-clock-track>div{height:100%;border-radius:99px;background:#fff;transition:width 1s linear}
+.sig-clock-footer{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:clamp(8px,4.3cqw,11px);font-weight:600;color:#fff}
+.sig-clock-footer b{white-space:nowrap}
+.sig-clock-tz{font-size:clamp(8px,4cqw,10px);margin-top:2px;color:#fff}
+@container (min-width:220px){
+ .sig-clock-digits .sig-clock-full-label{display:block}
+ .sig-clock-digits .sig-clock-short-label{display:none}
+ .sig-clock-avatar img{width:40px!important;height:40px!important}
+}
+@container (min-width:600px){
+ .sig-welcome{grid-template-columns:minmax(0,36%) minmax(0,27%) minmax(0,1fr);grid-template-areas:"picture copy clock";grid-template-rows:auto;min-height:200px}
+ .sig-welcome>.sig-welcome-copy{padding:16px 12px}
+ .sig-welcome h1{font-size:clamp(23px,4.1cqw,39px)}
+ .sig-welcome p{font-size:clamp(12px,1.7cqw,15px)}
+ .sig-welcome>.sig-welcome-clock{padding:12px 12px 12px 0;display:flex;align-items:center}
+ .sig-clock{width:100%;padding:11px;border-radius:14px}
+}
+@media(min-width:900px){
+ /* Full-width welcome row, matching the requested photo + headline + timer layout. */
+ .sig-hero-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:12px;padding:0;background:none;border:0;border-radius:0}
+ .sig-banner{grid-column:1;grid-row:auto;max-width:960px;width:100%;justify-self:center}
+ .sig-welcome{grid-column:1;grid-row:auto;min-height:240px}
+ .sig-welcome>img{grid-column:auto;grid-row:auto;grid-area:picture}
+ .sig-welcome>.sig-welcome-copy{grid-column:auto;grid-row:auto;grid-area:copy}
+ .sig-welcome>.sig-welcome-clock{grid-column:auto;grid-row:auto;grid-area:clock}
+ .sig-order-actions,.sig-contacts{grid-column:1;grid-row:auto}
+}
+@media(prefers-reduced-motion:reduce){.sig-clock-track>div{transition:none}}

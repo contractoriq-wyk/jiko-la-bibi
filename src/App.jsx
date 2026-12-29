@@ -12,7 +12,8 @@ import Footer       from "./components/Footer";
 import MenuDrawer   from "./components/MenuDrawer";
 import RewardsPage  from "./components/RewardsPage";
 import Reviews from "./components/Reviews";
-import { OpenClockFront, ServiceButtons, OrderAgain, Favorites } from "./components/Showcase";
+import { ServiceButtons, OrderAgain, Favorites } from "./components/Showcase";
+import OpenClockCard from "./components/OpenClockCard";
 import ItemModal    from "./components/ItemModal";
 import CartDrawer   from "./components/CartDrawer";
 import CheckoutModal from "./components/CheckoutModal";
@@ -113,7 +114,8 @@ function HomePage({ goMenu, goFun, goWakala }) {
           <div className="fd-hero sig-banner"><Hero compact /></div>
           <div className="sig-welcome">
             <img src="/food/fav-wali.webp" alt={sw ? "Sahani ya wali, nyama, maharage na mboga" : "Rice with beef, beans and greens"} />
-            <div><h1>{sw ? "Ladha ya" : "A taste of"} <em>{sw ? "nyumbani." : "home."}</em></h1><p>{sw ? "Wali, ugali, pilau na zaidi." : "Rice, ugali, pilau and more."}</p></div>
+            <div className="sig-welcome-copy"><h1>{sw ? "Ladha ya" : "A taste of"} <em>{sw ? "nyumbani." : "home."}</em></h1><p>{sw ? "Wali, ugali, pilau na zaidi." : "Rice, ugali, pilau and more."}</p></div>
+            <div className="sig-welcome-clock"><OpenClockCard lang={lang} compact /></div>
           </div>
           <ServiceButtons goMenu={() => goMenu()} />
           <SignatureContacts />
@@ -125,7 +127,7 @@ function HomePage({ goMenu, goFun, goWakala }) {
         </div>}
         </Favorites>
         <TonightBanner go={goFun} />
-        <div className="sig-secondary"><OpenClockFront /><OrderAgain /><Reviews /><ServiceBar /></div>
+        <div className="sig-secondary"><OrderAgain /><Reviews /><ServiceBar /></div>
       </div>
     </main>
   );
