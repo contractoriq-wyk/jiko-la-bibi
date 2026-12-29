@@ -21,7 +21,7 @@ export const OC_CSS=`
 const AV=n=>"/avatars/"+n+".webp";
 function OcImg({n,size,style}){ return <img src={AV(n)} alt="" aria-hidden="true" width={size} height={size} draggable={false} style={{width:size,height:size,objectFit:"contain",display:"block",filter:"drop-shadow(0 4px 6px rgba(0,0,0,.4))",...style}}/>; }
 function OcDigit({v}){ return <span key={v} className="oc-a" style={{display:"inline-block",animation:"ocTick .35s ease-out"}}>{v}</span>; }
-export default function OpenClockCard({lang="both",style}){
+export default function OpenClockCard({lang="both",style,compact=false}){
   const both=lang==="both", isEn=lang==="en";
   const L=(a,b)=>both?a+" / "+b:(isEn?b:a);
   const [st,setSt]=useState(()=>bizStatus());
@@ -51,6 +51,28 @@ export default function OpenClockCard({lang="both",style}){
   const box={background:"rgba(255,255,255,.14)",border:"1px solid rgba(255,255,255,.28)",borderRadius:12,padding:"8px 0",flex:1,textAlign:"center",backdropFilter:"blur(2px)"};
   const num={fontFamily:"Georgia,serif",fontSize:34,fontWeight:900,lineHeight:1.1,fontVariantNumeric:"tabular-nums",color:"#fff",textShadow:"0 2px 12px rgba(0,0,0,.35)"};
   const lab={fontSize:9,fontWeight:800,letterSpacing:"1px",color:"rgba(255,255,255,.75)",marginTop:1};
+  // Public storefront compact variant. The original Msimamizi clock retains its
+  // full layout, animation and bilingual timing, using the very same Dar business clock.
+  if (compact) {
+    const parts = [
+      [hh,L("SAA","HRS"),L("SAA","HRS")],
+      [mm,L("DAKIKA","MIN"),L("DAK","MIN")],
+      [ss,L("SEKUNDE","SEC"),L("SEK","SEC")],
+    ];
+    return (
+      <div className="sig-clock oc-a" role="timer" aria-label={L(st.open?"Inafunga baada ya":"Inafunguliwa baada ya",st.open?"Closes in":"Opens in")+" "+hh+":"+mm+":"+ss} aria-live="off" style={{background:bg,...style}}>
+        <style>{OC_CSS}</style>
+        <div className="sig-clock-heading"><span className="sig-clock-avatar oc-a" style={{animation:st.open&&!last?"ocFlame 1.2s ease-in-out infinite":"ocFloat 3s ease-in-out infinite"}}><OcImg n={emoji} size={36}/></span><strong>{isEn?en:sw}</strong></div>
+        <div className="sig-clock-label">{st.open?L("INAFUNGA BAADA YA","CLOSES IN"):L("INAFUNGUA BAADA YA","OPENS IN")}</div>
+        <div className="sig-clock-digits">
+          {parts.map(([v,full,short],i)=><div key={i}><strong><OcDigit v={v}/></strong><span className="sig-clock-full-label">{full}</span><span className="sig-clock-short-label" aria-hidden="true">{short}</span></div>)}
+        </div>
+        <div className="sig-clock-track" role="progressbar" aria-label={st.open?L("Muda wa biashara","Business hours elapsed"):L("Muda wa mapumziko","Closed hours elapsed")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><div style={{width:pct+"%"}}/></div>
+        <div className="sig-clock-footer"><span>{st.open?L("Inafunga","Closes"):L("Inafunguliwa","Opens")} <b>{tm("Africa/Dar_es_Salaam")}</b></span><span>{pct}%</span></div>
+        <div className="sig-clock-tz">Dar es Salaam</div>
+      </div>
+    );
+  }
   return (
     <div className="oc-a" role="timer" aria-label={sw+" "+hh+":"+mm+":"+ss} style={{position:"relative",overflow:"hidden",marginBottom:10,...style,background:bg,borderRadius:18,padding:"14px 14px 12px",fontFamily:"sans-serif",color:"#fff",animation:anim,boxShadow:"0 8px 28px rgba(0,0,0,.25)"}}>
       <style>{OC_CSS}</style>
