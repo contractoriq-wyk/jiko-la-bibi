@@ -1,5 +1,5 @@
-import { startNameMask, shortName } from "../lib/namePrivacy";
-import { useState, useMemo, useEffect, useContext, createContext, useRef, Children, Fragment } from "react";
+import { shortName } from "../lib/namePrivacy";
+import { useState, useMemo, useEffect, useContext, createContext, useRef, Children, Fragment, Component } from "react";
 import { createPortal } from "react-dom";
 import { menu, sections } from "../data/menu";
 import { business } from "../data/businessConfig";
@@ -60,7 +60,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-145 · 28 Dec 2026, Business tools";
+const APP_VERSION = "V4.0-146 · 28 Dec 2026, Msimamizi final audit";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -617,15 +617,10 @@ function LoginGate({onPin}) {
   const [pw,setPw]=useState(""); const [show,setShow]=useState(false);
   const [busy,setBusy]=useState(false); const [err,setErr]=useState("");
   async function go(e){
-    e&&e.preventDefault();
-    if(!email.trim()||!pw||busy) return;
-    setBusy(true);setErr("");
-    const {error}=await signIn(email,pw);
-    if(error){
-      const m=String(error.message||"");
-      setErr(/invalid login/i.test(m)?"Barua pepe au nywila si sahihi / Wrong email or password":/network|fetch/i.test(m)?"Hakuna mtandao / No connection — jaribu tena":"Imeshindikana / Could not sign in: "+m);
-      setBusy(false);
-    } else { try{localStorage.setItem("jiko-login-email",email.trim());}catch{} }
+    e&&e.preventDefault();if(!email.trim()||!pw||busy)return;setBusy(true);setErr("");
+    try{const {error}=await signIn(email,pw);if(error)throw error;try{localStorage.setItem("jiko-login-email",email.trim());}catch{}}
+    catch(e){const m=String(e.message||"");setErr(/invalid login/i.test(m)?"Barua pepe au nywila si sahihi / Wrong email or password":/network|fetch/i.test(m)?"Hakuna mtandao / No connection — jaribu tena":"Imeshindikana / Could not sign in");}
+    finally{setBusy(false);}
   }
   const field={width:"100%",padding:"13px 14px",borderRadius:12,border:"1px solid rgba(255,255,255,0.2)",background:"rgba(255,255,255,0.08)",color:"#fff",fontSize:16,outline:"none",boxSizing:"border-box",fontFamily:"sans-serif"};
   return (
@@ -653,13 +648,13 @@ function PinGate({onAuth,check,onEmail}) {
   const [pin,setPin]=useState(""), [err,setErr]=useState(false), [busy,setBusy]=useState(false);
   const PAD=["1","2","3","4","5","6","7","8","9","","0","⌫"];
   function tap(k){
-    if(k==="")return; if(k==="⌫"){setPin(p=>p.slice(0,-1));return;}
-    if(busy||pin.length>=4) return;
+    if(busy||k==="")return; if(k==="⌫"){setPin(p=>p.slice(0,-1));return;}
+    if(pin.length>=4)return;
     const next=pin+k; setPin(next);
     if(next.length===4){
       if(check){
         setBusy(true);
-        check(next).then(ok=>{ if(!ok){setErr(true);setPin("");setTimeout(()=>setErr(false),1400);} setBusy(false); });
+        Promise.resolve().then(()=>check(next)).then(ok=>{if(!ok)throw new Error("Sign in not confirmed");}).catch(()=>{setErr(true);setPin("");setTimeout(()=>setErr(false),1400);}).finally(()=>setBusy(false));
       } else if(next===(business.adminPin||"5566"))onAuth();
       else{setErr(true);setPin("");setTimeout(()=>setErr(false),1400);}
     }
@@ -1303,6 +1298,14 @@ function LeoMoneyHero({dark,presenterMode,synced,gross,net,overhead,itemCost,gro
   </section>;
 }
 
+function leoRange146(mode,chosen,day=today()){
+  const d=new Date(day+"T12:00:00Z");
+  if(mode==="today")return {start:day,end:day,label:"Leo — "+day};
+  if(mode==="yesterday"){const y=hrAdd(day,-1);return {start:y,end:y,label:"Jana — "+y};}
+  if(mode==="week"){const start=hrAdd(day,-daysSinceWeekStart(d.getUTCDay()));return {start,end:day,label:"Wiki Hii, Jumamosi-Ijumaa ("+start+" hadi "+day+")"};}
+  if(mode==="month"){const start=day.slice(0,7)+"-01";return {start,end:day,label:"Mwezi Huu ("+start+" hadi "+day+")"};}
+  return {start:chosen,end:chosen,label:chosen};
+}
 function LeoTab({onGoTo,flags=[]}) {
   const {t, dark, presenterMode} = useT();
   const {todaySales,todayGross,todayNet,todayOverhead,todayItemCost,todayCosts,itemCosts,includeStaffCosts,synced,goals,updateSale,deleteSale,updateCost,deleteCost,customItems} = useAdmin();
@@ -1312,22 +1315,9 @@ function LeoTab({onGoTo,flags=[]}) {
   const [reportDate,setReportDate]=useState(today());
   const [waSending,setWaSending]=useState(false);
   const [previewText,setPreviewText]=useState(null);
-  function getReportRange(){
-    const now=new Date();
-    const fmtD=d=>dateStrET(d);
-    if(reportMode==="today") return {start:today(),end:today(),label:"Leo — "+today()};
-    if(reportMode==="yesterday"){const y=new Date(now);y.setDate(y.getDate()-1);const ys=fmtD(y);return {start:ys,end:ys,label:"Jana — "+ys};}
-    if(reportMode==="week"){
-      // Wiki inaanza Jumamosi (Saturday) na inaisha Ijumaa (Friday)
-      const startD = new Date(now); startD.setDate(now.getDate()-daysSinceWeekStart(now.getDay()));
-      const start = fmtD(startD), end = fmtD(now);
-      return {start,end,label:"Wiki Hii, Jumamosi-Ijumaa ("+start+" hadi "+end+")"};
-    }
-    if(reportMode==="month"){const s=new Date(now.getFullYear(),now.getMonth(),1);return {start:fmtD(s),end:today(),label:"Mwezi Huu ("+fmtD(s)+" hadi "+today()+")"};}
-    return {start:reportDate,end:reportDate,label:reportDate};
-  }
+  function getReportRange(){return leoRange146(reportMode,reportDate);}
   async function sendPickedDateWhatsApp(){
-    setWaSending(true);
+    if(waSending)return;setWaSending(true);
     try{
       const {start,end,label} = getReportRange();
       const [rangeSales,rangeCosts]=await Promise.all([pagedFinanceRows("sales","sale_date",start,end),pagedFinanceRows("daily_costs","cost_date",start,end)]);
@@ -1675,10 +1665,8 @@ async function syncFavorites(sales,customItems){
     const now=new Date().toISOString();
     // dishes the owner hid (in Tovuti or in Menyu) must never take one of the top slots — the next best sold one moves up
     const hid=new Set();
-    try{
-      const a=await supabase.from("popular_dishes").select("menu_id").eq("hidden",true); (a.data||[]).forEach(x=>hid.add(x.menu_id));
-      const b=await supabase.from("menu_item_edits").select("item_id").eq("hidden",true); (b.data||[]).forEach(x=>hid.add(x.item_id));
-    }catch(e){}
+    const [hiddenFavs,hiddenMenu]=await Promise.all([hrPaged144(()=>supabase.from("popular_dishes").select("menu_id").eq("hidden",true),["menu_id"]),hrPaged144(()=>supabase.from("menu_item_edits").select("item_id").eq("hidden",true),["item_id"])]);
+    hiddenFavs.forEach(x=>hid.add(x.menu_id));hiddenMenu.forEach(x=>hid.add(x.item_id));
     const lists=[];   // {kind, top:[[id,qty,label]]}
     // food: top 6 meals
     const tot={};
@@ -1710,8 +1698,8 @@ async function syncFavorites(sales,customItems){
       if(error) return {ok:false,why:error.message||"error"};
       wrote+=rows.length;
       let q=supabase.from("popular_dishes").delete().eq("pinned",false).eq("hidden",false).not("menu_id","in","("+L.top.map(([id])=>id).join(",")+")");
-      if(kindOk) q=q.eq("kind",L.kind);
-      await q;
+      if(kindOk){const {error:cleanupError}=await q.eq("kind",L.kind);if(cleanupError)return {ok:false,why:"Partial update: "+cleanupError.message};}
+      // Without a kind column, never issue a cross-category cleanup.
     }
     return {ok:true,n:wrote,noKind:!kindOk};
   }catch(e){ return {ok:false,why:String(e.message||e)}; }
@@ -3496,6 +3484,7 @@ function WakalaTab(){
   const hist=[...E.map(x=>({k:"e-"+x.id,t:"e",day:x.day,at:x.created_at,x})),...cnt.map(c=>({k:"c-"+c.id,t:"c",day:c.day,at:c.created_at,x:c}))].sort((a,b)=>String(b.day).localeCompare(String(a.day))||String(b.at).localeCompare(String(a.at))).slice(0,40);
 
   async function saveEntry(){
+    if(busy||setup||err||ent===null)return;if(!day||day>todayD){flash(false,"✗ Tarehe si sahihi / Invalid date");return;}
     const a=wakalaAmount145(amt); if(!(a>0)){ flash(false,"✗ Weka kiasi kikubwa kuliko 0 / Enter an amount above 0"); return; }
     setBusy(true);
     try{ const supabase=await sb(); const {error}=await supabase.from("wakala_entries").insert({day,kind,amount:a,network:net||null,note:nt.trim()||null}); if(error) throw error;
@@ -3504,6 +3493,7 @@ function WakalaTab(){
     setBusy(false);
   }
   async function saveCount(){
+    if(busy||setup||err||ent===null)return;if(!cday||cday>todayD){flash(false,"✗ Tarehe si sahihi / Invalid date");return;}
     const row={day:cday,note:cnote.trim()||null};
     for(const [k] of WK_FIELDS){const v=wakalaAmount145(cf[k]);if(v===null){flash(false,"✗ Jaza kila sehemu, 0 kama hakuna / Enter every balance, 0 if none");return;}row[k]=v;}
     setBusy(true);
@@ -3519,7 +3509,7 @@ function WakalaTab(){
     setBusy(false);
   }
   async function flipKazi(){
-    const nv=!kaziOn; setBusy(true);
+    if(busy||kaziOn===null)return;const nv=!kaziOn; setBusy(true);
     try{ const supabase=await sb(); const {error}=await supabase.from("wakala_cfg").upsert({id:"main",kazi_on:nv}); if(error) throw error; setKaziOn(nv); flash(true,nv?"✓ Wafanyakazi sasa wanaweza kuweka hesabu kwenye /kazi / Staff can now enter the count on /kazi":"✓ Imezimwa / Switched off"); }
     catch(e){ flash(false,/wakala_cfg|schema cache|does not exist/i.test(String(e.message||e))?"✗ Endesha SQL ya /kazi kwenye Supabase kwanza / Run the /kazi SQL in Supabase first":"✗ "+String(e.message||e)); }
     setBusy(false);
@@ -3864,6 +3854,7 @@ function StampsTab(){
   const [goal,setGoal]=useState(10);
   const [reward,setReward]=useState("Kinywaji Bure / Free drink");
   const [goalIn,setGoalIn]=useState("10");
+  const [usingDefault,setUsingDefault]=useState(false);
   const [phone,setPhone]=useState("");
   const [name,setName]=useState("");
   const [cur,setCur]=useState(null);          // {phone,stamps,redeemed} of the customer being served
@@ -3882,8 +3873,7 @@ function StampsTab(){
       const supabase=await sb();
       const f=await supabase.from("site_flags").select("*").eq("id","main").limit(1);
       const fl=f.data?.[0];if(f.error)throw new Error(f.error.message||"Reward settings unavailable");
-      if(fl&&fl.stamp_goal>=3&&fl.stamp_goal<=20){setGoal(fl.stamp_goal);setGoalIn(String(fl.stamp_goal));}
-      if(fl&&fl.stamp_reward)setReward(fl.stamp_reward);
+      const g=Number(fl?.stamp_goal),valid=Number.isInteger(g)&&g>=3&&g<=20;setUsingDefault(!valid);setGoal(valid?g:10);setGoalIn(String(valid?g:10));setReward(fl?.stamp_reward||"Kinywaji Bure / Free drink");
       const c=await hrPaged144(()=>supabase.from("stamp_cards").select("*"),["updated_at","phone"]);setList(c.reverse());
     }catch(e){ setErr(String(e.message||e)); setList([]); }
   }
@@ -3891,11 +3881,11 @@ function StampsTab(){
 
   const np=waPhone(phone);
   async function act(fn,args,okMsg){
-    setBusy(true);
+    if(busy||presenterMode||list===null||err)return;setBusy(true);
     try{
       const supabase=await sb();
       const {data,error}=await supabase.rpc(fn,args);
-      if(error) throw error;
+      if(error||!data||data.ok===false||!Number.isFinite(Number(data.stamps))||!Number.isFinite(Number(data.redeemed)))throw error||new Error("Reward action not confirmed");
       setCur({phone:args.p_phone,stamps:data.stamps,redeemed:data.redeemed});
       flash(true,okMsg); await load();
     }catch(e){ const m=String(e.message||e); flash(false,/stamp_|function|schema cache|does not exist/i.test(m)?"✗ Endesha migration_stamp_card.sql kwenye Supabase kwanza / Run migration_stamp_card.sql in Supabase first":"✗ "+m); }
@@ -3904,13 +3894,13 @@ function StampsTab(){
   const addStamp=d=>{ if(!np){ flash(false,"✗ Namba si sahihi — tarakimu 10, mfano 0712345678 / Invalid number"); return; } act("stamp_add",{p_phone:np,p_name:name.trim(),p_delta:d,p_note:d>0?"muhuri / stamp":"marekebisho / correction"},d>0?"⭐ Muhuri umewekwa / Stamp added":"↩️ Muhuri umeondolewa / Stamp removed"); };
   const redeem=()=>act("stamp_redeem",{p_phone:cur.phone},"🎁 Zawadi imetolewa / Reward given");
   async function saveSettings(){
-    const g=parseInt(goalIn,10); if(!(g>=3&&g<=20)){ flash(false,"✗ Mihuri iwe kati ya 3 na 20 / Goal must be 3 to 20"); return; }
+    if(busy||presenterMode||list===null||err)return;const g=parseInt(goalIn,10); if(!(g>=3&&g<=20)){ flash(false,"✗ Mihuri iwe kati ya 3 na 20 / Goal must be 3 to 20"); return; }
     setBusy(true);
-    try{ const supabase=await sb(); const {error}=await supabase.from("site_flags").update({stamp_goal:g,stamp_reward:reward.trim()||"Kinywaji Bure / Free drink"}).eq("id","main"); if(error) throw error; setGoal(g); flash(true,"✓ Imehifadhiwa / Saved"); }
+    try{ const supabase=await sb(); const {data,error}=await supabase.from("site_flags").update({stamp_goal:g,stamp_reward:reward.trim()||"Kinywaji Bure / Free drink"}).eq("id","main").select("stamp_goal,stamp_reward").maybeSingle(); if(error||!data)throw error||new Error("No settings row updated"); setGoal(data.stamp_goal);setGoalIn(String(data.stamp_goal));setReward(data.stamp_reward);setUsingDefault(false); flash(true,"✓ Imehifadhiwa / Saved"); }
     catch(e){ flash(false,"✗ Endesha migration_stamp_card.sql kwanza / Run migration_stamp_card.sql first"); }
     setBusy(false);
   }
-  function pick(c){ setPhone("0"+c.phone.slice(3)); setName(c.name||""); setCur({phone:c.phone,stamps:c.stamps,redeemed:c.redeemed}); window.scrollTo&&window.scrollTo({top:0,behavior:"smooth"}); }
+  function pick(c){ if(busy)return;setPhone("0"+c.phone.slice(3)); setName(c.name||""); setCur({phone:c.phone,stamps:c.stamps,redeemed:c.redeemed}); window.scrollTo&&window.scrollTo({top:0,behavior:"smooth"}); }
   const ready=cur&&cur.stamps>=goal;
   const canAct=list!==null&&!err&&!busy;
   if(presenterMode)return <Card style={{padding:12}}>Kadi binafsi zimefichwa / Private loyalty cards hidden.</Card>;
@@ -3919,13 +3909,14 @@ function StampsTab(){
     <div style={{padding:"0 0 24px"}}>
       {note&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:note.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,lineHeight:1.4,boxShadow:"0 6px 22px rgba(0,0,0,0.35)",textAlign:"center"}}>{note.msg}</div>}
       <LoyaltyCommand145 rows={list} goal={goal} status={err?"error":list===null?"loading":"ready"} onRefresh={load}/>
+      {usingDefault&&!err&&<p role="status" style={{fontSize:11,color:t.gold,margin:"4px 0 8px"}}>Mipango ya kawaida inatumika: mihuri 10. / Default goal of 10 is shown; no valid saved goal was found.</p>}
       <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:"0 0 10px",lineHeight:1.5}}>Mteja anapoagiza, andika namba yake kisha bonyeza <b>+1 Muhuri</b>. Mteja anaona kadi yake kwenye tovuti (Zawadi) kwa kuingiza namba yake. / When a guest orders, type their number and tap <b>+1 Stamp</b>. They see their card on the website (Rewards) with their number.</p>
       {err&&<Card style={{padding:"10px 12px",marginBottom:10,borderLeft:"3px solid "+t.rd}}><p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim2,margin:0,lineHeight:1.6}}>⚙️ Endesha <b>migration_stamp_card.sql</b> kwenye Supabase mara moja. / Run <b>migration_stamp_card.sql</b> once in Supabase.<br/><span style={{fontSize:10,color:t.rd}}>{err}</span></p></Card>}
 
       <Card fold={"st-add"} style={{padding:"12px 14px",marginBottom:12}}>
         <div style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,marginBottom:8}}>⭐ WEKA MUHURI / ADD A STAMP</div>
-        <input value={phone} onChange={e=>{setPhone(e.target.value);setCur(null);}} inputMode="tel" placeholder="Namba ya mteja / Customer phone (07xx xxx xxx)" style={inp}/>
-        <input value={name} onChange={e=>setName(e.target.value)} placeholder="Jina (hiari) / Name (optional)" style={inp}/>
+        <input disabled={busy} value={phone} onChange={e=>{setPhone(e.target.value);setCur(null);}} inputMode="tel" placeholder="Namba ya mteja / Customer phone (07xx xxx xxx)" style={inp}/>
+        <input disabled={busy} value={name} onChange={e=>setName(e.target.value)} placeholder="Jina (hiari) / Name (optional)" style={inp}/>
         <div style={{display:"flex",gap:8}}>
           <button disabled={!canAct||!np} onClick={()=>addStamp(1)} style={{flex:1,background:np?t.gold:t.border,color:np?(t.onGold||"#06132E"):t.dim2,border:"none",borderRadius:10,padding:"12px 8px",fontFamily:"sans-serif",fontWeight:800,fontSize:14,cursor:np?"pointer":"default",opacity:busy?0.6:1}}>⭐ +1 Muhuri / Stamp</button>
           <button disabled={!canAct||!np} onClick={()=>addStamp(-1)} style={{...pill(false,t.rd),opacity:np?1:0.4}}>↩️ −1</button>
@@ -3948,7 +3939,7 @@ function StampsTab(){
         {list===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Inapakia… / Loading…</p>}
         {list&&list.length===0&&!err&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:0}}>Bado hakuna kadi. Weka muhuri wa kwanza hapo juu. / No cards yet — add the first stamp above.</p>}
         {(list||[]).slice(0,40).map(c=>(
-          <button key={c.phone} onClick={()=>pick(c)} style={{display:"flex",width:"100%",alignItems:"center",gap:8,padding:"9px 0",background:"none",border:"none",borderTop:"1px solid "+t.border,cursor:"pointer",textAlign:"left"}}>
+          <button disabled={busy} key={c.phone} onClick={()=>pick(c)} style={{display:"flex",width:"100%",alignItems:"center",gap:8,padding:"9px 0",background:"none",border:"none",borderTop:"1px solid "+t.border,cursor:"pointer",textAlign:"left"}}>
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{c.name?c.name+" · ":""}0{c.phone.slice(3)}</div>
               <div style={{fontFamily:"sans-serif",fontSize:10,color:t.dim}}>Zawadi zilizotolewa / Rewards given: {c.redeemed}</div>
@@ -4234,7 +4225,7 @@ function StorefrontControl145({favs,offers,error,onRefresh}){
 }
 function StorefrontTab(){
   const {t}=useT();
-  const {allSales,customItems}=useAdmin();
+  const {customItems}=useAdmin();
   const [favs,setFavs]=useState(null);       // null = loading
   const [offers,setOffers]=useState(null);
   const [err,setErr]=useState("");
@@ -4266,31 +4257,30 @@ function StorefrontTab(){
   async function refreshFavs(){
     setBusy(true); setDone(null);
     const t0=Date.now();
-    const r=await syncFavorites(allSales,customItems);
+    let r;
+    try{const end=today(),d=new Date(end+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-16);const rows=await pagedFinanceRows("sales","sale_date",dateStrET(d),end);r=await syncFavorites(rows,customItems);}catch(e){r={ok:false,why:String(e.message||e)};}
     await load();if(!r.ok)setErr(r.why);else if(r.noKind)setErr("kind");
     const wait=700-(Date.now()-t0); if(wait>0) await new Promise(res=>setTimeout(res,wait));   // so the tap always feels like it did something
     setBusy(false);
-    if(r.ok){ const at=new Date().toLocaleTimeString("en-US",{timeZone:BIZ_TZ,hour:"numeric",minute:"2-digit"}); setDone({n:r.n,at}); setTimeout(()=>setDone(null),8000); }
+    if(r.ok&&!r.noKind){ const at=new Date().toLocaleTimeString("en-US",{timeZone:BIZ_TZ,hour:"numeric",minute:"2-digit"}); setDone({n:r.n,at}); setTimeout(()=>setDone(null),8000); }
   }
   async function patchFav(id,patch){
     if(busy)return;setBusy(true);try{const supabase=await sb();const {error}=await supabase.from("popular_dishes").update({...patch,updated_at:new Date().toISOString()}).eq("menu_id",id);if(error)throw error;await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);}
   }
   async function addFav(){
-    if(!addId||!addInfo[addId]) return;
+    if(busy||!addId||!addInfo[addId]) return;setBusy(true);
     try{ const supabase=await sb(); const rec={menu_id:addId,label:addInfo[addId].label,rank:50,units:0,pinned:true,hidden:false,kind:addInfo[addId].kind,updated_at:new Date().toISOString()};
       let {error}=await supabase.from("popular_dishes").upsert(rec,{onConflict:"menu_id"});
       if(error&&/kind/i.test(error.message||"")){ if(rec.kind==="food"){ const {kind,...r2}=rec; ({error}=await supabase.from("popular_dishes").upsert(r2,{onConflict:"menu_id"})); } else { setErr("kind"); return; } }
-      if(error) setErr(error.message); }catch(e){ setErr(String(e.message||e)); }
-    setAddId(""); load();
+      if(error)throw error;setAddId("");await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);}
   }
   async function saveOffer(){
-    const o=editing; if(!o||!o.title.trim()) return;
+    const o=editing; if(busy||!o||!o.title.trim()) return;setBusy(true);
     const rec={title:o.title.trim().slice(0,120),body:(o.body||"").slice(0,400),price_text:(o.price_text||"").slice(0,40),badge:(o.badge||"").slice(0,24),active:!!o.active,sort:parseInt(o.sort,10)||0};
     try{ const supabase=await sb();
       const r=o.id==="new"?await supabase.from("site_offers").insert(rec):await supabase.from("site_offers").update(rec).eq("id",o.id);
-      if(r.error){setErr(r.error.message);return;}
-    }catch(e){ setErr(String(e.message||e));return; }
-    setEditing(null); load();
+      if(r.error)throw r.error;setEditing(null);await load();
+    }catch(e){setErr(String(e.message||e));}finally{setBusy(false);}
   }
   async function toggleOffer(o){if(busy)return;setBusy(true);try{const supabase=await sb();const {error}=await supabase.from("site_offers").update({active:!o.active}).eq("id",o.id);if(error)throw error;await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);} }
   async function delOffer(o){ if(busy||!window.confirm("Futa ofa hii? / Delete this offer?")) return;setBusy(true);try{const supabase=await sb();const {error}=await supabase.from("site_offers").delete().eq("id",o.id);if(error)throw error;await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);} }
@@ -4310,7 +4300,7 @@ function StorefrontTab(){
 
       <Card fold={"sf-fav"} style={{padding:"12px 14px",marginBottom:12}}>
         <div style={lab}>🔥 VIPENDWA VYA WATEJA / WEBSITE FAVORITES</div>
-        <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 10px",lineHeight:1.5}}>Akili huchagua vyakula 6 na vinywaji (baridi, bia, gin) vinavyouzwa zaidi na kuvichapisha kwenye tovuti kila unapofungua Msimamizi (majina tu, hakuna pesa). Bandika 📌 kuviweka juu, au ficha 👁 usivyovitaka. / Akili picks the 6 best-selling dishes plus top soft drinks, beers and gin/spirits and publishes them (names only, never money). Pin to keep on top, hide to remove.</p>
+        <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 10px",lineHeight:1.5}}>Bonyeza Sahihisha sasa kuchapisha vipendwa kutoka rekodi za siku 17 (leo na siku 16 zilizopita). Hakuna uchapishaji wa moja kwa moja wakati wa kuingia. / Tap Refresh now to publish favorites using 17 calendar days (today plus 16 prior days). Nothing is published automatically on sign-in. Pin to keep on top, hide to remove.</p>
         {favs===null&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim}}>…</p>}
         {favs&&favs.length===0&&!err&&<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim}}>Bado hakuna — bonyeza "Sahihisha sasa". / None yet — tap "Refresh now".</p>}
         {[{kind:"food",l:"🍛 Chakula / Food"},...FAV_KINDS].map(G=>{
@@ -4332,12 +4322,12 @@ function StorefrontTab(){
             <option value="">➕ Ongeza kipendwa / Add a favorite…</option>
             {Object.entries(addInfo).filter(([id])=>!(favs||[]).some(f=>f.menu_id===id)).map(([id,v])=><option key={id} value={id}>{({food:"🍛",soft:"🥤",beer:"🍺",spirits:"🥃"})[v.kind]} {v.label}</option>)}
           </select>
-          <button onClick={addFav} disabled={!addId} style={{...pill(!!addId,t.gr),opacity:addId?1:0.5}}>OK</button>
+          <button onClick={addFav} disabled={busy||!addId} style={{...pill(!!addId,t.gr),opacity:addId?1:0.5}}>OK</button>
         </div>
         <button onClick={refreshFavs} disabled={busy} style={{...pill(!!done,done?t.gr:t.gold),marginTop:10,opacity:busy?0.7:1,transition:"all .2s"}}>
           {busy?"⏳ Inasahihisha… / Updating…":done?"✅ Imesahihishwa "+done.at+" · "+done.n+" vitu / Updated":"🔄 Sahihisha sasa / Refresh now"}
         </button>
-        {done&&<p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.gr,margin:"6px 0 0"}}>Tovuti sasa inaonyesha orodha mpya — fungua upya ukurasa wa tovuti kuiona. / The website now shows the new list — reload the site to see it.</p>}
+        {done&&<p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.gr,margin:"6px 0 0"}}>Rekodi zimeandikwa; hakiki tovuti yenyewe. / Records updated; verify the public website separately.</p>}
       </Card>
 
       <Card fold={"sf-offers"} foldDef={false} style={{padding:"12px 14px"}}>
@@ -4363,7 +4353,7 @@ function StorefrontTab(){
             <input style={inp} maxLength={40} placeholder="Bei / Price (e.g. TSh 5,000)" value={editing.price_text} onChange={e=>setEditing({...editing,price_text:e.target.value})}/>
             <input style={inp} maxLength={24} placeholder="Alama / Badge (hiari, e.g. KWA MUDA MFUPI)" value={editing.badge} onChange={e=>setEditing({...editing,badge:e.target.value})}/>
             <div style={{display:"flex",gap:6}}>
-              <button onClick={saveOffer} disabled={!editing.title.trim()} style={{...pill(true,t.gr),opacity:editing.title.trim()?1:0.5}}>💾 Hifadhi / Save</button>
+              <button onClick={saveOffer} disabled={busy||!editing.title.trim()} style={{...pill(true,t.gr),opacity:editing.title.trim()?1:0.5}}>💾 Hifadhi / Save</button>
               <button onClick={()=>setEditing(null)} style={pill(false,t.dim2)}>Ghairi</button>
             </div>
           </div>)}
@@ -4470,6 +4460,7 @@ function FoodDrinkCard({mix}){
 async function pagedFinanceRows(table,dateColumn,start,end,columns="*"){
   const {supabase}=SUPA;
   if(!supabase)throw new Error("No data connection");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||start>end)throw new Error("Invalid date range");
   const rows=[];
   for(let offset=0;;offset+=1000){
     const {data,error}=await supabase.from(table).select(columns).gte(dateColumn,start).lte(dateColumn,end).order(dateColumn,{ascending:true}).order("id",{ascending:true}).range(offset,offset+999);
@@ -4766,11 +4757,11 @@ function RipodiTab() {
   const inp={flex:1,minWidth:0,width:"100%",boxSizing:"border-box",padding:"7px 5px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"};
   function doFetch(){reload();}
   function sendWA(){
-    const lines=["RIPOTI — "+start+(start!==end?" hadi "+end:""),"Mauzo / Sales: "+fmt(gross),"Gharama / Costs: "+fmt(totalCost),...costText138(groups,includeStaffCosts),COST_GROUP_NOTE_138,"Faida / Profit: "+fmt(net),FINANCE_FORMULA,(includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"),"Rekodi za mauzo / Sales records: "+sales.length].concat(catMixR.total>0?["","Chakula/Food: "+fmt(catMixR.m.food.rev),"Vinywaji/Beverages: "+fmt(catMixR.bev),"  Bila Pombe/Non-alc: "+fmt(catMixR.soft),"  Bia/Beer: "+fmt(catMixR.m.beer.rev),"  Pombe Kali/Spirits: "+fmt(catMixR.m.spirits.rev)]:[]).concat(["","Unyamwezini Jiko La Bibi JJJ"]).join("\n");
+    if(!ready||loading||error)return;const lines=["RIPOTI — "+start+(start!==end?" hadi "+end:""),"Mauzo / Sales: "+fmt(gross),"Gharama / Costs: "+fmt(totalCost),...costText138(groups,includeStaffCosts),COST_GROUP_NOTE_138,"Faida / Profit: "+fmt(net),FINANCE_FORMULA,(includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"),"Rekodi za mauzo / Sales records: "+sales.length].concat(catMixR.total>0?["","Chakula/Food: "+fmt(catMixR.m.food.rev),"Vinywaji/Beverages: "+fmt(catMixR.bev),"  Bila Pombe/Non-alc: "+fmt(catMixR.soft),"  Bia/Beer: "+fmt(catMixR.m.beer.rev),"  Pombe Kali/Spirits: "+fmt(catMixR.m.spirits.rev)]:[]).concat(["","Unyamwezini Jiko La Bibi JJJ"]).join("\n");
     window.open("https://wa.me/?text="+encodeURIComponent(lines),"_blank");
   }
   function printZReport(){
-    const w = window.open("","_blank"); if(!w)return;
+    if(!ready||loading||error)return;const w = window.open("","_blank"); if(!w)return;
     const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const salesRows = sales.map(s=>"<tr><td>"+s.sale_date+"</td><td>"+esc(s.item_name)+"</td><td style='text-align:center'>"+s.quantity+"</td><td style='text-align:right'>"+fmt(s.unit_price)+"</td><td style='text-align:right'>"+fmt(s.total_price)+"</td></tr>").join("");
     const costRows = costs.map(c=>"<tr><td>"+c.cost_date+"</td><td>"+esc(c.description||c.category)+"</td><td>"+esc(c.category||"")+"</td><td style='text-align:right'>"+fmt(c.amount)+"</td></tr>").join("");
@@ -7496,7 +7487,8 @@ function backupPreview145(raw){
     if(!d||Array.isArray(d)||d.version!==1||typeof d.exported_at!=="string"||!Number.isFinite(Date.parse(d.exported_at)))return null;
     const obj=["prices","stock","itemCosts","goals","stockQty"],arr=["orders","sales","todaySales","costs"];
     if(obj.some(k=>!d[k]||typeof d[k]!=="object"||Array.isArray(d[k]))||arr.some(k=>!Array.isArray(d[k])))return null;
-    if(Object.entries(d.stockQty).some(([,v])=>!Number.isFinite(Number(v))||Number(v)<0))return null;
+    if(Object.values(d.stockQty).some(v=>typeof v!=="number"||!Number.isSafeInteger(v)||v<0))return null;
+    if(["daily","weekly","monthly","compassTarget"].some(k=>k in d.goals&&(typeof d.goals[k]!=="number"||!Number.isFinite(d.goals[k])||d.goals[k]<0)))return null;
     if(Object.values(d.prices).some(v=>typeof v!=="number"||!Number.isFinite(v)||v<0)||Object.values(d.itemCosts).some(v=>typeof v!=="number"||!Number.isFinite(v)||v<0))return null;
     if(Object.values(d.stock).some(v=>typeof v!=="boolean"))return null;
     return {date:d.exported_at,sales:d.sales.length,costs:d.costs.length,orders:d.orders.length};
@@ -7516,16 +7508,16 @@ function BackupTab() {
   const validRange=start&&end&&start<=end;
   async function doExport(){
     if(busy||presenterMode)return;
-    const json = await exportAll();
+    setBusy(true);try{const json = await exportAll();
     const blob = new Blob([json],{type:"application/json"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "jiko-backup-"+today()+".json";
-    a.click();
-    URL.revokeObjectURL(url);
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
     setStatus("✓ Downloaded / Imepakuliwa");
-    setTimeout(()=>setStatus(""),3000);
+    }catch{setStatus("× Imeshindwa kupakua / Snapshot export failed");}finally{setBusy(false);}
   }
   function downloadCSV(rows, headers, filename){
     const lines = [headers.join(",")];
@@ -7535,8 +7527,8 @@ function BackupTab() {
     const a = document.createElement("a");
     a.href = url;
     a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
   async function doExportSalesCSV(){
     if(busy||!validRange)return;setBusy(true);try{const rows=await pagedFinanceRows("sales","sale_date",start,end);
@@ -7560,11 +7552,10 @@ function BackupTab() {
     setStatus("✓ Gharama CSV imepakuliwa / Costs CSV downloaded");
     }catch{setStatus("× Imeshindwa kupakua / Export failed");}finally{setBusy(false);}
   }
-  function onFile(e){
-    const f=e.target.files[0];setImportText("");setConfirmRestore(false);if(!f)return;
-    const r=new FileReader();
-    r.onload=async ev=>{setImportText(ev.target.result);};
-    r.readAsText(f);
+  const fileRead=useRef(0);
+  async function onFile(e){
+    const token=++fileRead.current, f=e.target.files[0];setImportText("");setConfirmRestore(false);if(!f)return;
+    try{const raw=await f.text();if(token===fileRead.current)setImportText(raw);}catch{if(token===fileRead.current)setStatus("× Faili haisomeki / File could not be read");}
   }
   async function doImport(){
     if(!preview||!confirmRestore||busy||presenterMode)return;setBusy(true);setConfirmRestore(false);
@@ -7579,7 +7570,7 @@ function BackupTab() {
         <p style={{fontFamily:"sans-serif",fontSize:"12px",color:t.dim,marginBottom:14,lineHeight:1.5}}>
           Pakua data iliyopakiwa na mipangilio, pamoja na rekodi za wafanyakazi zilizopakiwa. Hii si backup kamili ya Supabase. / Download loaded records and settings, including loaded staff costs. This is not a full Supabase backup.
         </p>
-        <button onClick={doExport} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:14,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+        <button disabled={busy} onClick={doExport} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:12,padding:13,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:14,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
           <i className="ti ti-download"/> Pakua nakala / Download snapshot
         </button>
 
@@ -7607,7 +7598,7 @@ function BackupTab() {
           <i className="ti ti-upload"/> Restore / Rejesha
         </button>
 
-        {status&&<p style={{marginTop:12,padding:"8px 12px",borderRadius:8,background:status.startsWith("✓")?t.gr+"18":t.rd+"18",color:status.startsWith("✓")?t.gr:t.rd,fontFamily:"sans-serif",fontSize:12,fontWeight:700,textAlign:"center"}}>{status}</p>}
+        {status&&<p role="status" style={{marginTop:12,padding:"8px 12px",borderRadius:8,background:status.startsWith("✓")?t.gr+"18":t.rd+"18",color:status.startsWith("✓")?t.gr:t.rd,fontFamily:"sans-serif",fontSize:12,fontWeight:700,textAlign:"center"}}>{status}</p>}
       </Card>
 
       <div style={{background:t.bg4,borderRadius:12,padding:"1rem",marginTop:10,border:"1px solid "+t.border}}>
@@ -9208,9 +9199,27 @@ function ChuoTab() {
   );
 }
 
+/* ═══ V146: FINAL AUDIT — session access and private presentation ═══ */
+function verifiedRole146(data,error){return !error&&(data==="owner"||data==="manager")?data:"blocked";}
+function sessionRole146(uid,state){return uid&&state?.uid===uid?state.role:null;}
+function normalizedTabs146(keys,defaults,known,max){
+  const base=Array.isArray(keys)?keys:defaults;
+  return ["leo",...new Set(base.filter(k=>k!=="leo"&&known.has(k)))].slice(0,max);
+}
+class AdminTabBoundary146 extends Component{
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  render(){return this.state.failed?<div role="alert" style={{margin:12,padding:16,borderRadius:12,background:this.props.t.cardBg,color:this.props.t.text,border:"1px solid "+this.props.t.border}}><b>Tabu haikupakia / Tab could not load</b><p style={{fontSize:12}}>Jaribu tena au fungua tabu nyingine. / Retry or open another tab. No changes were confirmed by this screen.</p><button onClick={()=>this.setState({failed:false})} style={{minHeight:44,padding:"8px 16px",border:0,borderRadius:9,background:this.props.t.gold,color:this.props.t.onGold,fontWeight:700}}>Jaribu tena / Retry</button></div>:this.props.children;}
+}
+function PresenterPreview146({tab,tabLabel,onExit}){
+  const {t}=useT();
+  const samples={leo:[["Mauzo / Sales","TZS 120,000"],["Gharama / Costs","TZS 75,000"],["Faida / Profit","TZS 45,000"],["Lengo / Target","80%"]],ripoti:[["Mauzo / Sales","TZS 840,000"],["Gharama / Costs","TZS 525,000"],["Faida / Profit","TZS 315,000"],["Margin","37.5%"]],akili:[["Chakula / Food","60%"],["Vinywaji / Drinks","40%"],["Margin","37.5%"],["Lengo / Target","80%"]],malengo:[["Lengo la leo / Daily target","TZS 150,000"],["Mfano wa mauzo / Example sales","TZS 120,000"],["Maendeleo / Progress","80%"],["Bado / Remaining","TZS 30,000"]]};
+  return <div style={{padding:"12px clamp(10px,3vw,22px)",maxWidth:680,margin:"0 auto"}}><Card style={{padding:16}}><div style={{fontSize:11,fontWeight:800,color:t.gold,letterSpacing:1}}>MCHANA / PRESENTER · DEMO</div><h2 style={{fontSize:20,color:t.text,margin:"8px 0"}}>{tabLabel}</h2><p style={{color:t.dim,fontSize:12,lineHeight:1.5}}>Mfano tu; taarifa halisi na mabadiliko yamefichwa. / Sample data only. Live records, alerts, edits and exports are hidden in Presenter mode.</p>{samples[tab]?<div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>{samples[tab].map(([label,value])=><ToolMetric145 key={label} label={label} value={value}/>)}</div>:<p style={{fontSize:12,color:t.dim}}>Tabu hii imefichwa wakati wa maonyesho. / This workflow is hidden during presentation.</p>}<button onClick={onExit} style={{width:"100%",minHeight:44,marginTop:12,border:"1px solid "+t.border,borderRadius:9,background:t.bg3,color:t.text,fontWeight:700}}>Rudi kwenye kazi / Exit Presenter</button></Card></div>;
+}
+
 /* ═══ MAIN ═══ */
 export default function AdminPage({onExit}) {
-  const {synced,lastSyncedAt,session,authReady,authEnabled,signOut,signIn,allSales:rootSales,customItems:rootCustom,fetchRange:rootFetch,saveNote,orders:rootOrders,staff:rootStaff} = useAdmin();
+  const {synced,lastSyncedAt,session,authReady,authEnabled,signOut,signIn,allSales:rootSales,customItems:rootCustom,fetchRange:rootFetch,saveNote,orders:rootOrders} = useAdmin();
   // Glowing Chakula-vs-Vinywaji alerts: load the last ~16 days once signed in, then compute flags
   // Escape closes the top-most popup (every popup backdrop is marked data-modal-bd)
   useEffect(()=>{
@@ -9218,36 +9227,36 @@ export default function AdminPage({onExit}) {
     window.addEventListener("keydown",h); return ()=>window.removeEventListener("keydown",h);
   },[]);
   const uid=session?.user?.id||"";
-  useEffect(()=>{ if(!uid) return; const d=new Date(today()+"T12:00:00"); d.setDate(d.getDate()-16); rootFetch(dateStrET(d),today()); },[uid]);
   const mixFlags=useMemo(()=>[...spiritsTodayFlag(rootSales||[],rootCustom||[]),...buildMixFlags(computeWeekCmp(rootSales||[],rootCustom||[]))],[rootSales,rootCustom]);
   const [newApps,setNewApps]=useState(0);
-  // Publish Akili's top dishes to the public site (once per sign-in, after the recent sales have loaded)
-  const favSynced=useRef(false);
-  useEffect(()=>{ if(!uid||favSynced.current||!rootSales||rootSales.length<1) return; favSynced.current=true; syncFavorites(rootSales,rootCustom); },[uid,rootSales]);
   const [emailMode,setEmailMode]=useState(false);
   const [authed,setAuthed]=useState(false);
   const [tabRaw,setTab]=useState("leo");
-  // Who is signed in: "manager" gets a small, safe set of screens; anyone else (or if the check fails) is the owner exactly as before.
-  const [role,setRole]=useState(null);
+  const [roleState,setRoleState]=useState(null),[roleRetry,setRoleRetry]=useState(0);
+  const role=sessionRole146(uid,roleState);
+  const owner=authEnabled?role==="owner":authed;
   const isMgr=role==="manager";
   const MGR_TABS=["leo","ingiza","kikasha","maagizo"];
   const tab=isMgr&&!MGR_TABS.includes(tabRaw)?"leo":tabRaw;
   useEffect(()=>{
-    if(!uid){ setRole(null); return undefined; }
-    let live=true; const tm=setTimeout(()=>{ if(live) setRole(r=>r||"owner"); },4000);
-    (async()=>{ try{ const {supabase}=await Promise.resolve(SUPA); const {data,error}=await supabase.rpc("my_role"); if(live) setRole(!error&&data==="manager"?"manager":"owner"); }catch(e){ if(live) setRole("owner"); } })();
-    return ()=>{ live=false; clearTimeout(tm); };
-  },[uid]);
-  // new job applicants (Waombaji) — pulse the More button so you notice them
-  useEffect(()=>{ if(!uid||tab==="waombaji") return; let off=false; (async()=>{ try{ const {supabase}=await Promise.resolve(SUPA); if(!supabase) return; const {count,error}=await supabase.from("job_applicants").select("id",{count:"exact",head:true}).eq("status","new"); if(!off&&!error&&typeof count==="number") setNewApps(count); }catch{} })(); return ()=>{off=true;}; },[uid,tab]);
+    if(!authEnabled||!uid){setRoleState(null);return;}
+    let live=true,settled=false;
+    const finish=(r,why)=>{if(live&&!settled){settled=true;setRoleState({uid,role:r,why:why||""});}};
+    setRoleState({uid,role:null});
+    const tm=setTimeout(()=>finish("blocked","timeout"),8000);
+    (async()=>{try{const {data,error}=await SUPA.supabase.rpc("my_role");const r=verifiedRole146(data,error);finish(r,r==="blocked"?(error?"error: "+String(error.code||error.message||"").slice(0,40):"reply: "+String(data===null?"null":data).slice(0,24)):"");}catch(e){finish("blocked","error: "+String(e&&e.message||e).slice(0,40));}})();
+    return ()=>{live=false;clearTimeout(tm);};
+  },[authEnabled,uid,roleRetry]);
+  useEffect(()=>{if(!uid||!owner)return;const d=new Date(today()+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-16);rootFetch(dateStrET(d),today()).catch(()=>{});},[uid,owner]);
+  // New applicant count is an owner-only operation, never a manager read.
+  useEffect(()=>{setNewApps(0);if(!uid||!owner||tab==="waombaji")return;let off=false;(async()=>{try{const {count,error}=await SUPA.supabase.from("job_applicants").select("id",{count:"exact",head:true}).eq("status","new");if(!off&&!error&&typeof count==="number")setNewApps(count);}catch{}})();return()=>{off=true;};},[uid,owner,tab]);
   const [dark,setDark]=useState(()=>localStorage.getItem("jiko-theme")==="dark");
   function toggle(){const nd=!dark;setDark(nd);localStorage.setItem("jiko-theme",nd?"dark":"light");}
   const [presenterMode,setPresenterMode]=useState(false);
   PRES=presenterMode;
-  // Presenter Mode also shortens people's names to "First L." (staff and customers) so demos/ads never show full names
-  const nameKey=(rootStaff||[]).map(x=>x.name).concat((rootOrders||[]).map(o=>o.customer_name||o.customer)).filter(Boolean).join("|");
-  useEffect(()=>{ if(!presenterMode) return; return startNameMask(nameKey.split("|")); },[presenterMode,nameKey,tab]);
-  function togglePresenter(){setPresenterMode(p=>!p);}
+  // Presenter unmounts live tab content instead of relying on partial text masking.
+  function togglePresenter(){setPresenterMode(p=>!p);setShowMore(false);setArrange(false);}
+  useEffect(()=>{setPresenterMode(false);setTab("leo");setShowMore(false);setArrange(false);},[uid]);
   const t = dark ? DARK : LIGHT;
   const DEF_PRIMARY=[
     {key:"leo",    icon:"ti-home",            label:"Leo",     sub:"Today"},
@@ -9284,6 +9293,7 @@ export default function AdminPage({onExit}) {
   useEffect(()=>{
     // The saved copy inside the phone's sign-in can be days old, so ask the server for the latest layout (on open, and whenever the app comes back to the screen).
     const apply=m=>{ if(Array.isArray(m)){ setMainKeys(m); try{ localStorage.setItem("jiko-tab-main",JSON.stringify(m)); }catch{} } };
+    if(!owner)return;
     apply(session&&session.user&&session.user.user_metadata&&session.user.user_metadata.tab_main);
     let alive=true;
     const pull=async()=>{ try{ const {supabase}=await Promise.resolve(SUPA); if(!supabase||!authEnabled) return; const r=await supabase.auth.getUser(); if(alive&&r&&r.data&&r.data.user) apply(r.data.user.user_metadata&&r.data.user.user_metadata.tab_main); }catch{} };
@@ -9291,14 +9301,20 @@ export default function AdminPage({onExit}) {
     const vis=()=>{ if(document.visibilityState==="visible") pull(); };
     document.addEventListener("visibilitychange",vis);
     return ()=>{ alive=false; document.removeEventListener("visibilitychange",vis); };
-  },[session&&session.user&&session.user.id]);
-  const mainList=(()=>{ const known=new Set(BASE_TABS.map(x=>x.key)); const base=Array.isArray(mainKeys)?mainKeys.filter(k=>known.has(k)):DEF_PRIMARY.map(x=>x.key); const uniq=[...new Set(base)]; if(!uniq.includes("leo")) uniq.unshift("leo"); return uniq.slice(0,MAX_MAIN); })();
+  },[uid,owner]);
+  const mainList=normalizedTabs146(mainKeys,DEF_PRIMARY.map(x=>x.key),new Set(BASE_TABS.map(x=>x.key)),MAX_MAIN);
   const PRIMARY_TABS=isMgr?BASE_TABS.filter(x=>MGR_TABS.includes(x.key)):mainList.map(k=>BASE_TABS.find(x=>x.key===k));
   const MORE_TABS=isMgr?[]:BASE_TABS.filter(x=>!mainList.includes(x.key));
   const [arrange,setArrange]=useState(false);
+  const [layoutSaving,setLayoutSaving]=useState(false),[layoutNotice,setLayoutNotice]=useState("");
   async function saveMain(keys){
-    setMainKeys(keys); try{ localStorage.setItem("jiko-tab-main",JSON.stringify(keys)); }catch{}
-    try{ const {supabase}=await Promise.resolve(SUPA); if(supabase&&authEnabled) await supabase.auth.updateUser({data:{tab_main:keys}}); }catch{}
+    if(!owner||layoutSaving||presenterMode)return;
+    setLayoutSaving(true);setLayoutNotice("");
+    try{
+      if(authEnabled){const {error}=await SUPA.supabase.auth.updateUser({data:{tab_main:keys}});if(error)throw error;}
+      setMainKeys(keys);try{localStorage.setItem("jiko-tab-main",JSON.stringify(keys));}catch{}
+      setLayoutNotice("✓ Mpangilio umehifadhiwa / Layout saved");
+    }catch{setLayoutNotice("× Haikuhifadhiwa / Layout not saved — retry");}finally{setLayoutSaving(false);}
   }
   const shiftTab=(key,dir)=>{ const i=mainList.indexOf(key), j=i+dir; if(key==='leo'||i<0||j<1||j>=mainList.length) return; const a=[...mainList]; [a[i],a[j]]=[a[j],a[i]]; saveMain(a); };
   const moveTab=(key,toMain)=>{ if(key==="leo") return; if(toMain){ if(mainList.length>=MAX_MAIN) return; saveMain([...mainList,key]); } else saveMain(mainList.filter(k=>k!==key)); };
@@ -9332,6 +9348,7 @@ export default function AdminPage({onExit}) {
       <div style={{minHeight:"100vh",background:t.pinBg,display:"flex",alignItems:"center",justifyContent:"center",color:"rgba(255,255,255,0.6)",fontFamily:"sans-serif",fontSize:13}}>Inapakia… / Loading…</div>
     </ThemeCtx.Provider>
   );
+  if(authEnabled&&session&&role==="blocked")return <ThemeCtx.Provider value={{t,dark,toggle,presenterMode:false}}><div style={{minHeight:"100vh",display:"grid",placeItems:"center",padding:20,boxSizing:"border-box",background:t.bg}}><Card style={{maxWidth:360,padding:20}}><h2 style={{color:t.text,fontSize:20,margin:0}}>Ufikiaji haujathibitishwa / Access not verified</h2><p role="alert" style={{color:t.dim,fontSize:13,lineHeight:1.5}}>Hatukuweza kuthibitisha ruhusa yako. Hakuna taarifa za mmiliki zitakazoonyeshwa. / Your role could not be verified. Owner screens remain locked.</p>{roleState&&roleState.why&&<p style={{color:t.dim2,fontSize:11,margin:"0 0 10px"}}>Msimbo / Code: {roleState.why}</p>}<button onClick={()=>{setRoleState({uid,role:null});setRoleRetry(x=>x+1);}} style={{minHeight:44,width:"100%",background:t.gold,color:t.onGold,border:0,borderRadius:10,fontWeight:700}}>Jaribu tena / Retry</button><button onClick={signOut} style={{minHeight:44,width:"100%",marginTop:8,border:"1px solid "+t.border,borderRadius:10,background:t.bg3,color:t.text}}>Toka / Sign out</button></Card></div></ThemeCtx.Provider>;
   if(locked) return (
     <ThemeCtx.Provider value={{t,dark,toggle,presenterMode,togglePresenter}}>
       {authEnabled ? (emailMode ? <LoginGate onPin={()=>setEmailMode(false)}/> : <PinGate check={async(pin)=>{const {error}=await signIn(OWNER_LOGIN_EMAIL,OWNER_PW_PREFIX+pin);return !error;}} onEmail={()=>setEmailMode(true)}/>) : <PinGate onAuth={()=>setAuthed(true)}/>}
@@ -9339,7 +9356,7 @@ export default function AdminPage({onExit}) {
   );
   return (
     <ThemeCtx.Provider value={{t,dark,toggle,presenterMode,togglePresenter}}>
-      <div data-adm="1" style={{minHeight:"100vh",background:t.bg,paddingBottom:80,maxWidth:"100vw",overflowX:"clip"}}>
+      <div key={uid||"local"} data-adm="1" style={{minHeight:"100vh",background:t.bg,paddingBottom:80,maxWidth:"100vw",overflowX:"clip"}}>
         <style>{`@media (max-width:480px){.adm-bk{display:none}}[data-adm] button{min-height:34px;min-width:34px}[data-adm] button:focus-visible,[data-adm] input:focus-visible,[data-adm] select:focus-visible,[data-adm] textarea:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}@keyframes jikoGlow{0%,100%{box-shadow:0 0 6px 1px var(--glow,#ffb300)}50%{box-shadow:0 0 20px 5px var(--glow,#ffb300)}}@keyframes jikoPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}.jiko-glow{animation:jikoGlow 1.6s ease-in-out infinite}.jiko-pulse{animation:jikoPulse 1.2s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.jiko-glow,.jiko-pulse{animation:none}.jiko-glow{box-shadow:0 0 12px 3px var(--glow,#ffb300)}}`}</style>
         <div style={{background:t.header,borderBottom:"1px solid "+t.border,padding:"0 12px",height:48,boxSizing:"border-box",gap:8,display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:40,backdropFilter:"blur(12px)"}}>
           <button onClick={onExit} aria-label="Rudi / Back" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:13,display:"flex",alignItems:"center",gap:5,flexShrink:0,padding:"4px 2px"}}><i className="ti ti-arrow-left"/><span className="adm-bk"> Back</span></button>
@@ -9365,17 +9382,17 @@ export default function AdminPage({onExit}) {
             <button onClick={()=>{ if(authEnabled) signOut(); else setAuthed(false); }} title="Toka / Sign out" aria-label="Toka / Sign out" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,display:"flex",alignItems:"center",gap:3,padding:"4px 6px"}}><i className="ti ti-logout" style={{fontSize:15}}/><span className="adm-bk">Exit</span></button>
           </div>
         </div>
-        {saveNote&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:saveNote.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,lineHeight:1.4,boxShadow:"0 6px 22px rgba(0,0,0,0.35)",textAlign:"center"}}>{saveNote.msg}</div>}
+        {!presenterMode&&saveNote&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:saveNote.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,lineHeight:1.4,boxShadow:"0 6px 22px rgba(0,0,0,0.35)",textAlign:"center"}}>{saveNote.msg}</div>}
         <div ref={barRef} style={{background:t.tabBar,borderBottom:"1px solid "+t.border,display:"flex",overflowX:"auto",scrollbarWidth:"none",position:"sticky",top:48,zIndex:39}}>
           {PRIMARY_TABS.map(tb=><button key={tb.key} data-tab={tb.key} aria-pressed={tab===tb.key} onClick={()=>setTab(tb.key)} style={{position:"relative",flex:"0 0 auto",padding:"9px 12px",border:"none",background:tab===tb.key?t.gold+"16":"none",cursor:"pointer",borderBottom:tab===tb.key?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:52,transition:"all 0.2s"}}>
-            {tb.key==="waombaji"&&newApps>0&&tab!=="waombaji"&&<span className="jiko-pulse" aria-label="new applicants" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:"#ffb300",boxShadow:"0 0 8px 2px #ffb300"}}/>}
-            {tb.key==="akili"&&mixFlags.length>0&&tab!=="akili"&&<span className="jiko-pulse" aria-label="alert" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71",boxShadow:"0 0 8px 2px "+(mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71")}}/>}
+            {!presenterMode&&tb.key==="waombaji"&&newApps>0&&tab!=="waombaji"&&<span className="jiko-pulse" aria-label="new applicants" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:"#ffb300",boxShadow:"0 0 8px 2px #ffb300"}}/>}
+            {!presenterMode&&tb.key==="akili"&&mixFlags.length>0&&tab!=="akili"&&<span className="jiko-pulse" aria-label="alert" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71",boxShadow:"0 0 8px 2px "+(mixFlags.some(f=>f.c==="warn")?"#ffb300":"#2ecc71")}}/>}
             {tb.key==="mshauri"?<span style={{width:26,height:26,borderRadius:"50%",background:"#F6E7B4",border:"2px solid "+(tab===tb.key?t.gold:"transparent"),boxShadow:tab===tb.key?"0 0 0 2px "+t.gold+"44":"none",display:"grid",placeItems:"center",boxSizing:"border-box"}}><Unicorn size={17}/></span>:<i className={"ti "+tb.icon} style={{fontSize:17,color:tab===tb.key?t.gold:t.dim2}}/>}
             <span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:tab===tb.key?t.gold:t.text,whiteSpace:"nowrap"}}>{tb.label}</span>
             <span style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:600,color:tab===tb.key?t.gold:t.dim,whiteSpace:"nowrap"}}>{tb.sub}</span>
           </button>)}
           {!isMgr&&<button onClick={()=>setShowMore(true)} aria-label="Zaidi / More" style={{position:"sticky",right:0,marginLeft:"auto",zIndex:3,flex:"0 0 auto",padding:"8px 12px",border:"none",background:t.tabBar,boxShadow:"-10px 0 10px -6px rgba(0,0,0,0.22)",cursor:"pointer",borderBottom:activeIsMore?"2px solid "+t.gold:"2px solid transparent",display:"flex",flexDirection:"column",alignItems:"center",gap:1,minWidth:56,transition:"all 0.2s"}}>
-            {newApps>0&&!activeIsMore&&<span className="jiko-pulse" aria-label="new applicants" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:"#ffb300",boxShadow:"0 0 8px 2px #ffb300"}}/>}
+            {!presenterMode&&newApps>0&&!activeIsMore&&<span className="jiko-pulse" aria-label="new applicants" style={{position:"absolute",top:4,right:8,width:10,height:10,borderRadius:"50%",background:"#ffb300",boxShadow:"0 0 8px 2px #ffb300"}}/>}
             <i className="ti ti-dots" style={{fontSize:17,color:activeIsMore?t.gold:t.dim2}}/>
             <span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:activeIsMore?t.gold:t.text,whiteSpace:"nowrap"}}>{activeIsMore ? (MORE_TABS.find(tb=>tb.key===tab)||{}).label : "Zaidi"}</span>
             <span style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:600,color:activeIsMore?t.gold:t.dim,whiteSpace:"nowrap"}}>More</span>
@@ -9388,10 +9405,10 @@ export default function AdminPage({onExit}) {
               <div style={{width:36,height:4,background:t.border,borderRadius:99,margin:"-8px auto 12px"}}/>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,margin:"0",paddingLeft:6}}>
                 <p style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>{arrange?"Panga tabu / Arrange tabs":"Zaidi / More Options"}</p>
-                <button onClick={()=>setArrange(v=>!v)} style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,padding:"7px 12px",borderRadius:99,cursor:"pointer",border:"1.5px solid "+t.gold,background:arrange?t.gold:"transparent",color:arrange?(dark?"#1a1200":"#fff"):t.gold}}>{arrange?"✓ Maliza / Done":"✏️ Panga / Arrange"}</button>
+                <button disabled={presenterMode||layoutSaving} onClick={()=>setArrange(v=>!v)} style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:800,padding:"7px 12px",borderRadius:99,cursor:"pointer",border:"1.5px solid "+t.gold,background:arrange?t.gold:"transparent",color:arrange?(dark?"#1a1200":"#fff"):t.gold}}>{arrange?"✓ Maliza / Done":"✏️ Panga / Arrange"}</button>
               </div>
               </div>
-              {arrange&&(<div style={{marginBottom:12}}>
+              {layoutNotice&&!presenterMode&&<p role="status" style={{fontSize:12,color:t.dim}}>{layoutNotice}</p>}{arrange&&(<div style={{marginBottom:12}}>
                 <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,lineHeight:1.5,margin:"0 4px 8px"}}>Mstari mkuu / Main bar ({mainList.length}/{MAX_MAIN}) — ◀ ▶ hubadilisha mpangilio, ⬇ huiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ chini kuiongeza kwenye mstari mkuu. / ◀ ▶ changes the order, ⬇ archives it in Zaidi. Tap a ⬆ tile below to add it to the main bar. Wide screen = more room: add as many as you like (up to {MAX_MAIN}).</p>
                 <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
                   {PRIMARY_TABS.map(tb=>(<span key={tb.key} style={{display:"inline-flex",alignItems:"center",gap:6,padding:"7px 8px 7px 12px",borderRadius:99,border:"1.5px solid "+t.border,fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:t.text}}>{tb.label}{tb.key==="leo"?<span style={{fontSize:10,color:t.dim2}}>🔒</span>:<><button onClick={()=>shiftTab(tb.key,-1)} aria-label={"Sogeza "+tb.label+" kushoto"} style={{border:"none",background:"transparent",color:t.dim,borderRadius:99,padding:"5px 6px",fontSize:13,fontWeight:800,cursor:"pointer",minHeight:28}}>◀</button><button onClick={()=>shiftTab(tb.key,1)} aria-label={"Sogeza "+tb.label+" kulia"} style={{border:"none",background:"transparent",color:t.dim,borderRadius:99,padding:"5px 6px",fontSize:13,fontWeight:800,cursor:"pointer",minHeight:28}}>▶</button><button onClick={()=>moveTab(tb.key,false)} aria-label={"Hamisha "+tb.label+" Zaidi"} style={{border:"none",background:t.gold+"33",color:t.gold,borderRadius:99,padding:"5px 9px",fontSize:13,fontWeight:800,cursor:"pointer",minHeight:28}}>⬇</button></>}</span>))}
@@ -9401,7 +9418,7 @@ export default function AdminPage({onExit}) {
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
                 {MORE_TABS.map(tb=>(
                   <button key={tb.key} onClick={()=>{ if(arrange){ moveTab(tb.key,true); return; } setTab(tb.key);setShowMore(false);}} style={{position:"relative",display:"flex",flexDirection:"column",alignItems:"center",gap:6,padding:"16px 8px",borderRadius:14,border:"1.5px solid "+(tab===tb.key?t.gold:t.border),background:tab===tb.key?t.gold+"12":t.bg4,cursor:"pointer"}}>
-                    {tb.key==="waombaji"&&newApps>0&&<span className="jiko-glow" style={{"--glow":"#ffb300",position:"absolute",top:6,right:8,minWidth:20,height:20,borderRadius:10,background:"#ffb300",color:"#3a2a00",fontFamily:"sans-serif",fontSize:11,fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 5px"}}>{newApps}</span>}
+                    {!presenterMode&&tb.key==="waombaji"&&newApps>0&&<span className="jiko-glow" style={{"--glow":"#ffb300",position:"absolute",top:6,right:8,minWidth:20,height:20,borderRadius:10,background:"#ffb300",color:"#3a2a00",fontFamily:"sans-serif",fontSize:11,fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center",padding:"0 5px"}}>{newApps}</span>}
                     {arrange&&<span style={{position:"absolute",top:6,left:8,fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:mainList.length>=MAX_MAIN?t.dim2:t.gold}}>⬆</span>}
                     <i className={"ti "+tb.icon} style={{fontSize:24,color:tab===tb.key?t.gold:t.dim}}/>
                     <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:tab===tb.key?t.gold:t.text}}>{tb.label}</span>
@@ -9412,8 +9429,9 @@ export default function AdminPage({onExit}) {
             </div>
           </div>
         )}
-        {uid&&<OrderAlert orders={rootOrders} onOpen={()=>setTab("maagizo")}/>}
-        {uid&&<AttRequestBanner/>}
+        {uid&&!presenterMode&&<OrderAlert orders={rootOrders} onOpen={()=>setTab("maagizo")}/>}
+        {uid&&owner&&!presenterMode&&<AttRequestBanner/>}
+        {presenterMode?<PresenterPreview146 tab={tab} tabLabel={(ALL_TABS.find(x=>x.key===tab)||{}).label||"Msimamizi"} onExit={togglePresenter}/>:<AdminTabBoundary146 key={uid+":"+tab} t={t}>
         {["leo","ingiza","ripoti","malengo","akili","waombaji","mahudhurio","pointi","malipo","mihuri","wakala","tovuti"].includes(tab)&&<FoldBar/>}
         {tab==="leo"    &&(isMgr?<ManagerHome onGoTo={k=>{ if(MGR_TABS.includes(k)) setTab(k); }}/>:<LeoTab onGoTo={setTab} flags={mixFlags}/>)}
         {tab==="ingiza" &&<IngizaTab mgr={isMgr}/>}
@@ -9439,6 +9457,7 @@ export default function AdminPage({onExit}) {
         {tab==="ajira" &&<AjiraTab/>}
         {tab==="backup" &&<BackupTab/>}
         {tab==="chuo" &&<ChuoTab/>}
+        </AdminTabBoundary146>}
       </div>
     </ThemeCtx.Provider>
   );
