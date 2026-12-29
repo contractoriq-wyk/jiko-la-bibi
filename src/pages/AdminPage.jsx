@@ -60,7 +60,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-146 · 28 Dec 2026, Msimamizi final audit";
+const APP_VERSION = "V4.0-146a · 29 Dec 2026, Msimamizi final audit";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -9200,7 +9200,12 @@ function ChuoTab() {
 }
 
 /* ═══ V146: FINAL AUDIT — session access and private presentation ═══ */
-function verifiedRole146(data,error){return !error&&(data==="owner"||data==="manager")?data:"blocked";}
+// "my_role" not installed in Supabase (PGRST202 / 42883) = the manager login was never set up, so no manager can exist: the owner is let in, as before V146.
+// Any other failure (network, timeout, server error, unknown answer) stays blocked.
+function verifiedRole146(data,error){
+  if(error){const c=String(error.code||"");return (c==="PGRST202"||c==="42883")?"owner":"blocked";}
+  return data==="owner"||data==="manager"?data:"blocked";
+}
 function sessionRole146(uid,state){return uid&&state?.uid===uid?state.role:null;}
 function normalizedTabs146(keys,defaults,known,max){
   const base=Array.isArray(keys)?keys:defaults;
