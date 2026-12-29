@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useCart } from "./cart/CartContext";
+import { useLang } from "./lang/LanguageContext";
+import { bizStatus } from "./lib/bizHours";
 import { business } from "./data/businessConfig";
 import Header      from "./components/Header";
 import FestivalDecor, { useFestivalList } from "./components/FestivalDecor";
@@ -10,7 +12,7 @@ import Footer       from "./components/Footer";
 import MenuDrawer   from "./components/MenuDrawer";
 import RewardsPage  from "./components/RewardsPage";
 import Reviews from "./components/Reviews";
-import { OpenStrip, OpenClockFront, ServiceButtons, OrderAgain, Favorites } from "./components/Showcase";
+import { OpenClockFront, ServiceButtons, OrderAgain, Favorites } from "./components/Showcase";
 import ItemModal    from "./components/ItemModal";
 import CartDrawer   from "./components/CartDrawer";
 import CheckoutModal from "./components/CheckoutModal";
@@ -20,12 +22,11 @@ import MusicPill    from "./components/MusicPill";
 import { useFunCfg } from "./lib/funCfg";
 import BurudaniPage from "./components/BurudaniPage";
 import TonightBanner from "./components/TonightBanner";
-import WakalaPage, { WakalaCard } from "./components/WakalaPage";
+import WakalaPage from "./components/WakalaPage";
 
 const GOLD  = "#D4AF37";
 const NAVY  = "#0B1F45";
 const NAVY2 = "#06132E";
-const MQ    = "VYAKULA VYA NYUMBANI  *  BEI NAFUU  *  HUDUMA BORA  *  PICKUP  *  DELIVERY  *  MATUKIO  *  ";
 
 const GLOBAL_CSS = `
   @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Cinzel+Decorative:wght@700;900&family=Great+Vibes&display=swap');
@@ -64,56 +65,69 @@ function BottomBanner() {
   );
 }
 
-function MenuEmbed() {
+function MenuEmbed({ target }) {
+  const { lang } = useLang();
   const [height, setHeight] = useState(900);
-  const lastH = React.useRef(0);
+  const frame = React.useRef(null);
   useEffect(() => {
     function onMsg(e) {
-      if (e.data && e.data.jikoMenuHeight) {
-        const incoming = e.data.jikoMenuHeight;
-        if (incoming > 200 && incoming < 30000) {
-          lastH.current = incoming;
-          setHeight(incoming);
-        }
-      }
+      if (e.origin !== window.location.origin || e.source !== frame.current?.contentWindow) return;
+      const h = e.data?.jikoMenuHeight;
+      if (Number.isFinite(h) && h > 100 && h < 100000) setHeight(h);
     }
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
   }, []);
-  return (
-    <iframe src="/menu.html" title="Menyu - Jiko La Bibi JJJ"
-      style={{ width:"100%", height:height+"px", border:"none", display:"block" }}
-      scrolling="no" />
-  );
+  const src = "/menu.html?lang=" + lang + (target ? "&item=" + encodeURIComponent(target) : "");
+  return <iframe ref={frame} id="sig-menu-frame" src={src} title={lang === "sw" ? "Menyu - Jiko La BiBi JJJ" : "Menu - Jiko La BiBi JJJ"} style={{ width:"100%", height:height+"px", border:"none", display:"block" }} scrolling="no" />;
 }
 
-function HomePage({ onPick, goMenu, goFun, goWakala }) {
+function SignatureStatus() {
+  const { lang } = useLang();
+  const sw = lang === "sw";
+  const [, tick] = useState(0);
+  useEffect(() => { const timer = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(timer); }, []);
+  const open = bizStatus().open;
+  return <div className="sig-status"><span className={open ? "is-open" : "is-closed"}><i aria-hidden="true" />{open ? (sw ? "Tumefunguliwa" : "We're open") : (sw ? "Tumefunga" : "Closed")}</span><span>{open ? (sw ? "Hadi saa 5 usiku" : "Until 11 PM") : (sw ? "Tunafungua saa 6 mchana" : "Opens at noon")}</span></div>;
+}
+
+function SignatureContacts() {
+  const { lang } = useLang();
+  const sw = lang === "sw";
+  return <div className="sig-contacts">
+    <a href={business.mapsLink || "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(business.shortName+" "+business.area+" "+business.city)} target="_blank" rel="noopener noreferrer"><i className="ti ti-map-pin" aria-hidden="true" /> {sw ? "Maelekezo" : "Directions"}</a>
+    <a href={"tel:+" + business.whatsapp}><i className="ti ti-phone" aria-hidden="true" /> {sw ? "Piga simu" : "Call"}</a>
+  </div>;
+}
+
+function HomePage({ goMenu, goFun, goWakala }) {
   const funCfg = useFunCfg();
+  const { lang } = useLang();
+  const sw = lang === "sw";
   return (
-    <div className="page-enter">
-      <h1 style={{ position:"absolute", width:1, height:1, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap" }}>Unyamwezini Jiko La Bibi JJJ — chakula halisi cha Tanzania, Goba Njia Nne, Dar es Salaam</h1>
-      <OpenStrip />
-      <FestivalDecor />
-      <div className="fd-hero"><Hero compact /></div>
-      <ServiceButtons goMenu={goMenu} />
-      <TonightBanner go={goFun} />
-      {funCfg.wakala && <WakalaCard go={goWakala} />}
-      <OpenClockFront />
-      <OrderAgain />
-      <Favorites onPick={onPick} />
-      <Reviews />
-      <div style={{ background:"linear-gradient(90deg,#b8900a,#D4AF37,#f7e8a0,#D4AF37,#b8900a)", overflow:"hidden", padding:"10px 0", boxShadow:"0 2px 12px rgba(212,175,55,0.3)" }}>
-        <div className="mq-run">
-          {[1,2].map(n => (
-            <span key={n} style={{ color:NAVY2, fontSize:"14px", fontWeight:700, letterSpacing:"2.5px", padding:"0 24px", fontFamily:"'Cinzel',sans-serif" }}>
-              {MQ.repeat(3)}
-            </span>
-          ))}
+    <main className="sig-home">
+      <div className="sig-shell">
+        <SignatureStatus />
+        <FestivalDecor />
+        <div className="sig-hero-grid">
+          <div className="fd-hero sig-banner"><Hero compact /></div>
+          <div className="sig-welcome">
+            <img src="/food/fav-wali.webp" alt={sw ? "Sahani ya wali, nyama, maharage na mboga" : "Rice with beef, beans and greens"} />
+            <div><h1>{sw ? "Ladha ya" : "A taste of"} <em>{sw ? "nyumbani." : "home."}</em></h1><p>{sw ? "Wali, ugali, pilau na zaidi." : "Rice, ugali, pilau and more."}</p></div>
+          </div>
+          <ServiceButtons goMenu={() => goMenu()} />
+          <SignatureContacts />
         </div>
+        <Favorites onPick={goMenu} onMenu={() => goMenu()}>
+        {(funCfg.wakala || funCfg.tab) && <div className="sig-quick-services">
+          {funCfg.wakala && <button onClick={goWakala}><strong>Wakala <i className="ti ti-arrow-right" aria-hidden="true" /></strong><span>{sw ? "Huduma za fedha · Inakuja" : "Money services · Coming soon"}</span></button>}
+          {funCfg.tab && <button onClick={goFun}><strong>{sw ? "Burudani" : "Entertainment"} <i className="ti ti-arrow-right" aria-hidden="true" /></strong><span>TV · PlayStation · Wi-Fi</span></button>}
+        </div>}
+        </Favorites>
+        <TonightBanner go={goFun} />
+        <div className="sig-secondary"><OpenClockFront /><OrderAgain /><Reviews /><ServiceBar /></div>
       </div>
-      <ServiceBar />
-      <BottomBanner />
-    </div>
+    </main>
   );
 }
 
@@ -152,8 +166,8 @@ function StaffBox() {
   );
 }
 
-function MenuPage() {
-  return (<div className="page-enter"><MenuEmbed /><StaffBox /></div>);
+function MenuPage({ target, frameKey }) {
+  return (<main className="sig-menu-page"><MenuEmbed key={frameKey} target={target} /><StaffBox /></main>);
 }
 
 function AboutPage() {
@@ -363,6 +377,9 @@ function InstallPrompt() {
 export default function App() {
   const { count } = useCart();
   const [page, setPage] = useState("home");
+  const [menuTarget, setMenuTarget] = useState("");
+  const [frameKey, setFrameKey] = useState(0);
+  const autoHandled = React.useRef(false);
   const [configItem, setConfigItem] = useState(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -370,7 +387,8 @@ export default function App() {
 
   const funCfg = useFunCfg();
   useEffect(() => { if ((page === "fun" && !funCfg.tab) || (page === "wakala" && !funCfg.wakala)) setPage("home"); }, [page, funCfg.tab, funCfg.wakala]);
-  function navigate(p) { setPage(p); window.scrollTo(0,0); }
+  function navigate(p) { setMenuTarget(""); setPage(p); window.scrollTo(0,0); }
+  function openMenu(id) { autoHandled.current = false; setMenuTarget(typeof id === "string" ? id : ""); setFrameKey(k => k + 1); setPage("menu"); window.scrollTo(0,0); }
 
   // Owner phone alerts open the admin (Leo tab) directly: /?open=leo  (the admin still asks for the owner sign-in as usual)
   useEffect(() => {
@@ -380,6 +398,11 @@ export default function App() {
         u.searchParams.delete("open");
         window.history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
         navigate("admin");
+      } else if (u.searchParams.has("menuItem")) {
+        const id = u.searchParams.get("menuItem");
+        u.searchParams.delete("menuItem");
+        window.history.replaceState(null, "", u.pathname + u.search + u.hash);
+        openMenu(id);
       }
     } catch { /* ignore */ }
   }, []);
@@ -408,8 +431,16 @@ export default function App() {
   // We open the ItemModal to let them pick size/qty, then add to cart.
   useEffect(() => {
     function onMessage(e) {
-      if (e.data && e.data.jikoAddToCart && e.data.item) {
-        setConfigItem(e.data.item);
+      const frame = document.getElementById("sig-menu-frame");
+      if (!frame || e.origin !== window.location.origin || e.source !== frame.contentWindow) return;
+      const item = e.data?.item;
+      if (e.data?.jikoAddToCart === true && item && typeof item.id === "string" && typeof item.name?.sw === "string") {
+        const valid = item.sizes ? Array.isArray(item.sizes) && item.sizes.length > 0 && item.sizes.every(s => Number.isFinite(s.price) && s.price >= 0 && s.label) : Number.isFinite(item.price) && item.price >= 0;
+        if (valid) {
+          if (e.data.automatic && autoHandled.current) return;
+          if (e.data.automatic) autoHandled.current = true;
+          setConfigItem(item);
+        }
       }
     }
     window.addEventListener("message", onMessage);
@@ -418,16 +449,16 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-    <div style={{ minHeight:"100vh", background:"#F9F3E8", paddingBottom: page==="admin" ? 0 : "70px" }} className={page==="admin" ? "" : "jlb-app-pad"}>
+    <div style={{ minHeight:"100vh", background:"#F9F3E8", paddingBottom: page==="admin" ? 0 : "70px" }} className={page==="admin" ? "" : "jlb-app-pad sig-store" + (page === "home" ? " sig-store-home" : "")}>
       <style>{GLOBAL_CSS}</style>
-      <style>{"@media (min-width:900px){.jlb-app-pad{padding-bottom:104px!important;background:linear-gradient(to bottom,#F9F3E8 calc(100% - 104px),#06152F calc(100% - 104px))!important}}"}</style>
+
 
       {/* Staff screen (Msimamizi) has its own header — hide the customer header, cart and bottom bar there */}
-      {page!=="admin" && <Header onCartClick={() => setCartOpen(true)} onMenuClick={() => setDrawerOpen(true)} />}
+      {page!=="admin" && <Header page={page} go={navigate} onCartClick={() => setCartOpen(true)} onMenuClick={() => setDrawerOpen(true)} />}
 
-      {page==="home"   && <HomePage onPick={setConfigItem} goMenu={() => navigate("menu")} goFun={() => navigate("fun")} goWakala={() => navigate("wakala")} />}
+      {page==="home"   && <HomePage goMenu={openMenu} goFun={() => navigate("fun")} goWakala={() => navigate("wakala")} />}
       {page==="wakala" && <WakalaPage />}
-      {page==="menu"   && <MenuPage />}
+      {page==="menu"   && <MenuPage target={menuTarget} frameKey={frameKey} />}
       {page==="fun" && <BurudaniPage />}
       {page==="rewards" && <RewardsPage goMenu={() => navigate("menu")} />}
       {page==="about"  && <AboutPage />}
