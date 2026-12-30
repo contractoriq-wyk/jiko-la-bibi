@@ -48,16 +48,17 @@ function reducer(state, action) {
   }
 }
 
-export function CartProvider({ children }) {
-  const [cart, dispatch] = useReducer(reducer, undefined, loadInitial);
+export function CartProvider({ children, preview=false }) {
+  const [cart, dispatch] = useReducer(reducer, undefined, preview ? ()=>[] : loadInitial);
 
   useEffect(() => {
+    if(preview)return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(cart));
     } catch {
       /* ignore storage errors */
     }
-  }, [cart]);
+  }, [cart,preview]);
 
   const total = cart.reduce((sum, l) => sum + l.unitPrice * l.qty, 0);
   const count = cart.reduce((sum, l) => sum + l.qty, 0);
