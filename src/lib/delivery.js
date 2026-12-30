@@ -1,24 +1,28 @@
+import { LOCAL_ZONE, localFee } from "./storefrontActions";
 // ============================================================
 //  DELIVERY — fixed-fee zones paid by the customer to a boda rider.
 //  Settings live in Supabase site_flags (edited in Msimamizi → Tovuti).
 //  If the SQL has not been run (or the network fails) delivery still works
 //  the old way: the customer types an address and the fee is agreed by phone.
 // ============================================================
-const DEFAULTS = { on: true, zones: [], riders: [], note: "", ready: false };
-let cache = null;
+const DEFAULTS = { on: true, zones: [], riders: [], note: "", localFee:1000, ready: false };
+let cache = null, cacheAt=0;
 
 export async function loadDelivery() {
-  if (cache) return cache;
+  if (cache && Date.now()-cacheAt<30000) return cache;
   try {
     const mod = await import("./supabase");
     const supabase = mod.supabase;
     if (!supabase) return DEFAULTS;
-    const { data, error } = await supabase
-      .from("site_flags").select("delivery_on,delivery_zones,delivery_note").eq("id", "main").maybeSingle();
-    if (error || !data) return DEFAULTS;
+    let { data, error } = await supabase
+      .from("site_flags").select("delivery_on,delivery_zones,delivery_note,local_delivery_fee").eq("id", "main").maybeSingle();
+    if(error){({data,error}=await supabase.from("site_flags").select("delivery_on,delivery_zones,delivery_note").eq("id","main").maybeSingle());}
+    if(error||!data)return DEFAULTS;
+    cacheAt=Date.now();
     cache = {
       on: data.delivery_on !== false,
-      zones: cleanZones(data.delivery_zones),
+      zones: [{name:LOCAL_ZONE,fee:localFee(data.local_delivery_fee)},...cleanZones(data.delivery_zones).filter(z=>z.name!==LOCAL_ZONE)],
+      localFee:localFee(data.local_delivery_fee),
       riders: [],
       note: data.delivery_note || "",
       ready: true,
