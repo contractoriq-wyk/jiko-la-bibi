@@ -73,7 +73,7 @@ export function OpenClockFront() {
   return <OpenClockCard lang={lang === "sw" ? "sw" : "en"} style={{ margin:"14px 14px 4px" }} />;
 }
 
-export function ServiceButtons({ goMenu }) {
+export function ServiceButtons({ goMenu, pickupLabel }) {
   const { lang } = useLang();
   const [dlOn, setDlOn] = useState(false);
   useEffect(() => { let live = true; loadDelivery().then((d) => { if (live) setDlOn(d.on); }); return () => { live = false; }; }, []);
@@ -83,7 +83,7 @@ export function ServiceButtons({ goMenu }) {
   }
   return (
     <div className="sig-order-actions">
-      {business.services.pickup && <button onClick={() => pick("pickup")} className="sig-primary">{lang === "sw" ? "Agiza chakula - chukua dukani" : "Order food - pickup"} <i className="ti ti-arrow-right" aria-hidden="true" /></button>}
+      {business.services.pickup && <button onClick={() => pick("pickup")} className="sig-primary">{pickupLabel || (lang === "sw" ? "Agiza chakula - chukua dukani" : "Order food - pickup")} <i className="ti ti-arrow-right" aria-hidden="true" /></button>}
       {business.services.delivery && dlOn && <button onClick={() => pick("delivery")} className="sig-delivery">{lang === "sw" ? "Agiza Delivery" : "Order Delivery"} <i className="ti ti-bike" aria-hidden="true" /></button>}
     </div>
   );
