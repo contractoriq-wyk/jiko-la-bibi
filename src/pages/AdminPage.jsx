@@ -11,6 +11,7 @@ import Kikasha from "../components/Kikasha";
 import MusicDJ from "../components/MusicDJ";
 import BurudaniAdmin from "../components/BurudaniAdmin";
 import OpenClockCard, { OC_CSS } from "../components/OpenClockCard";
+import PurchaseManager from "../components/PurchaseManager";
 import StorefrontDesigner from "../components/StorefrontDesigner";
 
 /* ═══ THEME SYSTEM ═══ */
@@ -61,7 +62,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-148 · 29 Dec 2026, Storefront Freedom Edition";
+const APP_VERSION = "V4.0-149 · Storefront & Purchase Freedom Edition";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -469,6 +470,7 @@ function EditModal({type, record, onSave, onDelete, onClose}) {
     else onSave(record.id,{description:desc,amount:parseInt(amount)||0,category:cat,cost_date:date,spending_type:spType});
     onClose();
   }
+  if(!isSale&&record.purchase_details)return <div data-modal-bd="1" style={{position:"fixed",inset:0,zIndex:1000,background:"#030b18dd",overflowY:"auto",padding:12}}><div style={{maxWidth:520,margin:"12px auto",background:t.bg2,padding:14,borderRadius:16}}><button onClick={onClose} style={{color:t.text,background:t.bg4,padding:10,borderRadius:8}}>✕ Funga / Close</button><PurchaseManager t={t} initialRecord={record} onClose={onClose}/></div></div>;
   return (
     <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.88)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"0 0 16px"}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
       <div style={{background:t.bg2,border:"1px solid "+t.border,borderRadius:"20px 20px 12px 12px",padding:"18px",width:"100%",maxWidth:480,maxHeight:"85vh",overflowY:"auto",boxShadow:"0 -20px 60px rgba(0,0,0,0.5)"}}>
@@ -1533,9 +1535,10 @@ function IngizaTab({mgr=false}) {
         <input type="date" min={BUSINESS_START_DATE} max={today()} value={date} onChange={e=>setDate(e.target.value)} style={{...inp,border:"2px solid "+(isToday?t.gr:t.gold),fontWeight:700,fontSize:14,marginBottom:0,display:"block",minWidth:0,maxWidth:"100%",WebkitAppearance:"none",appearance:"none",minHeight:44}}/>
         {!isToday&&<p style={{fontFamily:"sans-serif",fontSize:"10px",color:t.gold,marginTop:5,marginBottom:0}}>Entering data for: {date}</p>}
       </Card>
-      <div style={{display:"grid",gridTemplateColumns:mgr?"1fr":"1fr 1fr",gap:8,margin:"10px 0"}}>
+      <div style={{display:"grid",gridTemplateColumns:mgr?"1fr":"repeat(3,minmax(0,1fr))",gap:8,margin:"10px 0"}}>
         <button onClick={()=>setMode("sale")} style={{padding:12,borderRadius:12,border:"2px solid "+(mode==="sale"?t.gr:t.border),background:mode==="sale"?t.gr+"18":"transparent",color:mode==="sale"?t.gr:t.dim2,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Sales / Mauzo</button>
         {!mgr&&<button onClick={()=>setMode("cost")} style={{padding:12,borderRadius:12,border:"2px solid "+(mode==="cost"?t.rd:t.border),background:mode==="cost"?t.rd+"18":"transparent",color:mode==="cost"?t.rd:t.dim2,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:"pointer"}}>Expense / Gharama</button>}
+        {!mgr&&<button onClick={()=>setMode("purchase")} style={{padding:10,borderRadius:12,border:"2px solid "+(mode==="purchase"?t.gold:t.border),background:mode==="purchase"?t.gold+"18":"transparent",color:mode==="purchase"?t.gold:t.dim2,fontSize:12,fontWeight:800}}>🛒 Manunuzi / Purchases</button>}
       </div>
       {mode==="sale"&&(
         <Card fold={"ing-item"} style={{padding:"1rem"}}>
@@ -1573,6 +1576,7 @@ function IngizaTab({mgr=false}) {
           </div>}
         </Card>
       )}
+      {mode==="purchase"&&!mgr&&<PurchaseManager key={date} t={t} date={date}/>}
       {mode==="cost"&&!mgr&&(
         <Card fold={"ing-cost"} foldDef={false} style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 10px"}}>Record Expense / Ingiza Matumizi</p>
@@ -4127,6 +4131,7 @@ function FestivalDecorCard(){
 
 function DeliveryCard(){
   const {t}=useT();
+  const [localPrice,setLocalPrice]=useState("1000");const [localSetup,setLocalSetup]=useState(false);
   const [on,setOn]=useState(true);
   const [zones,setZones]=useState([]);
   const [riders,setRiders]=useState(()=>{try{const r=JSON.parse(localStorage.getItem(RIDERS_KEY)||"[]");return Array.isArray(r)?r:[];}catch(e){return [];}});
@@ -4144,7 +4149,7 @@ function DeliveryCard(){
       const q=await supabase.from("site_flags").select("*").eq("id","main").maybeSingle();
       const f=q.data;
       if(q.error||(f&&!("delivery_zones" in f))) setSetup(false);
-      else if(f){ setOn(f.delivery_on!==false); setZones(Array.isArray(f.delivery_zones)?f.delivery_zones:[]); setNote(f.delivery_note||""); }
+      else if(f){ setLocalSetup("local_delivery_fee" in f);setLocalPrice(String(f.local_delivery_fee??1000));setOn(f.delivery_on!==false); setZones(Array.isArray(f.delivery_zones)?f.delivery_zones:[]); setNote(f.delivery_note||""); }
       const b=await supabase.from("business_settings").select("delivery_riders").eq("id","main").maybeSingle();
       if(!b.error&&b.data&&Array.isArray(b.data.delivery_riders)&&b.data.delivery_riders.length){ setRiders(b.data.delivery_riders); try{localStorage.setItem(RIDERS_KEY,JSON.stringify(b.data.delivery_riders));}catch(e){} }
     }catch(e){ setSetup(false); }
@@ -4162,6 +4167,7 @@ function DeliveryCard(){
     }catch(e){ setSetup(false); flash(false,"✗ Endesha migration_delivery.sql kwanza / Run migration_delivery.sql first"); }
     setBusy(false);
   }
+  async function saveLocal(){setBusy(true);try{const supabase=await sb();const {data:owner,error:authError}=await supabase.rpc("is_admin");if(authError||owner!==true)throw new Error("Owner permission not verified");const {data,error}=await supabase.from("site_flags").update({local_delivery_fee:Number(localPrice)}).eq("id","main").select("id").maybeSingle();if(error||!data)throw error||new Error("No row updated");flash(true,"✓ Ada imehifadhiwa / Fee saved");}catch(e){flash(false,e.message)}finally{setBusy(false)}}
   async function saveRiders(next){
     setRiders(next); try{localStorage.setItem(RIDERS_KEY,JSON.stringify(next));}catch(e){}
     try{ const supabase=await sb(); const {error}=await supabase.from("business_settings").update({delivery_riders:next}).eq("id","main"); if(error) throw error; flash(true,"✓ Madereva wamehifadhiwa / Riders saved"); }
@@ -4181,6 +4187,7 @@ function DeliveryCard(){
       {!setup&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,margin:"0 0 8px",lineHeight:1.5}}>⚙️ Endesha <b>migration_delivery.sql</b> kwenye Supabase mara moja. / Run <b>migration_delivery.sql</b> once in Supabase.</p>}
       <button disabled={!ready||busy} onClick={()=>saveSite(!on,zones,note)} style={{...pill(on,on?t.gr:t.rd),marginBottom:10,opacity:ready?1:0.5}}>{on?"🟢 KULETA IMEWASHWA / ON — bonyeza kuzima":"⚪ KULETA IMEZIMWA / OFF — bonyeza kuwasha"}</button>
 
+      <div style={{padding:10,border:"1px solid "+t.border,borderRadius:10,marginBottom:12}}><b style={{fontSize:12,color:t.gold}}>Ndani ya mita 100 / Within 100 m</b><p style={{fontSize:11,color:t.dim}}>Ada inaweza kubadilika / Fee subject to confirmation.</p><input aria-label="Local delivery fee" style={inp} inputMode="numeric" value={localPrice} onChange={e=>setLocalPrice(e.target.value.replace(/[^0-9]/g,"").slice(0,6))}/><button disabled={!localSetup||busy||localPrice===""||Number(localPrice)>100000} onClick={saveLocal} style={{...pill(true,t.gr),marginTop:6}}>Hifadhi ada / Save fee</button>{!localSetup&&<p style={{fontSize:11,color:t.rd}}>Run V149 SQL first.</p>}</div>
       <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,color:t.gold,marginBottom:4}}>📍 MAENEO NA ADA / AREAS AND FEES (hadi 12)</div>
       {zones.length===0&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"0 0 8px"}}>Hakuna eneo bado — mteja ataandika mahali tu, mtakubaliana ada kwa simu. / No areas yet — customer just types an address and you agree the fee by phone.</p>}
       {zones.map(z=>(
