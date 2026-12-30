@@ -110,9 +110,9 @@ export default function WakalaPage() {
       </div>
       <div style={{ maxWidth: 720, margin: "0 auto", padding: "16px 14px 24px" }}>
         <p style={{ fontFamily: "sans-serif", fontSize: 15, color: NAVY, lineHeight: 1.6, margin: "0 0 14px" }}>
-          {sw ? "Ukija kula kwetu, hivi karibuni utaweza pia kufanya miamala ya pesa hapa hapa mgahawani — haraka, salama, bila kutoka nje." : "Soon, while you eat with us, you will also be able to handle your money transactions right here — quick, safe, no extra trip."}
+          {sw ? "Tunapanga huduma za Wakala. Huduma bado hazijaanza; tutatangaza baada ya maandalizi kukamilika." : "We are planning Wakala services. Transactions are not available yet; we will announce when preparations are complete."}
         </p>
-        <h2 style={{ margin: "18px 0 10px", fontFamily: "Georgia,serif", fontSize: 19, color: NAVY }}>{sw ? "Huduma zitakazopatikana" : "Services coming"}</h2>
+        <h2 style={{ margin: "18px 0 10px", fontFamily: "Georgia,serif", fontSize: 19, color: NAVY }}>{sw ? "Huduma zinazopangwa" : "Planned services"}</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10 }}>
           {SERVICES.map(([ic, s, e]) => (
             <div key={s} style={{ background: "#fff", borderRadius: 14, padding: "14px 12px", textAlign: "center", border: "1px solid rgba(212,175,55,0.4)", boxShadow: "0 2px 10px rgba(11,31,69,0.08)" }}>
