@@ -24,6 +24,7 @@ import MusicPill    from "./components/MusicPill";
 import { useFunCfg } from "./lib/funCfg";
 import BurudaniPage from "./components/BurudaniPage";
 import TonightBanner from "./components/TonightBanner";
+import { waLink } from "./lib/storefrontActions";
 import WakalaPage from "./components/WakalaPage";
 
 const GOLD  = "#D4AF37";
@@ -99,6 +100,7 @@ function SignatureContacts() {
   return <div className="sig-contacts">
     <a href={business.mapsLink || "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(business.shortName+" "+business.area+" "+business.city)} target="_blank" rel="noopener noreferrer"><i className="ti ti-map-pin" aria-hidden="true" /> {sw ? "Maelekezo" : "Directions"}</a>
     <a href={"tel:+" + business.whatsapp}><i className="ti ti-phone" aria-hidden="true" /> {sw ? "Piga simu" : "Call"}</a>
+    <a href={waLink("Habari Jiko La Bibi JJJ!")} target="_blank" rel="noopener noreferrer"><i className="ti ti-brand-whatsapp" aria-hidden="true"/> WhatsApp</a>
   </div>;
 }
 
@@ -110,19 +112,19 @@ function HomePage({ goMenu, goFun, goWakala, design }) {
   const placement = clockPlacement(d);
   const attached = visible("countdown") && placement !== "separate";
   const clock = (compact) => <OpenClockCard lang={lang} compact={compact} />;
-  const quick = (key) => key==="fun" ? <button onClick={goFun}><strong>{sw ? "Burudani" : "Entertainment"} <i className="ti ti-arrow-right" aria-hidden="true" /></strong><span>TV · PlayStation · Wi-Fi</span></button> : <button onClick={goWakala}><strong>Wakala <i className="ti ti-arrow-right" aria-hidden="true" /></strong><span>{sw ? "Huduma za fedha · Inakuja" : "Money services · Coming soon"}</span></button>;
   const blocks = {
     banner: <div className="fd-hero sig-banner">{d.banner ? <img className="sf-custom-banner" src={d.banner} alt="Jiko La Bibi JJJ" onError={e=>{if(e.currentTarget.getAttribute("src")!=="/banner.jpg")e.currentTarget.src="/banner.jpg";}} /> : <Hero compact />}</div>,
     showcase: <div className={"sig-welcome sf-welcome-"+(attached?placement:"plain")+" sf-size-"+d.clockSize}>
-      <img src="/food/fav-wali.webp" alt={sw ? "Sahani ya wali, nyama, maharage na mboga" : "Rice with beef, beans and greens"} />
+      <img src="/food/welcome-wali-v149.webp" alt={sw ? "Sahani ya wali, nyama, maharage na mboga" : "Rice with beef, beans and greens"} />
       <div className="sig-welcome-copy"><h1>{sw?d.headlineSw:d.headlineEn} <em>{sw?d.accentSw:d.accentEn}</em></h1><p>{sw?d.descriptionSw:d.descriptionEn}</p></div>
       {attached && <div className="sig-welcome-clock">{clock(true)}</div>}
     </div>,
     countdown: placement==="separate" ? <div className={"sf-separate-clock sf-size-"+d.clockSize}>{clock(d.clockSize!=="large")}</div> : null,
     order: <><ServiceButtons goMenu={() => goMenu()} pickupLabel={sw?d.orderSw:d.orderEn}/><SignatureContacts /></>,
-    entertainment: <>{funCfg.tab && <div className="sig-quick-services">{quick("fun")}</div>}<TonightBanner go={goFun} /></>,
+    entertainment: funCfg.tab ? <TonightBanner go={goFun}/> : null,
     favorites: <Favorites onPick={goMenu} onMenu={() => goMenu()}/>,
-    services: <>{funCfg.wakala && <div className="sig-quick-services">{quick("wakala")}</div>}<div className="sig-secondary"><OrderAgain /><Reviews /><ServiceBar /></div></>,
+    services: <><ServiceBar goMenu={goMenu}/>{funCfg.wakala&&<button className="sf-wakala" onClick={goWakala}><img src="/wakala-money.webp" alt=""/><span><small>{sw?"INAPANGWA · INAKUJA":"IN PLANNING · COMING SOON"}</small><strong>Wakala</strong><span>{sw?"Huduma za fedha bado hazijaanza":"Money services not yet available"}</span></span><i className="ti ti-arrow-right" aria-hidden="true"/></button>}</>,
+    community: <div className="sig-secondary"><OrderAgain/><Reviews/></div>,
   };
   return <main className="sig-home"><div className="sig-shell">
     <SignatureStatus /><FestivalDecor />
