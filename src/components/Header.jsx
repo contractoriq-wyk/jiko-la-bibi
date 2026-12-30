@@ -4,8 +4,9 @@ import { useLang } from "../lang/LanguageContext";
 import { useCart } from "../cart/CartContext";
 import { useFunCfg } from "../lib/funCfg";
 import { CartIcon } from "./Icons";
+import { designNav } from "../lib/storefrontDesign";
 
-export default function Header({ page, go, onCartClick, onMenuClick }) {
+export default function Header({ page, go, onCartClick, onMenuClick, design }) {
   const { lang, toggle } = useLang();
   const { count } = useCart();
   const cfg = useFunCfg();
@@ -17,7 +18,7 @@ export default function Header({ page, go, onCartClick, onMenuClick }) {
     clearTimeout(topTimer.current);
     topTimer.current = setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 800);
   };
-  const nav = [["home", "Nyumbani", "Home"], ["menu", "Menyu", "Menu"], ...(cfg.tab ? [["fun", "Burudani", "Entertainment"]] : []), ["rewards", "Zawadi", "Rewards"]];
+  const nav = designNav(design,cfg.tab).filter(i=>i.key!=="cart");
   return (
     <header className="sig-header">
       <div className="sig-header-inner">
@@ -27,7 +28,7 @@ export default function Header({ page, go, onCartClick, onMenuClick }) {
           <span className="sig-brand-name"><strong>{business.shortName}</strong><small>UNYAMWEZINI</small></span>
         </a>
         <nav className="sig-desktop-nav" aria-label={sw ? "Menyu kuu" : "Main navigation"}>
-          {nav.map(([key, s, en]) => <button key={key} onClick={() => go(key)} aria-current={page === key ? "page" : undefined}>{sw ? s : en}</button>)}
+          {nav.map(item => <button key={item.key} onClick={() => go(item.key)} aria-current={page === item.key ? "page" : undefined}>{item[lang]}</button>)}
         </nav>
         <div className="sig-header-actions">
           <button className="sig-lang" onClick={toggle} aria-label={sw ? "Switch to English" : "Badilisha kwenda Kiswahili"}><span className={sw ? "current" : ""}>SW</span><span aria-hidden="true"> / </span><span className={!sw ? "current" : ""}>EN</span></button>
