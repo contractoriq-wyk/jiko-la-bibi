@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { supabase } from "../lib/supabase";
+import {financeTotals,pageRows,attachSaleCosts,mergeRows,replaceRange} from "../lib/financeIntegrity";
+import {verifyAdminRole,verifyAdminRoleWhy,confirmedRow,validPositive,validBusinessDate,insertLedgerRow,retryKey} from "../lib/adminIntegrity";
 
 const Ctx = createContext(null);
 function load(key, def) { try { return JSON.parse(localStorage.getItem(key)||"null")??def; } catch { return def; } }
@@ -34,8 +36,8 @@ export function AdminProvider({ children }) {
   // Menu layout (section order + section photos, item order). Supabase-backed only.
   const [menuSections,setMenuSections]=useState({});
   const [menuOrder,setMenuOrder]=useState({});
-  const [staff,setStaff]=useState(()=>load("jiko-staff",[]));
-  const [warnings,setWarnings]=useState(()=>load("jiko-warnings",[]));
+  const [staff,setStaff]=useState([]);
+  const [warnings,setWarnings]=useState([]);
   // stockQty, goals, and includeStaffCosts are Supabase-backed only — no localStorage.
   // Multiple people monitor/input from different devices, so these must never silently
   // diverge per device. Values arrive via the init() fetch and the settings_rt/stockqty_rt
@@ -51,6 +53,18 @@ export function AdminProvider({ children }) {
     const {data:sub}=supabase.auth.onAuthStateChange((_evt,sess)=>{ setSession(sess||null); setAuthReady(true); });
     return ()=>{ alive=false; sub?.subscription?.unsubscribe(); };
   },[]);
+  const uid=session?.user?.id||"";
+  const [roleCheck,setRoleCheck]=useState(null),[roleRetry,setRoleRetry]=useState(0);
+  const role=uid&&roleCheck?.uid===uid?roleCheck.role:null;
+  const roleWhy=uid&&roleCheck?.uid===uid?(roleCheck.why||""):"";
+  const activeIdentity=useRef("");activeIdentity.current=uid+":"+(role||"");
+  const retryRole=()=>{setRoleCheck(null);setRoleRetry(x=>x+1);};
+  useEffect(()=>{
+    if(!uid||!supabase)return;
+    let alive=true,done=false;const finish=(r,why="")=>{if(alive&&!done){done=true;setRoleCheck({uid,role:r,why});}};
+    const timer=setTimeout(()=>finish("blocked","error: timeout"),10000);verifyAdminRoleWhy(supabase).then(x=>finish(x.role,x.why));
+    return()=>{alive=false;clearTimeout(timer);};
+  },[uid,roleRetry]);
   async function signIn(email,password){
     if(!supabase) return {error:{message:"no-supabase"}};
     const {error}=await supabase.auth.signInWithPassword({email:String(email||"").trim(),password});
@@ -67,6 +81,9 @@ export function AdminProvider({ children }) {
   const [todaySales,setTodaySales]=useState([]);
   const [itemCosts,setItemCosts]=useState({});
   const [synced,setSynced]=useState(false);
+  const [ledgerRevision,setLedgerRevision]=useState(0),[bizDay,setBizDay]=useState(todayStr);
+  const changed=()=>setLedgerRevision(x=>x+1);
+  useEffect(()=>{const t=setInterval(()=>setBizDay(todayStr()),30000);return()=>clearInterval(t);},[]);
   const [lastSyncedAt,setLastSyncedAt]=useState(null);
   const [allSales,setAllSales]=useState([]);
   const [allCosts,setAllCosts]=useState([]);
@@ -74,12 +91,8 @@ export function AdminProvider({ children }) {
   const [goals,setGoalsState]=useState({daily:0,weekly:0,monthly:0,compassTarget:2});
   const [includeStaffCosts,setIncludeStaffCosts]=useState(true);
   async function toggleIncludeStaffCosts(){
-    const next = !includeStaffCosts;
-    setIncludeStaffCosts(next);
-    if(supabase){
-      try { await supabase.from("business_settings").update({include_staff_costs:next, updated_at:new Date().toISOString()}).eq("id","main"); }
-      catch(e){ console.warn("Toggle staff-costs setting failed:", e); }
-    }
+    const next=!includeStaffCosts;
+    try{if(await verifyAdminRole(supabase)!=="owner")throw new Error("Owner permission not verified");await confirmedRow(supabase.from("business_settings").update({include_staff_costs:next,updated_at:new Date().toISOString()}).eq("id","main"));setIncludeStaffCosts(next);}catch(e){note(false,"Setting not confirmed: "+e.message);}
   }
   // Revenue Trend "full 7-day week" vs "operating days only" view — synced like everything
   // else so every device shows the same true-to-life trend, not a per-device preference.
@@ -95,28 +108,35 @@ export function AdminProvider({ children }) {
   }
 
   useEffect(() => {
-    if (!supabase || !session) return;   // nothing private is loaded until staff have signed in
-    const today = todayStr();
+    setSynced(false);setAllSales([]);setTodaySales([]);setAllCosts([]);setItemCosts({});setStaff([]);setWarnings([]);setOrders([]);setStockQtyState({});
+    if (!supabase || !uid || !["owner","manager"].includes(role)) return;
+    const owner=role==="owner";let alive=true;
+    const privateRead=q=>owner?q:Promise.resolve({data:[]});
+    const today = bizDay;
+    const from=new Date(today+"T12:00:00Z");from.setUTCDate(from.getUTCDate()-59);const since=from.toISOString().slice(0,10);
     async function init() {
       try {
-        const [{data:pr},{data:sr},{data:sales},{data:costs},{data:ic},{data:ords},{data:cust},{data:stf},{data:warn},{data:bs},{data:sq}] = await Promise.all([
+        const initial = await Promise.all([
           supabase.from("price_overrides").select("item_id,price"),
           supabase.from("stock_status").select("item_id,out_of_stock"),
-          supabase.from("sales").select("*").eq("sale_date",today).order("created_at",{ascending:false}),
-          supabase.from("daily_costs").select("*").order("cost_date",{ascending:false}).limit(300),
-          supabase.from("item_costs").select("*"),
+          pageRows(supabase,"sales","sale_date",today,today).then(async data=>({data:owner?await attachSaleCosts(supabase,data):data})),
+          owner?pageRows(supabase,"daily_costs","cost_date",since,today).then(data=>({data})):Promise.resolve({data:[]}),
+          privateRead(supabase.from("item_costs").select("*")),
           supabase.from("customer_orders").select("*").order("created_at",{ascending:false}).limit(100),
           supabase.from("custom_menu_items").select("*").eq("active",true).order("sort_order",{ascending:true}),
-          supabase.from("staff_members").select("*").order("name",{ascending:true}),
-          supabase.from("staff_warnings").select("*").order("warning_date",{ascending:false}),
-          supabase.from("business_settings").select("*").eq("id","main").maybeSingle(),
-          supabase.from("stock_quantities").select("item_id,qty"),
+          privateRead(supabase.from("staff_members").select("*").order("name",{ascending:true})),
+          privateRead(supabase.from("staff_warnings").select("*").order("warning_date",{ascending:false})),
+          privateRead(supabase.from("business_settings").select("*").eq("id","main").maybeSingle()),
+          privateRead(supabase.from("stock_quantities").select("item_id,qty")),
         ]);
-        if(pr?.length){const p={};pr.forEach(r=>{p[r.item_id]=r.price;});setPrices(p);save("jiko-prices",p);}
-        if(sr?.length){const s={};sr.forEach(r=>{s[r.item_id]=r.out_of_stock;});setStock(s);save("jiko-stock",s);}
-        if(sales) setTodaySales(sales);
-        if(costs) setAllCosts(costs);
-        if(ic?.length){const c={};ic.forEach(r=>{c[r.item_id]=r.cost_per_unit;});setItemCosts(c);}
+        if(!alive)return;
+        if(initial.some(x=>x.error))throw initial.find(x=>x.error).error;
+        const [{data:pr},{data:sr},{data:sales},{data:costs},{data:ic},{data:ords},{data:cust},{data:stf},{data:warn},{data:bs},{data:sq}]=initial;
+        if(pr){const p={};pr.forEach(r=>{p[r.item_id]=r.price;});setPrices(p);save("jiko-prices",p);}
+        if(sr){const s={};sr.forEach(r=>{s[r.item_id]=r.out_of_stock;});setStock(s);save("jiko-stock",s);}
+        if(sales){setTodaySales(sales);setAllSales(prev=>mergeRows(prev,sales));}
+        if(costs) setAllCosts(prev=>replaceRange(prev,costs,"cost_date",since,today));
+        if(ic){const c={};ic.forEach(r=>{c[r.item_id]=r.cost_per_unit;});setItemCosts(c);}
         if(ords) setOrders(ords);
         if(cust) {
           const formatted = cust.map(c => ({id:c.id, sw:c.sw, en:c.en, pr:c.pr, ph:c.ph, em:c.em, sectionName:c.section_name, tot:c.tot_pr==null?"":String(c.tot_pr)}));
@@ -133,64 +153,61 @@ export function AdminProvider({ children }) {
           if(warn.length > 0) { setWarnings(warn); save("jiko-warnings", warn); }
           else setWarnings(prev => { const next = prev.filter(x => String(x.id).startsWith("tmp_")); save("jiko-warnings", next); return next; });
         }
-        if(bs){
+        if(owner&&bs){
           setGoalsState({daily:bs.daily_goal||0,weekly:bs.weekly_goal||0,monthly:bs.monthly_goal||0,compassTarget:bs.compass_target||2});
           setIncludeStaffCosts(bs.include_staff_costs!==false);
           setShowFullWeek(bs.show_full_week!==false);
           setClosedWeekday(bs.closed_weekday??0);
-        } else {
+        } else if(owner) {
           // First run after migration: no row yet — create the shared default row so every device starts from the same state.
           try { await supabase.from("business_settings").upsert({id:"main"}); } catch(e){ console.warn("business_settings init failed:", e); }
         }
         if(sq?.length){const q={};sq.forEach(r=>{q[r.item_id]=r.qty;});setStockQtyState(q);}
         try{
           const {data:me}=await supabase.from("menu_item_edits").select("*");
-          if(me){const m={};me.forEach(r=>{m[r.item_id]={hidden:!!r.hidden,sw:r.sw||"",en:r.en||"",em:r.em||"",ph:r.ph||""};});setMenuEdits(m);}
+          if(alive&&me){const m={};me.forEach(r=>{m[r.item_id]={hidden:!!r.hidden,sw:r.sw||"",en:r.en||"",em:r.em||"",ph:r.ph||""};});setMenuEdits(m);}
         }catch(e){ console.warn("menu_item_edits load failed:", e); }
         try{
           const [{data:ms},{data:mo}]=await Promise.all([supabase.from("menu_sections").select("*"),supabase.from("menu_order").select("*")]);
-          if(ms){const m={};ms.forEach(r=>{m[r.key]={sort_order:r.sort_order,photo:r.photo||""};});setMenuSections(m);}
-          if(mo){const m={};mo.forEach(r=>{m[r.item_id]=r.pos;});setMenuOrder(m);}
+          if(alive&&ms){const m={};ms.forEach(r=>{m[r.key]={sort_order:r.sort_order,photo:r.photo||""};});setMenuSections(m);}
+          if(alive&&mo){const m={};mo.forEach(r=>{m[r.item_id]=r.pos;});setMenuOrder(m);}
         }catch(e){ console.warn("menu layout load failed:", e); }
+        if(alive){setSynced(true);setLastSyncedAt(new Date());}
       } catch(e) {
         // A transient network failure here must not leave the app stuck showing "not synced"
         // forever — better to surface stale/default values and let realtime + retries catch up
         // than to silently freeze the whole dashboard.
         console.warn("Initial data load failed:", e);
-      } finally {
-        setSynced(true);
-        setLastSyncedAt(new Date());
+        if(alive){setSynced(false);note(false,"Takwimu hazijathibitishwa / Data sync failed. Reload to retry.");}
       }
     }
     init();
-    const xs=supabase.channel("sales_rt").on("postgres_changes",{event:"INSERT",schema:"public",table:"sales"},p=>{
-      if(p.new.sale_date===todayStr()) setTodaySales(prev=>[p.new,...prev]);
-      setAllSales(prev=>[p.new,...prev]);
-      setLastSyncedAt(new Date());
+    const xs=supabase.channel("sales_rt").on("postgres_changes",{event:"*",schema:"public",table:"sales"},async p=>{
+      if(!alive)return;const id=p.new?.id??p.old?.id;if(id==null)return;
+      try{if(p.eventType==="DELETE"){setAllSales(prev=>prev.filter(r=>String(r.id)!==String(id)));setTodaySales(prev=>prev.filter(r=>String(r.id)!==String(id)));}
+      else {const [row]=owner?await attachSaleCosts(supabase,[p.new]):[p.new];if(!alive)return;setAllSales(prev=>mergeRows(prev,[row]));setTodaySales(prev=>mergeRows(prev.filter(r=>String(r.id)!==String(id)),row.sale_date===todayStr()?[row]:[]));}setLastSyncedAt(new Date());changed();}catch{if(alive)setSynced(false);}
     }).subscribe();
-    const cs=supabase.channel("costs_rt").on("postgres_changes",{event:"*",schema:"public",table:"daily_costs"},async()=>{
-      const {data}=await supabase.from("daily_costs").select("*").order("cost_date",{ascending:false}).limit(300);
-      if(data) setAllCosts(data);
-      setLastSyncedAt(new Date());
-    }).subscribe();
+    const cs=owner?supabase.channel("costs_rt").on("postgres_changes",{event:"*",schema:"public",table:"daily_costs"},p=>{
+      if(!alive)return;const id=p.new?.id??p.old?.id;if(id==null)return;setAllCosts(prev=>p.eventType==="DELETE"?prev.filter(r=>String(r.id)!==String(id)):mergeRows(prev,[p.new]));setLastSyncedAt(new Date());changed();
+    }).subscribe():null;
     const os=supabase.channel("orders_rt").on("postgres_changes",{event:"*",schema:"public",table:"customer_orders"},async()=>{
       const {data}=await supabase.from("customer_orders").select("*").order("created_at",{ascending:false}).limit(100);
       if(data) setOrders(data);
       setLastSyncedAt(new Date());
     }).subscribe();
-    const bss=supabase.channel("settings_rt").on("postgres_changes",{event:"*",schema:"public",table:"business_settings"},p=>{
+    const bss=owner?supabase.channel("settings_rt").on("postgres_changes",{event:"*",schema:"public",table:"business_settings"},p=>{
       const d=p.new; if(!d) return;
       setGoalsState({daily:d.daily_goal||0,weekly:d.weekly_goal||0,monthly:d.monthly_goal||0,compassTarget:d.compass_target||2});
       setIncludeStaffCosts(d.include_staff_costs!==false);
       setShowFullWeek(d.show_full_week!==false);
       setClosedWeekday(d.closed_weekday??0);
       setLastSyncedAt(new Date());
-    }).subscribe();
-    const sqs=supabase.channel("stockqty_rt").on("postgres_changes",{event:"*",schema:"public",table:"stock_quantities"},async()=>{
+    }).subscribe():null;
+    const sqs=owner?supabase.channel("stockqty_rt").on("postgres_changes",{event:"*",schema:"public",table:"stock_quantities"},async()=>{
       const {data}=await supabase.from("stock_quantities").select("item_id,qty");
       if(data){const q={};data.forEach(r=>{q[r.item_id]=r.qty;});setStockQtyState(q);}
       setLastSyncedAt(new Date());
-    }).subscribe();
+    }).subscribe():null;
     const mes=supabase.channel("menuedits_rt").on("postgres_changes",{event:"*",schema:"public",table:"menu_item_edits"},async()=>{
       const {data}=await supabase.from("menu_item_edits").select("*");
       if(data){const m={};data.forEach(r=>{m[r.item_id]={hidden:!!r.hidden,sw:r.sw||"",en:r.en||"",em:r.em||"",ph:r.ph||""};});setMenuEdits(m);}
@@ -210,46 +227,27 @@ export function AdminProvider({ children }) {
       if(data){setCustomItems(data.map(c=>({id:c.id,sw:c.sw,en:c.en,pr:c.pr,ph:c.ph,em:c.em,sectionName:c.section_name})));}
       setLastSyncedAt(new Date());
     }).subscribe();
-    return()=>{supabase.removeChannel(xs);supabase.removeChannel(cs);supabase.removeChannel(os);supabase.removeChannel(bss);supabase.removeChannel(sqs);supabase.removeChannel(mes);supabase.removeChannel(mls);supabase.removeChannel(cis);};
-  },[session?.user?.id]);
+    return()=>{alive=false;supabase.removeChannel(xs);if(cs)supabase.removeChannel(cs);supabase.removeChannel(os);if(bss)supabase.removeChannel(bss);if(sqs)supabase.removeChannel(sqs);supabase.removeChannel(mes);supabase.removeChannel(mls);supabase.removeChannel(cis);};
+  },[uid,role,bizDay]);
 
   /* ─── COMPUTED ─── */
-  const todayGross = useMemo(()=>todaySales.reduce((s,r)=>s+r.total_price,0),[todaySales]);
-  const todayCosts = useMemo(()=>allCosts.filter(c=>c.cost_date===todayStr()),[allCosts]);
-  const todayOverhead = useMemo(()=>todayCosts.reduce((s,c)=>s+c.amount,0),[todayCosts]);
-  const todayItemCost = useMemo(()=>todaySales.reduce((s,r)=>s+(itemCosts[r.item_id]||0)*r.quantity,0),[todaySales,itemCosts]);
-  const todayNet = useMemo(()=>{
-    if(!Object.keys(itemCosts).length&&todayOverhead===0) return null;
-    return todayGross-todayItemCost-todayOverhead;
-  },[todayGross,todayItemCost,todayOverhead,itemCosts]);
-
-  const fetchRange = useCallback(async(start,end)=>{
-    if(!supabase) return {sales:[], costs:[]};
-    setLoading(true);
-    const [{data:sales},{data:costs}]=await Promise.all([
-      supabase.from("sales").select("*").gte("sale_date",start).lte("sale_date",end).order("sale_date",{ascending:false}),
-      supabase.from("daily_costs").select("*").gte("cost_date",start).lte("cost_date",end).order("cost_date",{ascending:false}),
-    ]);
-    // Merge (don't overwrite) — a fetch for one date range must never erase data a
-    // different tab already loaded for a different range. This previously caused
-    // reports for specific past dates to sometimes come back empty, depending on
-    // which tab's fetch happened to run last.
-    if(sales) setAllSales(prev=>{
-      const filtered=prev.filter(s=>s.sale_date<start||s.sale_date>end);
-      return [...filtered,...sales];
-    });
-    if(costs) setAllCosts(prev=>{
-      const filtered=prev.filter(c=>c.cost_date<start||c.cost_date>end);
-      return [...filtered,...costs];
-    });
-    setLoading(false);
-    // Return the fresh data directly — callers that need it immediately (right after
-    // awaiting this) must use this return value, not re-read allSales/allCosts from
-    // their own closure. React state updates aren't visible synchronously after
-    // setAllSales/setAllCosts, so reading the outer allSales here would still show
-    // the OLD value until the next render.
-    return {sales: sales||[], costs: costs||[]};
-  },[]);
+  const todayCosts=useMemo(()=>allCosts.filter(c=>c.cost_date===bizDay),[allCosts,bizDay]);
+  const tf=useMemo(()=>financeTotals(todaySales,todayCosts,itemCosts,true),[todaySales,todayCosts,itemCosts]);
+  const todayGross=tf.gross,todayOverhead=tf.overhead,todayItemCost=tf.item,todayNet=tf.missing?null:tf.net;
+  const fetchRange=useCallback(async(start,end)=>{
+    if(!supabase||!uid||role!=="owner")throw new Error("Owner permission not verified");
+    const identity=activeIdentity.current;setLoading(true);
+    try{const [raw,costs]=await Promise.all([pageRows(supabase,"sales","sale_date",start,end),pageRows(supabase,"daily_costs","cost_date",start,end)]);const sales=await attachSaleCosts(supabase,raw);
+      if(identity!==activeIdentity.current)throw new Error("Session changed");
+      setAllSales(prev=>replaceRange(prev,sales,"sale_date",start,end));setAllCosts(prev=>replaceRange(prev,costs,"cost_date",start,end));
+      if(start<=todayStr()&&end>=todayStr())setTodaySales(sales.filter(r=>r.sale_date===todayStr()));
+      return {sales,costs};
+    }finally{if(identity===activeIdentity.current)setLoading(false);}
+  },[uid,role]);
+  async function refreshPurchaseCosts(...days){
+    if(role!=="owner"||!supabase)throw new Error("Owner permission not verified");
+    changed();const identity=activeIdentity.current;for(const d of new Set(days.filter(Boolean))){const rows=await pageRows(supabase,"daily_costs","cost_date",d,d);if(identity!==activeIdentity.current)throw new Error("Session changed");setAllCosts(prev=>replaceRange(prev,rows,"cost_date",d,d));}setLastSyncedAt(new Date());
+  }
 
   async function setStockQty(itemId,qty){
     const q=parseInt(qty)||0;
@@ -277,30 +275,26 @@ export function AdminProvider({ children }) {
     }
   }
 
-  async function recordSale(item,qty,service,date,unitOverride){
-    const saleDate=date||todayStr();
-    const up=unitOverride!=null?unitOverride:(prices[item.id]??item.price??(item.sizes?item.sizes[0].price:0));
-    const tp=up*qty;
-    const rec={item_id:item.id,item_name:item.name.sw,section_id:item.section,quantity:qty,unit_price:up,total_price:tp,service_type:service,sale_date:saleDate};
-    const newRec={...rec,id:Date.now(),created_at:new Date().toISOString()};
-    if(saleDate===todayStr()) setTodaySales(prev=>[newRec,...prev]);
-    setAllSales(prev=>[newRec,...prev]);
-    if(supabase) await supabase.from("sales").insert(rec);
+  const requireRole=async(sale=false)=>{const r=await verifyAdminRole(supabase);if(r!==role||!(r==="owner"||sale&&r==="manager"))throw new Error("Permission not verified");};
+  const checkedDate=d=>{if(!validBusinessDate(d,todayStr()))throw new Error("Invalid business date");return d;};
+  const positive=n=>{if(!validPositive(n))throw new Error("Invalid amount or quantity");return Number(n);};
+  const putSale=async row=>{let result=row;if(role==="owner")try{[result]=await attachSaleCosts(supabase,[row]);}catch{setSynced(false);note(false,"Sale saved; cost snapshot refresh failed. Reload before reporting.");}setAllSales(p=>mergeRows(p,[result]));setTodaySales(p=>mergeRows(p.filter(r=>String(r.id)!==String(row.id)),row.sale_date===todayStr()?[result]:[]));return result;};
+  const pendingEntries=useRef(new Map());
+  async function recordSale(item,qty,service,date,unitOverride,entryKey){
+    await requireRole(true);const saleDate=checkedDate(date||todayStr()),up=positive(unitOverride??prices[item.id]??item.price??item.sizes?.[0]?.price),q=positive(qty),tp=positive(up*q);
+    const rec={item_id:item.id,item_name:item.name.sw,section_id:item.section,quantity:q,unit_price:up,total_price:tp,service_type:service,sale_date:saleDate};
+    const {sig,key}=retryKey(pendingEntries.current,{table:"sales",...rec});const row=await insertLedgerRow(supabase,"sales",rec,entryKey||key);pendingEntries.current.delete(sig);await putSale(row);changed();return row;
   }
-  async function recordCost(category,description,amount,date,spendingType="daily"){
-    const costDate=date||todayStr();
-    const rec={cost_date:costDate,category,description:description||category,amount:parseInt(amount)||0,spending_type:spendingType};
-    const newRec={...rec,id:Date.now(),created_at:new Date().toISOString()};
-    setAllCosts(prev=>[newRec,...prev]);
-    if(supabase) await supabase.from("daily_costs").insert(rec);
+  async function recordCost(category,description,amount,date,spendingType="daily",entryKey){
+    await requireRole();const rec={cost_date:checkedDate(date||todayStr()),category,description:description||category,amount:positive(amount),spending_type:spendingType};const {sig,key}=retryKey(pendingEntries.current,{table:"costs",...rec});const row=await insertLedgerRow(supabase,"daily_costs",rec,entryKey||key);pendingEntries.current.delete(sig);setAllCosts(p=>mergeRows(p,[row]));changed();return row;
   }
-  async function deleteCost(id){setAllCosts(prev=>prev.filter(c=>c.id!==id));if(supabase) await supabase.from("daily_costs").delete().eq("id",id);}
-  async function deleteSale(id){setTodaySales(prev=>prev.filter(s=>s.id!==id));setAllSales(prev=>prev.filter(s=>s.id!==id));if(supabase) await supabase.from("sales").delete().eq("id",id);}
-  async function updateSale(id,updates){setTodaySales(prev=>prev.map(s=>s.id===id?{...s,...updates}:s));setAllSales(prev=>prev.map(s=>s.id===id?{...s,...updates}:s));if(supabase) await supabase.from("sales").update(updates).eq("id",id);}
-  async function updateCost(id,updates){setAllCosts(prev=>prev.map(c=>c.id===id?{...c,...updates}:c));if(supabase) await supabase.from("daily_costs").update(updates).eq("id",id);}
-  async function overridePrice(id,price){const next={...prices,[id]:price};setPrices(next);save("jiko-prices",next);if(supabase) await supabase.from("price_overrides").upsert({item_id:id,price,updated_at:new Date().toISOString()},{onConflict:"item_id"});}
+  async function deleteCost(id){await requireRole();await confirmedRow(supabase.from("daily_costs").delete().eq("id",id));setAllCosts(p=>p.filter(r=>String(r.id)!==String(id)));changed();}
+  async function deleteSale(id){await requireRole();await confirmedRow(supabase.from("sales").delete().eq("id",id));setTodaySales(p=>p.filter(r=>String(r.id)!==String(id)));setAllSales(p=>p.filter(r=>String(r.id)!==String(id)));changed();}
+  async function updateSale(id,updates){await requireRole();if(updates.sale_date)checkedDate(updates.sale_date);if(updates.quantity!==undefined)positive(updates.quantity);if(updates.unit_price!==undefined)positive(updates.unit_price);if(updates.total_price!==undefined)positive(updates.total_price);const row=await confirmedRow(supabase.from("sales").update(updates).eq("id",id));await putSale(row);changed();return row;}
+  async function updateCost(id,updates){await requireRole();if(updates.cost_date)checkedDate(updates.cost_date);if(updates.amount!==undefined)positive(updates.amount);const row=await confirmedRow(supabase.from("daily_costs").update(updates).eq("id",id));setAllCosts(p=>mergeRows(p,[row]));changed();return row;}
+  async function overridePrice(id,price){try{await requireRole();positive(price);await confirmedRow(supabase.from("price_overrides").upsert({item_id:id,price,updated_at:new Date().toISOString()},{onConflict:"item_id"}));setPrices(p=>{const n={...p,[id]:price};save("jiko-prices",n);return n});note(true,"Bei imehifadhiwa / Price saved");return true;}catch(e){note(false,"Price not confirmed: "+e.message);return false;}}
   async function toggleStock(id){const v=!stock[id],next={...stock,[id]:v};setStock(next);save("jiko-stock",next);if(supabase) await supabase.from("stock_status").upsert({item_id:id,out_of_stock:v,updated_at:new Date().toISOString()},{onConflict:"item_id"});}
-  async function setCost(itemId,cost){const next={...itemCosts,[itemId]:cost};setItemCosts(next);if(supabase) await supabase.from("item_costs").upsert({item_id:itemId,cost_per_unit:cost,updated_at:new Date().toISOString()},{onConflict:"item_id"});}
+  async function setCost(itemId,cost){try{await requireRole();if(!Number.isSafeInteger(Number(cost))||Number(cost)<0||Number(cost)>2147483647)throw new Error("Invalid cost");await confirmedRow(supabase.from("item_costs").upsert({item_id:itemId,cost_per_unit:cost,updated_at:new Date().toISOString()},{onConflict:"item_id"}));setItemCosts(p=>({...p,[itemId]:cost}));note(true,"Gharama imehifadhiwa / Item cost saved");return true;}catch(e){note(false,"Item cost not confirmed: "+e.message);return false;}}
 
   /* ─── STAFF / WAFANYAKAZI ─── */
   async function addStaff(member){
@@ -566,13 +560,13 @@ export function AdminProvider({ children }) {
   return (
     <Ctx.Provider value={{
       prices,stock,orders,todaySales,allSales,allCosts,todayCosts,itemCosts,synced,lastSyncedAt,loading,goals,
-      todayGross,todayNet,todayOverhead,todayItemCost,
-      setGoal,setCompassTarget,recordSale,recordCost,deleteCost,deleteSale,updateSale,updateCost,
+      todayGross,todayNet,todayOverhead,todayItemCost,ledgerRevision,
+      setGoal,setCompassTarget,recordSale,recordCost,refreshPurchaseCosts,deleteCost,deleteSale,updateSale,updateCost,
       includeStaffCosts,toggleIncludeStaffCosts,
       showFullWeek,toggleShowFullWeek,closedWeekday,
       overridePrice,toggleStock,setCost,addOrder,updateOrderStatus,deleteOrder,
       customItems,addCustomItem,deleteCustomItem,updateCustomItem,
-      session,authReady,signIn,signOut,authEnabled:!!supabase,
+      session,authReady,role,roleWhy,retryRole,signIn,signOut,authEnabled:!!supabase,
       menuEdits,editMenuItem,resetMenuItem,saveNote,
       menuSections,menuOrder,setSectionOrder,setSectionPhoto,setItemOrder,
       staff,addStaff,updateStaff,deleteStaff,payStaff,reactivateStaff,
