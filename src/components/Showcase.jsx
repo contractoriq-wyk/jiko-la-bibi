@@ -192,10 +192,12 @@ function resolveItem(id, label, edits, customs) {
 // Showcase rail: drifts by itself like the gold ribbon, but it is a real swipe row —
 // the moment a finger / mouse / arrow touches it the drifting stops, you swipe freely and tap any dish right away,
 // and it drifts again only after ~3 seconds of being left alone. Three copies in a row make the loop seamless both ways.
-function Marquee({ count, cardW, gap = 10, speed = 28, reverse = false, render }) {
+function Marquee({ count, cardW, gap = 10, speed = 28, reverse = false, render, pauseControl = false }) {
   const box = useRef(null);
   const st = useRef({ pos:0, last:0, quiet:0, vis:true, half:1 });
-  const [still, setStill] = useState(false);   // "reduce motion": plain swipe row, one copy
+  const [paused,setPaused]=useState(false);
+  const [reduce,setStill] = useState(false);
+  const still=paused||reduce;   // "reduce motion": plain swipe row, one copy
   const reps = count > 0 ? Math.max(1, Math.ceil(900 / (count * (cardW + gap)))) : 0;
   const unit = [];
   for (let r = 0; r < reps; r++) for (let i = 0; i < count; i++) unit.push(i);
@@ -262,7 +264,7 @@ function Marquee({ count, cardW, gap = 10, speed = 28, reverse = false, render }
       <style>{`.jlb-rail::-webkit-scrollbar{display:none}`}</style>
       <div ref={box} className="jlb-rail" style={{ display:"flex", overflowX:"auto", padding:"2px 14px 8px", scrollbarWidth:"none", msOverflowStyle:"none", WebkitOverflowScrolling:"touch", overscrollBehaviorX:"contain" }}>
         {Array.from({ length: copies }).map((_, c) => unit.map((i, k) => {
-          const dup = c > 0 || k >= count;
+          const dup = (still ? c !== 0 : c !== 1) || k >= count;
           if (still && dup) return null;
           return (
             <div key={c + "-" + k} aria-hidden={dup ? true : undefined} style={{ flex:"0 0 " + cardW + "px", marginRight:gap }}>{render(i, dup)}</div>
@@ -270,6 +272,7 @@ function Marquee({ count, cardW, gap = 10, speed = 28, reverse = false, render }
         }))}
       </div>
       {arrow(-1)}{arrow(1)}
+      {pauseControl&&!reduce&&<button type="button" className="sf-pause" onClick={()=>setPaused(p=>!p)}>{paused?"▶ Play / Endelea":"Ⅱ Pause / Sitisha"}</button>}
     </div>
   );
 }
@@ -348,14 +351,14 @@ export function Favorites({ onPick, onMenu, children }) {
     <section className="sig-favorites">
       <div className="sig-section-title"><h2>{lang === "sw" ? "Chakula chetu" : "Our food"}</h2><button onClick={onMenu}>{lang === "sw" ? "Menyu yote" : "Full menu"} <i className="ti ti-chevron-right" aria-hidden="true" /></button></div>
       {fromAkili && <p className="sig-fav-note">{lang === "sw" ? "Vipendwa vya wateja" : "Customer favorites"}</p>}
-      <div className="sig-food-rail" aria-label={lang === "sw" ? "Chakula chetu" : "Our food"}>
-        {food.map((f) => {
+      <div className="sf-food-carousel" aria-label={lang === "sw" ? "Chakula chetu" : "Our food"}>
+        <Marquee count={food.length} cardW={166} speed={21} pauseControl render={(i,dup) => { const f=food[i];
           const unavailable = data?.stocks?.[f.id] === true;
-          return <button key={f.id} className="sig-food-card" onClick={() => onPick(f.id)} aria-label={(lang === "sw" ? "Tazama " : "View ") + f.name[lang]}>
+          return <button key={f.id} className="sig-food-card sf-food-compact" tabIndex={dup?-1:0} onClick={() => onPick(f.id)} aria-label={(lang === "sw" ? "Tazama " : "View ") + f.name[lang]}>
             <div className="sig-food-photo"><span aria-hidden="true">{f.emoji}</span>{f.photo && <img src={f.photo} alt="" loading="lazy" onError={e => { e.currentTarget.hidden = true; }} />}</div>
             <div className="sig-food-info"><strong>{f.name[lang]}</strong><div><span>{unavailable ? (lang === "sw" ? "Imeisha" : "Sold out") : priceLabel(f)}</span><i className="ti ti-plus" aria-hidden="true" /></div></div>
           </button>;
-        })}
+        }}/>
       </div>
       {children}
       {rails.map((k, ri) => (

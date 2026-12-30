@@ -6,6 +6,7 @@ import { formatMoney, whatsappOrderLink } from "../utils/order";
 import { CloseIcon, WhatsAppIcon } from "./Icons";
 import useEscape from "./useEscape";
 import { saveLastOrder, SERVICE_KEY } from "./Showcase";
+import { LOCAL_ZONE } from "../lib/storefrontActions";
 import { loadDelivery, deliveryNote } from "../lib/delivery";
 
 const SERVICES = [
@@ -169,9 +170,9 @@ export default function CheckoutModal({ onClose }) {
             </p>
             {form.service === "delivery" && (
               <p className="mt-2 text-sm font-semibold text-navy">
-                {lang === "sw"
-                  ? `🛵 Dereva wa boda atakuletea chakula.${form.deliveryZone ? " Mlipe ada ya kuleta " + formatMoney(form.deliveryFee) + " akifika." : ""}`
-                  : `🛵 A boda rider will bring your food.${form.deliveryZone ? " Pay the rider the delivery fee of " + formatMoney(form.deliveryFee) + " on arrival." : ""}`}
+                {form.deliveryZone===LOCAL_ZONE?(lang==="sw"?"🛵 Ndani ya mita 100. Tutathibitisha umbali na ada kabla ya kuletewa.":"🛵 Within 100 m. We will confirm distance and fee before delivery."):lang === "sw"
+                  ? `🛵 Dereva wa boda atakuletea chakula.${form.deliveryZone ? " Thibitisha ada ya kuleta " + formatMoney(form.deliveryFee) + " akifika." : ""}`
+                  : `🛵 A boda rider will bring your food.${form.deliveryZone ? " Confirm the delivery fee of " + formatMoney(form.deliveryFee) + " on arrival." : ""}`}
               </p>
             )}
             <button
@@ -299,6 +300,7 @@ export default function CheckoutModal({ onClose }) {
 
               {form.service === "delivery" && (
                 <div className="space-y-2 rounded-xl border border-gold/50 bg-gold/10 p-3">
+                  {form.deliveryZone===LOCAL_ZONE&&<p style={{fontSize:12,fontWeight:700}}>{lang==="sw"?"Ndani ya mita 100 pekee. Umbali na ada vinathibitishwa kabla ya kuletewa.":"Within 100 metres only. Distance and fee must be confirmed before delivery."}</p>}
                   {dl.zones.length > 0 && (
                     <div>
                       <label htmlFor="dl-zone" className="mb-1 block text-xs font-bold text-navy">{lang === "sw" ? "Eneo lako" : "Your area"}</label>
@@ -323,7 +325,7 @@ export default function CheckoutModal({ onClose }) {
                     />
                   </div>
                   <p className="text-xs leading-snug text-navy/80">
-                    {dl.zones.length
+                    {form.deliveryZone===LOCAL_ZONE?(lang==="sw"?"Ada na eneo vitathibitishwa kabla ya kuletewa.":"Fee and location will be confirmed before delivery."):dl.zones.length
                       ? (lang === "sw"
                           ? "🛵 Tunaleta kwa boda boda. Ada ya kuleta unamlipa dereva moja kwa moja (si sehemu ya bei ya chakula)."
                           : "🛵 We deliver by boda boda. You pay the delivery fee to the rider directly (it is not part of the food price).")

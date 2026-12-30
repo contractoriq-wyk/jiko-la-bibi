@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { isShowing } from "../lib/storefrontActions";
 import { supabase } from "../lib/supabase";
 import { useFunCfg, setFunCfg } from "../lib/funCfg";
 
@@ -124,8 +125,19 @@ export default function BurudaniAdmin({ t }) {
     if (error) { flash(false, "✗ " + error.message); return; }
     flash(true, "✓ Mechi " + fresh.length + " zimeongezwa / added" + (good.length > fresh.length ? " (" + (good.length - fresh.length) + " zilikuwepo)" : "")); setBulk(""); load();
   }
+  async function showNow(r){
+    setBusy(true);
+    try {
+      const {data:owner,error:authError}=await supabase.rpc("is_admin");
+      if(authError||owner!==true)throw new Error("Owner verification failed");
+      const until=isShowing(r)?null:new Date(Date.now()+3*3600e3).toISOString();
+      const {data,error}=await supabase.from("entertainment_items").update({showing_until:until}).eq("id",r.id).select("id").maybeSingle();
+      if(error||!data)throw error||new Error("No row updated");
+      flash(true,until?"✓ LIVE SASA / On TV for up to 3 hours":"✓ Imesimamishwa / Stopped");load();
+    } catch(e){flash(false,"✗ "+e.message)} finally{setBusy(false)}
+  }
   async function toggle(r) {
-    const { error } = await supabase.from("entertainment_items").update({ active: !r.active }).eq("id", r.id);
+    const { error } = await supabase.from("entertainment_items").update({ active: !r.active, ...(r.showing_until?{showing_until:null}:{}) }).eq("id", r.id);
     if (error) flash(false, "✗ " + error.message); else load();
   }
   async function del(r) {
@@ -135,7 +147,7 @@ export default function BurudaniAdmin({ t }) {
   }
 
   // Matches filled in by the auto feed pile up fast: once they are over, they stay out of this list (customers never see them either).
-  const shown = rows.filter((r) => !(r.source_key && r.starts_at && new Date(r.starts_at).getTime() < Date.now() - 4 * 3600e3));
+  const shown = rows.filter((r) => !( !isShowing(r) && r.source_key && r.starts_at && new Date(r.starts_at).getTime() < Date.now() - 4 * 3600e3));
   const card = { background: t.cardBg, border: t.cardBorder, borderRadius: 16, padding: 14, marginBottom: 12, boxShadow: t.cardShadow };
   const h = { fontFamily: "sans-serif", fontSize: 11, fontWeight: 800, letterSpacing: 1.2, color: t.gold, margin: "0 0 10px" };
   const lab = { display: "block", fontFamily: "sans-serif", fontSize: 12, fontWeight: 800, color: t.dim, margin: "10px 0 4px" };
@@ -224,6 +236,7 @@ export default function BurudaniAdmin({ t }) {
             <div style={{ fontFamily: "sans-serif", fontSize: 11, color: t.dim2, margin: "2px 0 8px" }}>{r.source_key ? "📡 " : ""}{KINDS[r.kind]}{r.starts_at ? " · " + fmt(r.starts_at) : ""}{r.coming_soon ? " · 🔜 INAKUJA / COMING SOON" : ""}{r.active ? "" : " · 🙈 IMEFICHWA / HIDDEN"}</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <button onClick={() => { setF({ id: r.id, kind: r.kind, title: r.title, details: r.details || "", starts: toInput(r.starts_at), price_text: r.price_text || "", active: r.active, coming_soon: !!r.coming_soon }); window.scrollTo(0, 0); }} aria-label={"Hariri / Edit: " + r.title} style={btn(t.bg3, t.text)}>✏️ Hariri</button>
+              {r.kind==="sports"&&r.active&&!r.coming_soon&&<button disabled={busy} onClick={()=>showNow(r)} style={btn(isShowing(r)?"#B42318":t.bg3,isShowing(r)?"#fff":t.text)}>{isShowing(r)?"🔴 Stop showing":"📺 On TV now (3h)"}</button>}
               <button onClick={() => toggle(r)} aria-label={(r.active ? "Ficha / Hide: " : "Onyesha / Show: ") + r.title} style={btn(t.bg3, t.text)}>{r.active ? "🙈 Ficha" : "👁 Onyesha"}</button>
               <button onClick={() => del(r)} aria-label={"Futa / Delete: " + r.title} style={{ ...btn("transparent", t.rd), border: "1px solid " + t.border }}>🗑</button>
             </div>

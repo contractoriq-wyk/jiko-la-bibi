@@ -1,3 +1,4 @@
+import { isShowing } from "../lib/storefrontActions";
 // "Burudani" tab — DJ music, sports main events, kids' zone (PS / Xbox / trampoline).
 // Events and kids' items are edited in Msimamizi → Burudani. The DJ card plays the owner's station.
 import { useEffect, useState } from "react";
@@ -37,7 +38,7 @@ function DJCard({ sw }) {
   const openIt = () => { window.dispatchEvent(new CustomEvent("jlb-music", { detail: "card" })); setOpen(true); };
   useEffect(() => {
     let dead = false;
-    (async () => {
+    async function refresh() {
       try {
         const { supabase } = await import("../lib/supabase");
         if (!supabase) { setInfo({ ok: false }); return; }
@@ -45,8 +46,9 @@ function DJCard({ sw }) {
         if (dead) return;
         setInfo({ ok: !error && !!data && !!data.public_on && !!data.track && data.track.kind !== "spotify", title: data && data.track && data.track.title });
       } catch (e) { if (!dead) setInfo({ ok: false }); }
-    })();
-    return () => { dead = true; };
+    }
+    refresh(); const timer=setInterval(refresh,30000);
+    return () => { dead = true; clearInterval(timer); };
   }, []);
   return (
     <Card>
@@ -89,7 +91,7 @@ export default function BurudaniPage() {
   }, []);
 
   const now = Date.now();
-  const sports = (items || []).filter((i) => i.kind === "sports" && (!i.starts_at || new Date(i.starts_at).getTime() > now - 4 * 3600e3))
+  const sports = (items || []).filter((i) => i.kind === "sports" && (isShowing(i,now)||!i.starts_at || new Date(i.starts_at).getTime() > now - 4 * 3600e3))
     .sort((a, b) => (a.starts_at ? new Date(a.starts_at).getTime() : 9e15) - (b.starts_at ? new Date(b.starts_at).getTime() : 9e15));
   const kids = (items || []).filter((i) => i.kind === "kids");
   const other = (items || []).filter((i) => i.kind === "other" && (!i.starts_at || new Date(i.starts_at).getTime() > now - 4 * 3600e3));
@@ -97,7 +99,7 @@ export default function BurudaniPage() {
   const showAdults = cfg.dj || cfg.sports || cfg.other;
   const showKids = cfg.kids;
   const view = showAdults && showKids ? tab : showKids ? "kids" : "adults";
-  const live = (i) => i.starts_at && now >= new Date(i.starts_at).getTime() && now < new Date(i.starts_at).getTime() + 3 * 3600e3;
+  const live = (i) => isShowing(i,now);
   const render = (i, icon) => (
     <Card key={i.id}>
       {i.coming_soon && <span style={{ display: "inline-block", background: NAVY, color: GOLD, fontFamily: "sans-serif", fontWeight: 800, fontSize: 10, letterSpacing: "0.8px", padding: "3px 9px", borderRadius: 99, marginBottom: 8, border: "1px solid " + GOLD }}>🔜 {sw ? "INAKUJA HIVI KARIBUNI" : "COMING SOON"}</span>}
