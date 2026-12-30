@@ -162,17 +162,17 @@ export default function Kikasha({ t, fmt, dark, showFinancialReport=false, group
         const { error } = await supabase.from("bank_deposits").insert({ dep_date: rev.date, amount: Math.round(rev.amount), bank: rev.bank, depositor: rev.depositor, reference: rev.reference, note: rev.notes });
         if (error) { setMsg(["bad", "Haikuhifadhiwa: " + error.message]); return; }
       } else if (rev.type === "buying") {
-        for (const l of rev.purchases.filter((x) => x.amount > 0 || (x.qty > 0 && x.unit > 0))) await recordCost(l.cat, l.raw + (l.qty > 1 ? " x" + l.qty : "") + (l.unit ? " @" + l.unit : ""), Math.round(l.qty * l.unit) || l.amount, rev.date, "bulk");
-        for (const s2 of rev.spending.filter((x) => x.amount > 0)) await recordCost(s2.cat, s2.desc || s2.cat, s2.amount, rev.date, "daily");
+        for (const [i,l] of rev.purchases.filter((x) => x.amount > 0 || (x.qty > 0 && x.unit > 0)).entries()) await recordCost(l.cat, l.raw + (l.qty > 1 ? " x" + l.qty : "") + (l.unit ? " @" + l.unit : ""), Math.round(l.qty * l.unit) || l.amount, rev.date, "bulk", rev.from?`inbox:${rev.from}:purchase:${i}`:undefined);
+        for (const [i,s2] of rev.spending.filter((x) => x.amount > 0).entries()) await recordCost(s2.cat, s2.desc || s2.cat, s2.amount, rev.date, "daily",rev.from?`inbox:${rev.from}:expense:${i}`:undefined);
       } else {
         const good = rev.lines.filter((l) => l.itemId && l.qty > 0 && l.unit > 0);
-        for (const l of good) {
+        for (const [i,l] of good.entries()) {
           const it = items.find((x) => x.id === l.itemId);
-          await recordSale(it.ref, l.qty, l.svc || "pickup", rev.date, l.unit);
+          await recordSale(it.ref, l.qty, l.svc || "pickup", rev.date, l.unit,rev.from?`inbox:${rev.from}:sale:${i}`:undefined);
           const key = norm(l.raw);
           if (key && l.why !== "tap" && l.why !== "alias" && l.why !== "written" && supabase) supabase.from("inbox_aliases").upsert({ alias: key, item_id: l.itemId, updated_at: new Date().toISOString() }).then(() => {});
         }
-        for (const s of rev.spending.filter((x) => x.amount > 0)) await recordCost(s.cat, s.desc || s.cat, s.amount, rev.date, "daily");
+        for (const [i,s] of rev.spending.filter((x) => x.amount > 0).entries()) await recordCost(s.cat, s.desc || s.cat, s.amount, rev.date, "daily",rev.from?`inbox:${rev.from}:expense:${i}`:undefined);
         if (supabase && (rev.lipa > 0 || rev.mkononi > 0)) { const {error}=await supabase.from("day_pay_split").upsert({ biz_date: rev.date, lipa: Math.round(rev.lipa || 0), mkononi: Math.round(rev.mkononi || 0), updated_at: new Date().toISOString() }); if(error)throw error; }
       }
       if (rev.from) {const {error}=await supabase.from("sales_inbox").update({ status: "done" }).eq("id", rev.from);if(error){setMsg(["bad","Ombi limetumwa lakini hali ya Kikasha haijathibitishwa. Hakiki rekodi kabla ya kurudia / Submitted but inbox status unconfirmed. Verify records before retrying."]);setRev(null);load();return;}}
