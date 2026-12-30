@@ -14,6 +14,7 @@ import RewardsPage  from "./components/RewardsPage";
 import Reviews from "./components/Reviews";
 import { ServiceButtons, OrderAgain, Favorites } from "./components/Showcase";
 import OpenClockCard from "./components/OpenClockCard";
+import { defaultDesign, normalizeDesign, clockPlacement, designStyle, usePublishedDesign } from "./lib/storefrontDesign";
 import ItemModal    from "./components/ItemModal";
 import CartDrawer   from "./components/CartDrawer";
 import CheckoutModal from "./components/CheckoutModal";
@@ -101,36 +102,55 @@ function SignatureContacts() {
   </div>;
 }
 
-function HomePage({ goMenu, goFun, goWakala }) {
+function HomePage({ goMenu, goFun, goWakala, design }) {
   const funCfg = useFunCfg();
   const { lang } = useLang();
-  const sw = lang === "sw";
-  return (
-    <main className="sig-home">
-      <div className="sig-shell">
-        <SignatureStatus />
-        <FestivalDecor />
-        <div className="sig-hero-grid">
-          <div className="fd-hero sig-banner"><Hero compact /></div>
-          <div className="sig-welcome">
-            <img src="/food/fav-wali.webp" alt={sw ? "Sahani ya wali, nyama, maharage na mboga" : "Rice with beef, beans and greens"} />
-            <div className="sig-welcome-copy"><h1>{sw ? "Ladha ya" : "A taste of"} <em>{sw ? "nyumbani." : "home."}</em></h1><p>{sw ? "Wali, ugali, pilau na zaidi." : "Rice, ugali, pilau and more."}</p></div>
-            <div className="sig-welcome-clock"><OpenClockCard lang={lang} compact /></div>
-          </div>
-          <ServiceButtons goMenu={() => goMenu()} />
-          <SignatureContacts />
-        </div>
-        <Favorites onPick={goMenu} onMenu={() => goMenu()}>
-        {(funCfg.wakala || funCfg.tab) && <div className="sig-quick-services">
-          {funCfg.wakala && <button onClick={goWakala}><strong>Wakala <i className="ti ti-arrow-right" aria-hidden="true" /></strong><span>{sw ? "Huduma za fedha · Inakuja" : "Money services · Coming soon"}</span></button>}
-          {funCfg.tab && <button onClick={goFun}><strong>{sw ? "Burudani" : "Entertainment"} <i className="ti ti-arrow-right" aria-hidden="true" /></strong><span>TV · PlayStation · Wi-Fi</span></button>}
-        </div>}
-        </Favorites>
-        <TonightBanner go={goFun} />
-        <div className="sig-secondary"><OrderAgain /><Reviews /><ServiceBar /></div>
-      </div>
-    </main>
-  );
+  const sw = lang === "sw", d = normalizeDesign(design);
+  const visible = key => !d.hidden.includes(key);
+  const placement = clockPlacement(d);
+  const attached = visible("countdown") && placement !== "separate";
+  const clock = (compact) => <OpenClockCard lang={lang} compact={compact} />;
+  const quick = (key) => key==="fun" ? <button onClick={goFun}><strong>{sw ? "Burudani" : "Entertainment"} <i className="ti ti-arrow-right" aria-hidden="true" /></strong><span>TV · PlayStation · Wi-Fi</span></button> : <button onClick={goWakala}><strong>Wakala <i className="ti ti-arrow-right" aria-hidden="true" /></strong><span>{sw ? "Huduma za fedha · Inakuja" : "Money services · Coming soon"}</span></button>;
+  const blocks = {
+    banner: <div className="fd-hero sig-banner">{d.banner ? <img className="sf-custom-banner" src={d.banner} alt="Jiko La Bibi JJJ" onError={e=>{if(e.currentTarget.getAttribute("src")!=="/banner.jpg")e.currentTarget.src="/banner.jpg";}} /> : <Hero compact />}</div>,
+    showcase: <div className={"sig-welcome sf-welcome-"+(attached?placement:"plain")+" sf-size-"+d.clockSize}>
+      <img src="/food/fav-wali.webp" alt={sw ? "Sahani ya wali, nyama, maharage na mboga" : "Rice with beef, beans and greens"} />
+      <div className="sig-welcome-copy"><h1>{sw?d.headlineSw:d.headlineEn} <em>{sw?d.accentSw:d.accentEn}</em></h1><p>{sw?d.descriptionSw:d.descriptionEn}</p></div>
+      {attached && <div className="sig-welcome-clock">{clock(true)}</div>}
+    </div>,
+    countdown: placement==="separate" ? <div className={"sf-separate-clock sf-size-"+d.clockSize}>{clock(d.clockSize!=="large")}</div> : null,
+    order: <><ServiceButtons goMenu={() => goMenu()} pickupLabel={sw?d.orderSw:d.orderEn}/><SignatureContacts /></>,
+    entertainment: <>{funCfg.tab && <div className="sig-quick-services">{quick("fun")}</div>}<TonightBanner go={goFun} /></>,
+    favorites: <Favorites onPick={goMenu} onMenu={() => goMenu()}/>,
+    services: <>{funCfg.wakala && <div className="sig-quick-services">{quick("wakala")}</div>}<div className="sig-secondary"><OrderAgain /><Reviews /><ServiceBar /></div></>,
+  };
+  return <main className="sig-home"><div className="sig-shell">
+    <SignatureStatus /><FestivalDecor />
+    <div className="sf-ordered sig-hero-grid">{d.sections.filter(visible).map(key=>blocks[key] ? <section className={"sf-block sf-block-"+key} data-sf-section={key} key={key}>{blocks[key]}</section> : null)}</div>
+  </div></main>;
+}
+
+// Read-only preview of the actual storefront, not an approximate image. Draft is accepted
+// only from the embedding same-origin admin page, never persisted or published here.
+export function StorefrontPreview() {
+  const [design,setDesign]=useState(defaultDesign);
+  const {setLang}=useLang();
+  useEffect(()=>{
+    const receive=e=>{
+      if(window.parent===window||e.source!==window.parent||e.origin!==window.location.origin||e.data?.type!=="jiko-design-preview-v148")return;
+      setDesign(normalizeDesign(e.data.design));
+      setLang(e.data.lang==="en"?"en":"sw");
+    };
+    window.addEventListener("message",receive);
+    window.parent.postMessage({type:"jiko-design-ready-v148"},window.location.origin);
+    return()=>window.removeEventListener("message",receive);
+  },[setLang]);
+  const noop=()=>{};
+  return <div className="sig-store sig-store-home sf-preview-mode" style={designStyle(design)}><style>{GLOBAL_CSS}</style>
+    <div className="sf-preview-readonly" inert><Header page="home" go={noop} onCartClick={noop} onMenuClick={noop} design={design}/>
+    <HomePage goMenu={noop} goFun={noop} goWakala={noop} design={design}/><Footer/>
+    <BottomNav page="home" setPage={noop} onCartClick={noop} cartCount={0} design={design}/></div>
+  </div>;
 }
 
 function StaffBox() {
@@ -379,6 +399,7 @@ function InstallPrompt() {
 export default function App() {
   const { count } = useCart();
   const [page, setPage] = useState("home");
+  const design = usePublishedDesign(page !== "admin");
   const [menuTarget, setMenuTarget] = useState("");
   const [frameKey, setFrameKey] = useState(0);
   const autoHandled = React.useRef(false);
@@ -451,14 +472,14 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-    <div style={{ minHeight:"100vh", background:"#F9F3E8", paddingBottom: page==="admin" ? 0 : "70px" }} className={page==="admin" ? "" : "jlb-app-pad sig-store" + (page === "home" ? " sig-store-home" : "")}>
+    <div style={{ minHeight:"100vh", background:"#F9F3E8", paddingBottom: page==="admin" ? 0 : "70px", ...(page==="admin" ? {} : designStyle(design)) }} className={page==="admin" ? "" : "jlb-app-pad sig-store" + (page === "home" ? " sig-store-home" : "")}>
       <style>{GLOBAL_CSS}</style>
 
 
       {/* Staff screen (Msimamizi) has its own header — hide the customer header, cart and bottom bar there */}
-      {page!=="admin" && <Header page={page} go={navigate} onCartClick={() => setCartOpen(true)} onMenuClick={() => setDrawerOpen(true)} />}
+      {page!=="admin" && <Header page={page} go={navigate} onCartClick={() => setCartOpen(true)} onMenuClick={() => setDrawerOpen(true)} design={design} />}
 
-      {page==="home"   && <HomePage goMenu={openMenu} goFun={() => navigate("fun")} goWakala={() => navigate("wakala")} />}
+      {page==="home"   && <HomePage goMenu={openMenu} goFun={() => navigate("fun")} goWakala={() => navigate("wakala")} design={design} />}
       {page==="wakala" && <WakalaPage />}
       {page==="menu"   && <MenuPage target={menuTarget} frameKey={frameKey} />}
       {page==="fun" && <BurudaniPage />}
@@ -472,7 +493,7 @@ export default function App() {
       {page!=="admin" && <InstallPrompt/>}
       {page==="home" && !(cartOpen||checkoutOpen||configItem||drawerOpen) && <Mascot onTap={() => navigate("rewards")} />}
       {page!=="admin" && <MusicPill />}
-      {page!=="admin" && <BottomNav page={page} setPage={navigate} onCartClick={() => setCartOpen(true)} cartCount={count} />}
+      {page!=="admin" && <BottomNav page={page} setPage={navigate} onCartClick={() => setCartOpen(true)} cartCount={count} design={design} />}
 
       <MenuDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} go={p => { setDrawerOpen(false); navigate(p); }} />
       {configItem   && <ItemModal item={configItem} onClose={() => setConfigItem(null)} />}

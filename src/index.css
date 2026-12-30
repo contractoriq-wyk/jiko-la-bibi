@@ -224,3 +224,68 @@ body {
  .sig-order-actions,.sig-contacts{grid-column:1;grid-row:auto}
 }
 @media(prefers-reduced-motion:reduce){.sig-clock-track>div{transition:none}}
+
+/* V148 Storefront Freedom. Sections remain normal DOM order (keyboard and screen reader order). */
+.sf-ordered{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto!important;gap:12px!important;align-items:start}
+.sf-block{min-width:0;max-width:100%;grid-column:1;grid-row:auto!important}
+.sf-block:empty{display:none}
+.sf-block-banner{width:100%;max-width:960px;justify-self:center}
+.sf-custom-banner{display:block;width:100%;height:auto;max-height:500px;object-fit:contain;background:var(--sig-midnight)}
+.sf-block .sig-welcome{background:var(--sig-panel,#102743);border:1px solid var(--sig-line);grid-column:auto;grid-row:auto}
+.sf-block .sig-welcome-copy{overflow-wrap:anywhere}
+.sf-block .sf-welcome-plain{grid-template-columns:minmax(0,40%) minmax(0,1fr);grid-template-areas:"picture copy";grid-template-rows:auto;min-height:142px}
+.sf-block .sf-welcome-plain>img,.sf-block .sf-welcome-below>img{min-height:138px;max-height:300px}
+.sf-block .sf-welcome-below{grid-template-columns:minmax(0,40%) minmax(0,1fr);grid-template-areas:"picture copy" "clock clock";grid-template-rows:auto auto;min-height:0}
+.sf-block .sf-welcome-below>.sig-welcome-clock{padding:8px;display:block}
+.sf-block .sf-welcome-beside.sf-size-large{grid-template-columns:minmax(0,30%) minmax(0,1fr);grid-template-areas:"picture copy" "picture clock";grid-template-rows:auto auto}
+.sf-block .sf-welcome-beside.sf-size-compact>.sig-welcome-clock{max-width:250px;width:100%;justify-self:center}
+.sf-separate-clock{max-width:760px;margin:0 auto;width:100%}
+.sf-separate-clock.sf-size-compact{max-width:340px}
+.sf-separate-clock.sf-size-standard{max-width:540px}
+.sf-separate-clock .sig-clock{width:100%}
+.sf-block .sig-contacts{margin-top:3px}
+.sf-block .sig-secondary,.sf-block .sig-quick-services,.sf-block .sig-favorites{margin:0}
+.sf-block .sig-quick-services button,.sig-status,.sig-store .sig-delivery{background:var(--sig-panel,#102743);border-color:var(--sig-line)}
+.sig-store .sig-bottom .sf-nav-cart{color:var(--sig-gold);font-weight:800}
+.sig-store .sig-bottom .sf-nav-cart .sig-nav-icon{background:var(--sig-gold);color:var(--sig-navy)}
+.sig-store .sig-bottom .sf-nav-cart b{background:var(--sig-navy);color:#fff;border:1px solid var(--sig-gold)}
+.sig-store .sig-header{border-color:var(--sig-line)}
+.sf-preview-mode{min-height:100vh}
+.sf-preview-readonly{pointer-events:none}
+@container (min-width:600px){
+ .sf-block .sf-welcome-plain,.sf-block .sf-welcome-below{grid-template-columns:minmax(0,40%) minmax(0,1fr)}
+ .sf-block .sf-welcome-beside.sf-size-large{grid-template-columns:minmax(0,30%) minmax(0,25%) minmax(0,1fr);grid-template-areas:"picture copy clock";grid-template-rows:auto}
+}
+@media(max-width:360px){.sf-block .sig-welcome-copy{padding-inline:7px}.sig-bottom .sig-nav-icon{max-width:100%}}
+
+/* Msimamizi V148 designer, isolated from both the admin's existing theme and public CSS. */
+.sfd{--d-gold:#d4af37;--d-bg:#08182f;--d-card:#112848;--d-br:#354963;--d-text:#f9f5eb;--d-muted:#c6d4e0;background:var(--d-bg);border:1px solid var(--d-br);border-radius:16px;padding:14px;margin:12px 0;color:var(--d-text);font:13px/1.4 system-ui,sans-serif;min-width:0;max-width:100%;box-sizing:border-box}
+.sfd *{box-sizing:border-box}.sfd h2,.sfd h3,.sfd p{margin:0}.sfd h2{font:700 clamp(20px,5vw,28px)/1.2 Georgia,serif;color:var(--d-text)}.sfd h3{font-size:15px;margin:13px 0 6px;color:var(--d-text)}
+.sfd-head{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}.sfd-head p{color:var(--d-muted);font-size:11px;margin-top:4px}.sfd-badge{background:#3b3521;color:#f1d26b;border-radius:8px;padding:5px 9px;font-size:10px;font-weight:700}
+.sfd-toolbar,.sfd-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.sfd-toolbar .sfd-btn,.sfd-tools .sfd-btn{flex:1}.sfd-btn,.sfd-tabs button,.sfd-segment button{background:var(--d-card);color:var(--d-text);border:1px solid var(--d-br);border-radius:9px;min-height:44px;padding:6px 9px;font:700 11px/1.35 system-ui,sans-serif;cursor:pointer;overflow-wrap:anywhere}.sfd button:disabled,.sfd fieldset:disabled{opacity:.46;cursor:default}
+.sfd button:focus-visible,.sfd input:focus-visible,.sfd select:focus-visible{outline:2px solid var(--d-gold);outline-offset:2px}
+.sfd-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:14px 0 8px}.sfd-tabs button,.sfd-segment button{padding:5px;min-width:0}.sfd-tabs small,.sfd-segment small{display:block;font-size:10px;font-weight:500}.sfd [aria-pressed=true],.sfd .sfd-publish{background:var(--d-gold);color:#08182f;border-color:var(--d-gold)}
+.sfd-help{font-size:11px;color:var(--d-muted);margin:6px 0 10px!important;line-height:1.5}
+.sfd-fieldset{padding:0;margin:0;border:0;min-width:0}
+.sfd-row{display:flex;align-items:center;gap:7px;border:1px solid var(--d-br);background:var(--d-card);padding:6px;border-radius:10px;min-height:56px;margin-bottom:6px;min-width:0}
+.sfd-clock-row{border-color:var(--d-gold);background:#1a3450}.sfd-hidden{opacity:.64}.sfd-grip{cursor:grab;color:var(--d-muted);font-size:22px;display:grid;place-items:center;flex:none;width:20px;min-height:44px}.sfd-row-label{flex:1;min-width:0;overflow-wrap:anywhere}.sfd-row-label b{display:block;font-size:12px}.sfd-row-label small{display:block;color:var(--d-muted);font-size:10px;margin-top:2px}
+.sfd-row-controls{display:flex;gap:3px;flex:none}.sfd .sfd-icon{padding:0;width:39px;min-height:44px;flex:none;font-size:19px;background:#0b1e36}
+.sfd-inset{border:1px solid var(--d-br);border-radius:10px;padding:10px;margin:0 0 10px 12px;background:#10233e}.sfd-inset b{font-size:12px}.sfd-segment{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:7px 0}
+.sfd-inline-label{display:flex;justify-content:space-between;align-items:center;gap:7px;font-size:12px;margin:8px 0}.sfd select,.sfd input{background:#112848;color:var(--d-text);border:1px solid var(--d-br);border-radius:8px;padding:8px;min-height:44px;font:12px system-ui,sans-serif;max-width:100%}.sfd select{min-width:0}
+.sfd-mini-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:8px 0}.sfd-mini-nav>div{text-align:center;min-width:0;border:1px solid var(--d-br);border-radius:8px;padding:6px 1px;background:var(--d-card)}.sfd-mini-nav i{color:var(--d-gold);font-size:20px}.sfd-mini-nav small{display:block;font-size:9px;overflow-wrap:anywhere}
+.sfd-themes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.sfd-themes button{padding:8px;min-height:48px;background:var(--d-card);color:var(--d-text);border:1px solid var(--d-br);border-radius:9px;text-align:left;display:flex;align-items:center;gap:5px;flex-wrap:wrap}.sfd-themes button[aria-pressed=true]{outline:2px solid var(--d-gold);outline-offset:-2px;background:#1a3450;color:var(--d-text)}.sfd-themes span{width:17px;height:17px;border-radius:50%;border:1px solid #ffffff45;flex:none}.sfd-themes b{font-size:11px}
+.sfd-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}.sfd-inputs label{display:grid;gap:4px;color:var(--d-muted);font-size:11px;min-width:0}.sfd-inputs input{width:100%}
+.sfd-preview-controls{display:flex;flex-wrap:wrap;gap:8px}.sfd-preview-controls label{flex:1;display:grid;gap:4px;font-size:11px;min-width:125px}.sfd-frame-scroll{max-width:100%;overflow:auto;background:#172e46;border:1px solid var(--d-br);border-radius:10px}.sfd-frame-scroll iframe{display:block;border:0;max-width:none;background:#08182f;margin:0 auto}
+.sfd-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:15px}.sfd-actions .sfd-publish{grid-column:1/-1;font-size:14px;min-height:48px}
+.sfd-warning,.sfd-message{padding:10px;border-radius:9px;margin:8px 0!important;font-size:12px;overflow-wrap:anywhere}.sfd-warning{background:#542b23;color:#ffe0bd}.sfd-message{background:#133c33;color:#b6f5ce}
+@media(max-width:390px){.sfd{padding:9px}.sfd-row{gap:4px;padding:4px}.sfd-row-controls{gap:2px}.sfd .sfd-icon{width:34px}.sfd-grip{width:16px}.sfd-tabs button{font-size:10px}.sfd-tabs small{font-size:9px}}
+.sfd-grip{touch-action:none;user-select:none;-webkit-user-select:none}
+.sfd-dragging{outline:2px dashed var(--d-gold);outline-offset:-2px}
+.sf-size-compact .sig-clock{padding:6px}
+.sf-size-compact .sig-clock-digits strong{font-size:clamp(15px,11cqw,27px)}
+.sf-size-large .sig-clock-digits strong{font-size:clamp(17px,15cqw,38px)}
+/* Use full-width order text safely when the owner chooses a longer label. */
+.sf-block .sig-order-actions button{min-width:0;overflow-wrap:anywhere;text-align:center}
+/* Keep designer controls touch-friendly even inside Msimamizi's smaller global button style. */
+.sfd .sfd-btn,.sfd .sfd-tabs button,.sfd .sfd-segment button{min-height:44px}
+.sfd .sfd-publish{min-height:48px}
