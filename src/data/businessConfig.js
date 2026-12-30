@@ -27,7 +27,7 @@ export const business = {
   city: "Dar es Salaam",
   area: "Goba Njia Nne",
   // Optional: paste a Google Maps share link here once the profile is verified
-  mapsLink: "",
+  mapsLink: "https://maps.app.goo.gl/Gcf6zxWwnE4xxN5J6?g_st=ac",
 
   // --- Opening hours (shown in footer) ---
   // EDIT THESE to the real hours.
