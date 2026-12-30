@@ -7,8 +7,9 @@ export const SECTIONS = [
   ["countdown","Saa inayohesabu","Live countdown"],
   ["order","Agiza chakula","Order food"],
   ["entertainment","Burudani","Entertainment"],
+  ["services","Huduma na Wakala","Services and Wakala"],
   ["favorites","Vipendwa","Daily favorites"],
-  ["services","Huduma na maoni","Services and reviews"],
+  ["community","Agiza tena na maoni","Order again and reviews"],
 ];
 export const NAV_ITEMS = [
   {key:"home",icon:"ti-home",sw:"Nyumbani",en:"Home"},
@@ -48,7 +49,7 @@ export function bannerUrl(value) {
 export function normalizeDesign(input) {
   const x=input&&typeof input==="object"?input:{};
   return {
-    sections:order(x.sections,ids),
+    sections:order(JSON.stringify(x.sections)===JSON.stringify(["banner","showcase","countdown","order","entertainment","favorites","services"])?ids:x.sections,ids),
     hidden:[...new Set(Array.isArray(x.hidden)?x.hidden.filter(k=>ids.includes(k)):[])],
     nav:order(x.nav,navIds),clock:choice(x.clock,["beside","below","separate"],"beside"),
     clockSize:choice(x.clockSize,["compact","standard","large"],"standard"),
