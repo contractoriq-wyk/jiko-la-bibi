@@ -11,6 +11,7 @@ import Kikasha from "../components/Kikasha";
 import MusicDJ from "../components/MusicDJ";
 import BurudaniAdmin from "../components/BurudaniAdmin";
 import OpenClockCard, { OC_CSS } from "../components/OpenClockCard";
+import StorefrontDesigner from "../components/StorefrontDesigner";
 
 /* ═══ THEME SYSTEM ═══ */
 const LIGHT = {
@@ -60,7 +61,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-146a · 29 Dec 2026, Msimamizi final audit";
+const APP_VERSION = "V4.0-148 · 29 Dec 2026, Storefront Freedom Edition";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4292,6 +4293,7 @@ function StorefrontTab(){
   return (
     <div style={{padding:"1rem"}}>
       <ShieldBanner sw="Tovuti Yetu" en="Website storefront"/>
+      <StorefrontDesigner renderPhotoPicker={props=><PhotoPicker {...props} t={DARK}/>}/>
       <StorefrontControl145 favs={favs} offers={offers} error={err} onRefresh={load}/>
       <FestivalOfferCard/>
       <FestivalDecorCard/>
