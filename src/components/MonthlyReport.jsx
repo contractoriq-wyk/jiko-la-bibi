@@ -1,3 +1,4 @@
+import {saleCost,unitCostForSale,attachSaleCosts,FINANCE_FORMULA} from "../lib/financeIntegrity";
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "../lib/supabase";
 import { useAdmin } from "../admin/AdminContext";
@@ -15,13 +16,13 @@ async function pageMonth(table,field,a,b,stableId=true){
     if(stableId)q=q.order("id",{ascending:true});
     const {data,error}=await q.range(i,i+999);
     if(error||!Array.isArray(data))throw new Error("Imeshindwa kupakia / Could not load "+table);
-    rows.push(...data);if(data.length<1000)return rows;
+    rows.push(...data);if(data.length<1000)return table==="sales"?await attachSaleCosts(supabase,rows):rows;
   }
 }
 
 // Monthly report: sales, Lipa vs Mkononi, spending, and whether the cash that should be in the bank is there.
 export default function MonthlyReport({ t, fmt, groupCosts, groupLabels }) {
-  const { itemCosts, includeStaffCosts, synced } = useAdmin();
+  const { itemCosts, includeStaffCosts, synced, ledgerRevision } = useAdmin();
   const cur = darISO().slice(0, 7);
   const [ym, setYm] = useState(cur);
   const [data, setData] = useState(null);   // {sales, costs, split, deps}
@@ -48,7 +49,7 @@ export default function MonthlyReport({ t, fmt, groupCosts, groupLabels }) {
       } catch (e) { if (live) { setErr(String((e && e.message) || e)); setData(null); } }
     })();
     return () => { live = false; };
-  }, [ym]);  
+  }, [ym,ledgerRevision]);  
 
   const R = useMemo(() => {
     if (!data||!synced) return null;
@@ -61,14 +62,14 @@ export default function MonthlyReport({ t, fmt, groupCosts, groupLabels }) {
     const sales = sum("sales"), lipa = sum("lipa"), mkononi = sum("mkononi"), dep = sum("dep");
     const cost = (f) => data.costs.filter(f).reduce((a, c) => a + (Number(c.amount) || 0), 0);
     const costAll = cost(() => true), bulk = cost((c) => c.spending_type === "bulk"), daily = costAll - bulk;
-    const item=data.sales.reduce((a,r)=>a+Number(itemCosts[r.item_id]||0)*Number(r.quantity||0),0);
+    const item=data.sales.reduce((a,r)=>a+saleCost(r,itemCosts),0);
     const groups=groupCosts(data.costs,item,includeStaffCosts);
     const byCat = {};
     data.costs.filter(c=>includeStaffCosts||c.category!=="staff").forEach((c) => { const k = c.category || "other"; byCat[k] = (byCat[k] || 0) + (Number(c.amount) || 0); });
     const saleDays = Object.entries(days).filter(([, d]) => d.sales > 0);
     const noSplit = saleDays.filter(([, d]) => !d.hasSplit).length;
     const expected = mkononi - daily;           // cash taken minus what was paid out of the till for daily spending
-    return { days, sales, lipa, mkononi, dep, costAll, bulk, daily, groups, byCat, saleDays: saleDays.length, noSplit, expected, gap: expected - dep, profit: sales - groups.total };
+    return { days, sales, lipa, mkononi, dep, costAll, bulk, daily, groups, byCat, saleDays: saleDays.length, noSplit, expected, gap: expected - dep, profit: sales - groups.total,missing:data.sales.filter(r=>unitCostForSale(r,itemCosts)===null).length };
   }, [data,itemCosts,includeStaffCosts,synced,groupCosts]);
 
   const card = { background: t.cardBg, border: "1px solid " + t.border, borderRadius: 14, padding: 14, marginBottom: 12 };
@@ -83,8 +84,10 @@ export default function MonthlyReport({ t, fmt, groupCosts, groupLabels }) {
     "Lipa: " + fmt(R.lipa) + " · Mkononi: " + fmt(R.mkononi) + (R.noSplit ? " (siku " + R.noSplit + " hazina mgawanyo)" : ""),
     "Gharama / Costs: " + fmt(R.groups.total),
     ...Object.entries(groupLabels).map(([k,l])=>l+": "+(k==="staff"&&!includeStaffCosts?"Haijajumuishwa / Excluded":fmt(R.groups[k]))),
-    "Faida / Profit: " + fmt(R.profit),
-    "Faida = mauzo − gharama zilizorekodiwa − gharama za bidhaa zilizouzwa / Profit = sales minus included recorded and configured item costs.",
+    "Faida ya makadirio / Est. profit: " + (R.missing?"Incomplete costs":fmt(R.profit)),
+    FINANCE_FORMULA,
+    "Matumizi / Recorded spending: "+fmt(R.costAll),
+    "Salio / Recorded cash surplus: "+fmt(R.sales-R.costAll),
     "Benki: " + fmt(R.dep) + " · Inayotarajiwa: " + fmt(R.expected) + " · " + (R.gap > 0 ? "Bado haijawekwa " + fmt(R.gap) : R.gap < 0 ? "Imewekwa zaidi " + fmt(-R.gap) : "Inalingana ✓"),
   ].join("\n") : "";
   async function copy() { try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* manual */ } }
@@ -109,8 +112,11 @@ export default function MonthlyReport({ t, fmt, groupCosts, groupLabels }) {
         {R.noSplit > 0 && <div style={{ fontSize: 11.5, color: "#B54708", padding: "2px 0 6px" }}>⚠️ Siku {R.noSplit} (kati ya {R.saleDays}) hazina mgawanyo wa Lipa/Mkononi — zinaingia ukihifadhi ukurasa wa mauzo wenye jumla zote mbili. / {R.noSplit} of {R.saleDays} sale days have no Lipa/Mkononi split yet.</div>}
         {Object.entries(groupLabels).map(([k,l])=><div key={k}>{row(l+(k==="staff"?" · "+ym:""),k==="staff"&&!includeStaffCosts?"Haijajumuishwa / Excluded":fmt(R.groups[k]),false,k==="goods"?t.gold:k==="staff"?t.pu:t.bl)}</div>)}
         {row("Gharama / Costs", fmt(R.groups.total), true)}
-        {row("Faida / Profit", fmt(R.profit), true, R.profit >= 0 ? "#067647" : "#B42318")}
-        <p style={{fontSize:11,lineHeight:1.4,color:t.dim}}>Bidhaa = ununuzi + gharama za bidhaa zilizouzwa / Goods = purchases + configured item costs. {includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"}. Faida = mauzo − gharama zote zilizojumuishwa / Profit = sales minus all included costs.</p>
+        {row("Faida ya makadirio / Est. profit", R.missing?"— (missing cost)":fmt(R.profit), true, R.profit >= 0 ? "#067647" : "#B42318")}
+        {row("Ununuzi wa bidhaa / Inventory purchases",fmt(R.groups.purchases))}
+        {row("Matumizi / Recorded spending",fmt(R.costAll))}
+        {row("Salio / Recorded cash surplus",fmt(R.sales-R.costAll))}
+        <p style={{fontSize:11,lineHeight:1.4,color:t.dim}}>{FINANCE_FORMULA}</p>
         <div style={{ margin: "10px 0 2px", fontWeight: 800, fontSize: 13 }}>🏦 Pesa taslimu na benki / Cash vs bank</div>
         {row("Mkononi − malipo yasiyo ya jumla / Cash minus booked non-bulk payments", fmt(R.expected))}
         {row("Zilizowekwa benki / Deposited", fmt(R.dep))}
