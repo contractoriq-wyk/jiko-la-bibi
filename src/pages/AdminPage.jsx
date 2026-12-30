@@ -1,7 +1,9 @@
+import {financeTotals,costGroups as costGroups138,expenseGroup as costGroup138,isInventoryPurchase,saleCost,unitCostForSale,attachSaleCosts,FINANCE_FORMULA} from "../lib/financeIntegrity";
 import { shortName } from "../lib/namePrivacy";
 import { useState, useMemo, useEffect, useContext, createContext, useRef, Children, Fragment, Component } from "react";
 import { createPortal } from "react-dom";
 import { menu, sections } from "../data/menu";
+import ItemAvailability from "../components/ItemAvailability";
 import { business } from "../data/businessConfig";
 import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code-split, a dynamic import of the shared client breaks in production builds
 import { useAdmin } from "../admin/AdminContext";
@@ -62,7 +64,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-149 · Storefront & Purchase Freedom Edition";
+const APP_VERSION = "V4.0-149b · Freedom Integrity Edition";
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -463,13 +465,13 @@ function EditModal({type, record, onSave, onDelete, onClose}) {
   const [amount,setAmount]=useState(String(record.amount||0));
   const [cat,setCat]    = useState(record.category||"gas");
   const [spType,setSpType]=useState(record.spending_type||"daily");
-  const [confirm,setConfirm]=useState(false);
+  const [confirm,setConfirm]=useState(false),[saving,setSaving]=useState(false),[editError,setEditError]=useState("");
   const inp = {width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:10};
-  function doSave(){
-    if(isSale){const q=parseInt(qty)||1;const up=parseInt(price)||0;onSave(record.id,{quantity:q,unit_price:up,total_price:up*q,service_type:svc,sale_date:date});}
-    else onSave(record.id,{description:desc,amount:parseInt(amount)||0,category:cat,cost_date:date,spending_type:spType});
-    onClose();
-  }
+  async function doSave(){if(saving)return;setSaving(true);setEditError("");try{
+    if(isSale){const q=Number(qty),up=Number(price);await onSave(record.id,{quantity:q,unit_price:up,total_price:up*q,service_type:svc,sale_date:date});}
+    else await onSave(record.id,{description:desc,amount:Number(amount),category:cat,cost_date:date,spending_type:spType});onClose();
+  }catch(e){setEditError("Haijathibitishwa / Not confirmed: "+e.message);}finally{setSaving(false);}}
+  async function removeRecord(){if(saving)return;setSaving(true);setEditError("");try{await onDelete(record.id);onClose();}catch(e){setEditError("Haijathibitishwa / Not confirmed: "+e.message);}finally{setSaving(false);}}
   if(!isSale&&record.purchase_details)return <div data-modal-bd="1" style={{position:"fixed",inset:0,zIndex:1000,background:"#030b18dd",overflowY:"auto",padding:12}}><div style={{maxWidth:520,margin:"12px auto",background:t.bg2,padding:14,borderRadius:16}}><button onClick={onClose} style={{color:t.text,background:t.bg4,padding:10,borderRadius:8}}>✕ Funga / Close</button><PurchaseManager t={t} initialRecord={record} onClose={onClose}/></div></div>;
   return (
     <div data-modal-bd="1" style={{position:"fixed",inset:0,background:"rgba(3,11,24,0.88)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"0 0 16px"}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
@@ -518,13 +520,14 @@ function EditModal({type, record, onSave, onDelete, onClose}) {
         )}
         <label style={{display:"block",fontSize:"10px",fontFamily:"sans-serif",fontWeight:700,color:t.dim2,textTransform:"uppercase",marginBottom:5}}>Date / Tarehe</label>
         <input type="date" value={date} onChange={e=>setDate(e.target.value)} style={{...inp,marginBottom:14}}/>
-        <button onClick={doSave} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:10,padding:12,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:8}}>
+        {editError&&<p role="alert" style={{color:t.rd}}>{editError}</p>}
+        <button disabled={saving} onClick={doSave} style={{width:"100%",background:"linear-gradient(135deg,"+t.gold+",#8a6008)",color:t.onGold,border:"none",borderRadius:10,padding:12,fontFamily:"sans-serif",fontSize:14,fontWeight:700,cursor:"pointer",marginBottom:8}}>
           Save Changes / Hifadhi
         </button>
         {!confirm
           ?<button onClick={()=>setConfirm(true)} style={{width:"100%",background:t.rd+"14",color:t.rd,border:"1px solid "+t.rd+"44",borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>Delete / Futa</button>
           :<div style={{display:"flex",gap:8}}>
-            <button onClick={()=>{onDelete(record.id);onClose();}} style={{flex:1,background:t.rd,color:t.onRd,border:"none",borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>Confirm Delete</button>
+            <button disabled={saving} onClick={removeRecord} style={{flex:1,background:t.rd,color:t.onRd,border:"none",borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:12,fontWeight:700,cursor:"pointer"}}>Confirm Delete</button>
             <button onClick={()=>setConfirm(false)} style={{flex:1,background:t.bg4,color:t.dim,border:"none",borderRadius:10,padding:10,fontFamily:"sans-serif",fontSize:12,cursor:"pointer"}}>Cancel</button>
           </div>
         }
@@ -556,7 +559,7 @@ function CostRow({cost, onEdit, i}) {
       <div style={{flex:1}}>
         <span style={{fontFamily:"sans-serif",fontSize:"12px",fontWeight:700,color:t.text}}>{cost.description}</span>
         <span style={{fontFamily:"sans-serif",fontSize:"9px",color:t.dim2,marginLeft:5}}>{cost.cost_date} · {COST_CAT_LABEL[cost.category]||cost.category}</span>
-        <div style={{fontSize:10,color:t.dim2,overflowWrap:"anywhere"}}>{COST_GROUP_LABELS_138[costGroup138(cost.category)]}</div>
+        <div style={{fontSize:10,color:t.dim2,overflowWrap:"anywhere"}}>{isInventoryPurchase(cost)?"Ununuzi wa bidhaa / Inventory purchases":COST_GROUP_LABELS_138[costGroup138(cost.category)]}</div>
         {isBulk&&<span style={{fontFamily:"sans-serif",fontSize:"8px",fontWeight:700,color:t.bl,background:t.bl+"18",borderRadius:4,padding:"1px 5px",marginLeft:4}}>BULK</span>}
       </div>
       <span style={{fontFamily:"sans-serif",fontSize:"11px",fontWeight:700,color:t.rd}}>{fmt(cost.amount)}</span>
@@ -680,7 +683,7 @@ function PinGate({onAuth,check,onEmail}) {
 }
 
 /* ═══ DAILY WHATSAPP SUMMARY ═══ */
-function buildDailyReportText(daySales, gross, overhead, net, dateLabel, dayCosts, mix, item=0, staff=true) {
+function buildDailyReportText(daySales, gross, overhead, net, dateLabel, dayCosts, mix, item=0, staff=true, missing=0) {
   const dateStr = dateLabel || new Date().toLocaleDateString("sw-TZ", {day:"numeric", month:"long", year:"numeric", timeZone:BIZ_TZ});
   const itemMap = {};
   daySales.forEach(s => {
@@ -710,7 +713,9 @@ function buildDailyReportText(daySales, gross, overhead, net, dateLabel, dayCost
     "💸 Gharama / Costs: "+fmt(overhead+item),
     ...costText138(costGroups138(dayCosts,item,staff),staff),
     COST_GROUP_NOTE_138,
-    "📈 Faida / Profit: "+fmt(net),
+    "📈 Faida ya makadirio / Est. profit: "+(missing?"Incomplete costs ("+missing+")":fmt(net)),
+    "Matumizi / Recorded spending: "+fmt(costGroups138(dayCosts,item,staff).cashSpending),
+    "Salio / Recorded cash surplus: "+fmt(gross-costGroups138(dayCosts,item,staff).cashSpending),
     FINANCE_FORMULA, staff?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded",
     `🧾 Idadi ya Mauzo: ${daySales.length}`,
     ``,
@@ -852,7 +857,7 @@ function RunCostCard(){
       {!d?<p style={{fontFamily:"sans-serif",fontSize:12,color:t.dim2,margin:"8px 0"}}>{busy?"Inapakia… / Loading…":"Hakuna data / No data"}</p>:(<>
         {row("Mauzo / Sales",money(d.sales),t.gr,true)}
         <div style={{fontSize:11,color:t.text,fontWeight:800}}>Gharama zilizorekodiwa / Recorded cost basis</div>
-        <CostSplit138 groups={costGroups138(d.costRows,d.salesRows.reduce((a,r)=>a+Number(itemCosts[r.item_id]||0)*Number(r.quantity||0),0),includeStaffCosts)} staff={includeStaffCosts}/>
+        <CostSplit138 groups={costGroups138(d.costRows,d.salesRows.reduce((a,r)=>a+saleCost(r,itemCosts),0),includeStaffCosts)} staff={includeStaffCosts}/>
         <p style={{fontSize:10.5,color:t.dim,lineHeight:1.4}}>Makadirio ya kuendesha hapa chini ni tofauti: mgao wa kodi, bila gharama za bidhaa zilizowekwa, vifaa vinaonyeshwa tofauti. / The operating estimates below have a different basis: allocated lease, no configured item costs, and separate equipment.</p>
         {head("🍛 BIDHAA (CHAKULA NA VINYWAJI) / PRODUCT COST")}
         {row("🍛 Chakula (malighafi) / Food ingredients",money(g.food),t.text,false,true)}
@@ -1160,7 +1165,7 @@ function NeedsYouPanel({onGoTo}){
 function PulseCard(){
   const {t,presenterMode}=useT();
   const tint=a=>t.dim2.replace(/[\d.]+\)$/,Math.round(a*25)/100+")");
-  const {includeStaffCosts,itemCosts,synced}=useAdmin();
+  const {includeStaffCosts,itemCosts,synced,ledgerRevision}=useAdmin();
   const [days,setDays]=useState(14);
   const [raw,setRaw]=useState(null);   // {sales,costs} for the last 60 days, or "err"
   useEffect(()=>{
@@ -1169,12 +1174,12 @@ function PulseCard(){
       try{
         const {supabase}=await Promise.resolve(SUPA); if(!supabase){ if(alive) setRaw("err"); return; }
         const end=dateStrET(), start=hrAdd(end,-59).slice(0,7)+"-01";
-        const [sales,costs]=await Promise.all([pagedFinanceRows("sales","sale_date",start,end,"sale_date,item_id,total_price,item_name,quantity"),pagedFinanceRows("daily_costs","cost_date",start,end,"cost_date,amount,category,description")]);
+        const [sales,costs]=await Promise.all([pagedFinanceRows("sales","sale_date",start,end,"id,sale_date,item_id,total_price,item_name,quantity"),pagedFinanceRows("daily_costs","cost_date",start,end,"cost_date,amount,category,description")]);
         if(alive) setRaw({sales,costs});
       }catch{ if(alive) setRaw("err"); }
     })();
     return ()=>{ alive=false; };
-  },[]);
+  },[ledgerRevision]);
   const money=n=>presenterMode?"•••":Number(n||0).toLocaleString();
   const D=useMemo(()=>{
     if(!raw||raw==="err"||!synced) return null;
@@ -1189,8 +1194,8 @@ function PulseCard(){
     const inCur=x=>x.sale_date>=cur[0].d&&x.sale_date<=end;
     const itemMap={}; raw.sales.filter(inCur).forEach(x=>{ const k=String(x.item_name||"?"); const o=itemMap[k]||(itemMap[k]={n:k,rev:0,q:0}); o.rev+=Number(x.total_price)||0; o.q+=Number(x.quantity)||0; });
     const items=Object.values(itemMap).sort((a,b)=>b.rev-a.rev).slice(0,5);
-    const catMap={}; raw.costs.filter(keep).filter(x=>x.cost_date>=cur[0].d&&x.cost_date<=end).forEach(x=>{ const k=String(x.category||"other"); catMap[k]=(catMap[k]||0)+(Number(x.amount)||0); });
-    const groups=costGroups138(raw.costs.filter(x=>x.cost_date>=cur[0].d&&x.cost_date<=end),raw.sales.filter(inCur).reduce((a,r)=>a+Number(itemCosts[r.item_id]||0)*Number(r.quantity||0),0),includeStaffCosts);
+    const catMap={}; raw.costs.filter(keep).filter(x=>!isInventoryPurchase(x)).filter(x=>x.cost_date>=cur[0].d&&x.cost_date<=end).forEach(x=>{ const k=String(x.category||"other"); catMap[k]=(catMap[k]||0)+(Number(x.amount)||0); });
+    const groups=costGroups138(raw.costs.filter(x=>x.cost_date>=cur[0].d&&x.cost_date<=end),raw.sales.filter(inCur).reduce((a,r)=>a+saleCost(r,itemCosts),0),includeStaffCosts);
     if(groups.item!==0)catMap.item_costs=groups.item;
     const cats=Object.entries(catMap).sort((a,b)=>b[1]-a[1]).slice(0,5);
     // average sales per weekday over the 60 days, only counting days that had sales
@@ -1279,7 +1284,9 @@ function LeoMoneyHero({dark,presenterMode,synced,gross,net,overhead,itemCost,gro
     <div style={{fontSize:11,color:muted,marginBottom:10}}>{synced?count+" rekodi za mauzo / sales records":"Inasubiri takwimu / Waiting for data"}</div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
       {tile("Gharama / Costs",total,bad,"ti-wallet")}
-      {tile("Faida / Profit",net,net==null?muted:profitColor,"ti-chart-line")}
+      {tile("Faida ya makadirio / Est. profit",net,net==null?muted:profitColor,"ti-chart-line")}
+      {tile("Matumizi / Recorded spending",groups.cashSpending,bad,"ti-cash")}
+      {tile("Salio la makadirio / Recorded cash surplus",gross-groups.cashSpending,gold,"ti-coins")}
     </div>
     <div style={{fontSize:10.5,lineHeight:1.45,color:muted,marginTop:7}}>
       {FINANCE_FORMULA} ·
@@ -1311,7 +1318,7 @@ function leoRange146(mode,chosen,day=today()){
 }
 function LeoTab({onGoTo,flags=[]}) {
   const {t, dark, presenterMode} = useT();
-  const {todaySales,todayGross,todayNet,todayOverhead,todayItemCost,todayCosts,itemCosts,includeStaffCosts,synced,goals,updateSale,deleteSale,updateCost,deleteCost,customItems} = useAdmin();
+  const {todaySales,todayGross,todayItemCost,todayCosts,itemCosts,includeStaffCosts,synced,goals,updateSale,deleteSale,updateCost,deleteCost,customItems} = useAdmin();
   const [editRec,setEditRec]=useState(null);
   const [editType,setEditType]=useState("sale");
   const [reportMode,setReportMode]=useState("today");
@@ -1325,7 +1332,7 @@ function LeoTab({onGoTo,flags=[]}) {
       const {start,end,label} = getReportRange();
       const [rangeSales,rangeCosts]=await Promise.all([pagedFinanceRows("sales","sale_date",start,end),pagedFinanceRows("daily_costs","cost_date",start,end)]);
       const f=financeTotals(rangeSales,rangeCosts,itemCosts,includeStaffCosts);
-      setPreviewText(buildDailyReportText(rangeSales,f.gross,f.overhead,f.net,label,f.included,computeCatMix(rangeSales,f.included,customItems),f.item,includeStaffCosts));
+      setPreviewText(buildDailyReportText(rangeSales,f.gross,f.overhead,f.net,label,rangeCosts,computeCatMix(rangeSales,f.included,customItems),f.item,includeStaffCosts,f.missing));
     } catch {setPreviewText("Imeshindwa kupakia ripoti / Could not load complete report. Jaribu tena / Try again.");
     } finally { setWaSending(false); }
   }
@@ -1350,8 +1357,9 @@ function LeoTab({onGoTo,flags=[]}) {
   const selGross=selIsToday?todayGross:(selG&&selG.key===selKey?selG.val:null);
   const selGoal=selR.start===selR.end?goals.daily:(reportMode==="week"?goals.weekly:(reportMode==="month"?goals.monthly:0));
   const selShort=selIsToday?"Leo/Today":(reportMode==="yesterday"?"Jana/Yday":(reportMode==="week"?"Wiki/Week":(reportMode==="month"?"Mwezi/Month":selR.start.slice(5))));
-  const viewOverhead=includeStaffCosts?todayOverhead:todayCosts.filter(c=>c.category!=="staff").reduce((sum,c)=>sum+Number(c.amount||0),0);
-  const viewNet=includeStaffCosts?todayNet:(!Object.keys(itemCosts||{}).length&&viewOverhead===0?null:todayGross-(todayItemCost||0)-viewOverhead);
+  const todayFinancial=financeTotals(todaySales,todayCosts,itemCosts,includeStaffCosts);
+  const viewOverhead=todayFinancial.overhead;
+  const viewNet=todayFinancial.missing?null:todayFinancial.net;
   const h=Number(new Intl.DateTimeFormat("en-US",{timeZone:BIZ_TZ,hour:"numeric",hourCycle:"h23"}).format(new Date()));
   const alerts=[];
   if(synced&&todayGross===0&&h>9) alerts.push({c:t.rd,msg:"Hakuna mauzo bado leo. / No sales recorded yet today."});
@@ -1525,8 +1533,8 @@ function IngizaTab({mgr=false}) {
   const unit=item?((serve==="tot"&&item.tot>0)?item.tot:(prices[item.id]??item.price??item.sizes?.[0]?.price??0)):0;
   const saleValid=validDate&&!!item&&Number.isSafeInteger(qty)&&qty>0&&Number.isFinite(Number(unit))&&Number(unit)>0;
   const costValid=validDate&&/^\d{1,10}$/.test(amount)&&Number(amount)>0;
-  async function doSale(){if(!saleValid||saleBusy)return;setSaleBusy(true);setEntryNotice("");try{await recordSale(item,qty,svc,date,(serve==="tot"&&item.tot>0)?item.tot:undefined);setItem(null);setQty(1);setSaleOk(true);setEntryNotice("Ombi limetumwa; hakiki rekodi kabla ya kuingiza tena. / Submitted; verify the record before entering again.");setTimeout(()=>setSaleOk(false),2000);}catch{setEntryNotice("Uhifadhi haujathibitishwa; hakiki rekodi kabla ya kurudia. / Save unconfirmed; check records before retrying.");}finally{setSaleBusy(false);}}
-  async function doCost(){if(mgr||!costValid||costBusy)return;setCostBusy(true);setEntryNotice("");try{await recordCost(cat,desc,amount,date,costType);setAmount("");setDesc("");setCostOk(true);setEntryNotice("Ombi limetumwa; hakiki rekodi kabla ya kuingiza tena. / Submitted; verify the record before entering again.");setTimeout(()=>setCostOk(false),2000);}catch{setEntryNotice("Uhifadhi haujathibitishwa; hakiki rekodi kabla ya kurudia. / Save unconfirmed; check records before retrying.");}finally{setCostBusy(false);}}
+  async function doSale(){if(!saleValid||saleBusy)return;setSaleBusy(true);setEntryNotice("");try{await recordSale(item,qty,svc,date,(serve==="tot"&&item.tot>0)?item.tot:undefined);setItem(null);setQty(1);setSaleOk(true);setEntryNotice("Imehifadhiwa / Saved and confirmed.");setTimeout(()=>setSaleOk(false),2000);}catch{setEntryNotice("Uhifadhi haujathibitishwa; hakiki rekodi kabla ya kurudia. / Save unconfirmed; check records before retrying.");}finally{setSaleBusy(false);}}
+  async function doCost(){if(mgr||!costValid||costBusy)return;setCostBusy(true);setEntryNotice("");try{await recordCost(cat,desc,amount,date,costType);setAmount("");setDesc("");setCostOk(true);setEntryNotice("Imehifadhiwa / Saved and confirmed.");setTimeout(()=>setCostOk(false),2000);}catch{setEntryNotice("Uhifadhi haujathibitishwa; hakiki rekodi kabla ya kurudia. / Save unconfirmed; check records before retrying.");}finally{setCostBusy(false);}}
   return (
     <div style={{padding:"1rem"}}>
       {entryNotice&&<p role="status" style={{padding:10,background:t.bg3,borderRadius:9,fontSize:12,color:t.text,overflowWrap:"anywhere"}}>{entryNotice}</p>}
@@ -4475,12 +4483,13 @@ async function pagedFinanceRows(table,dateColumn,start,end,columns="*"){
     const {data,error}=await supabase.from(table).select(columns).gte(dateColumn,start).lte(dateColumn,end).order(dateColumn,{ascending:true}).order("id",{ascending:true}).range(offset,offset+999);
     if(error||!Array.isArray(data))throw new Error("Could not load complete records");
     rows.push(...data);
-    if(data.length<1000)return rows;
+    if(data.length<1000)return table==="sales"?await attachSaleCosts(supabase,rows):rows;
   }
 }
 function useFinanceRows(start,end,salesOnly=false){
+  const {ledgerRevision}=useAdmin();
   const [revision,setRevision]=useState(0), [state,setState]=useState(null);
-  const key=start+"|"+end+"|"+revision;
+  const key=start+"|"+end+"|"+revision+"|"+ledgerRevision;
   useEffect(()=>{
     let alive=true;
     (async()=>{try{
@@ -4493,27 +4502,15 @@ function useFinanceRows(start,end,salesOnly=false){
   return {sales:ready?state.sales:[],costs:ready?state.costs:[],ready,loading:state?.key!==key,error:state?.key===key&&state.error,reload:()=>setRevision(v=>v+1)};
 }
 // V138: one classification for the existing expense ledger. No ledger changes or payroll accrual.
-const COST_GROUP_LABELS_138={goods:"Gharama za bidhaa / Goods costs",staff:"Malipo ya wafanyakazi / Staff pay",operations:"Gharama za uendeshaji / Operating costs"};
-const COST_GROUP_NOTE_138="Bidhaa = ununuzi wa chakula/vinywaji + gharama za bidhaa zilizowekwa; nyingine ni uendeshaji. / Goods = recorded food/drink purchases + configured item costs; other categories are operations.";
-function costGroup138(category){
-  return category==="staff"?"staff":CG_FOOD.has(category)||CG_DRINK.has(category)?"goods":"operations";
-}
-function costGroups138(costs,item=0,includeStaff=true){
-  const g={goods:Number(item||0),staff:0,operations:0,purchases:0,item:Number(item||0)};
-  for(const c of costs||[]){
-    const k=costGroup138(c.category);
-    if(k==="staff"&&!includeStaff)continue;
-    const n=Number(c.amount||0); g[k]+=n;if(k==="goods")g.purchases+=n;
-  }
-  return {...g,total:g.goods+g.staff+g.operations};
-}
+const COST_GROUP_LABELS_138={goods:"Bidhaa zilizouzwa / Est. COGS",staff:"Malipo ya wafanyakazi / Staff pay",operations:"Gharama za uendeshaji / Operating costs"};
+const COST_GROUP_NOTE_138="Bidhaa = gharama za bidhaa zilizouzwa; ununuzi ni matumizi tofauti. / Goods = estimated cost of goods sold; inventory purchases are separate cash spending.";
 function costDailyRows138(sales,costs,itemCosts,includeStaff=true){
   const m=new Map();
   const row=d=>{if(!m.has(d))m.set(d,{d,s:0,sales:[],costs:[]});return m.get(d);};
   (sales||[]).forEach(r=>{if(r.sale_date){const x=row(r.sale_date);x.s+=Number(r.total_price||0);x.sales.push(r);}});
   (costs||[]).forEach(r=>{if(r.cost_date&&(includeStaff||r.category!=="staff"))row(r.cost_date).costs.push(r);});
   return [...m.values()].sort((a,b)=>a.d.localeCompare(b.d)).map(r=>{
-    const item=r.sales.reduce((a,x)=>a+Number(itemCosts[x.item_id]||0)*Number(x.quantity||0),0);
+    const item=r.sales.reduce((a,x)=>a+saleCost(x,itemCosts),0);
     const g=costGroups138(r.costs,item,includeStaff);
     return {d:r.d,s:r.s,...g,c:g.total,p:r.s-g.goods-g.operations,pFull:r.s-g.total,recorded:true};   // p = BEFORE staff pay, so an early salary day does not look like a loss; pFull keeps the all-in figure
   });
@@ -4529,7 +4526,7 @@ function CostSplit138({groups,staff=true,ready=true,ink,compact=false}){
   return <section aria-label="Gharama kwa makundi / Cost groups" style={{minWidth:0,marginTop:8,fontSize:11,color:ink?"#CBD5E1":t.dim,fontFamily:"system-ui,sans-serif"}}>
     {ready&&!compact&&!presenterMode&&groups.total>0&&["goods","staff","operations"].every(k=>groups[k]>=0)&&<div aria-hidden="true" style={{display:"flex",height:7,borderRadius:6,overflow:"hidden",marginBottom:6,background:ink?"#FFFFFF22":t.bg3}}>{Object.keys(colors).map(k=><div key={k} style={{width:groups[k]/groups.total*100+"%",background:colors[k]}}/>)}</div>}
     {Object.entries(COST_GROUP_LABELS_138).map(([k,l])=><div key={k} style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:6,padding:"4px 0",borderTop:"1px solid "+(ink?"#FFFFFF22":t.border)}}><span style={{minWidth:0,overflowWrap:"anywhere"}}><span style={{display:"inline-block",width:8,height:8,borderRadius:2,background:colors[k],marginRight:5}}/>{l}</span><b style={{textAlign:"right",minWidth:0,overflowWrap:"anywhere",color:colors[k]}}>{k==="staff"&&!staff?"Haijajumuishwa / Excluded":value(k)}</b></div>)}
-    {!compact&&<div style={{fontSize:10,lineHeight:1.4,marginTop:4}}>Ununuzi / Purchases: {value("purchases")} · Gharama za bidhaa zilizouzwa / Configured item costs: {value("item")}. {COST_GROUP_NOTE_138}</div>}
+    <div style={{fontSize:10,lineHeight:1.4,marginTop:4}}>Ununuzi / Purchases: {value("purchases")} · Gharama za bidhaa zilizouzwa / Configured item costs: {value("item")}. {COST_GROUP_NOTE_138}</div>
   </section>;
 }
 // Aggregate staff pay by ledger payment month. Range boundaries are explicit; never allocate pay to days.
@@ -4596,14 +4593,6 @@ function CostTimeline138({rows,staff=true,months=[],start,end,loading=false,erro
   </div>;
 }
 
-const FINANCE_FORMULA="Faida = mauzo − gharama zote zilizojumuishwa / Profit = sales − all included costs (recorded expenses + configured item costs).";
-function financeTotals(sales,costs,itemCosts,includeStaffCosts){
-  const included=costs.filter(c=>includeStaffCosts||c.category!=="staff");
-  const gross=sales.reduce((a,r)=>a+Number(r.total_price||0),0);
-  const overhead=included.reduce((a,r)=>a+Number(r.amount||0),0);
-  const item=sales.reduce((a,r)=>a+Number(itemCosts[r.item_id]||0)*Number(r.quantity||0),0);
-  return {gross,overhead,item,totalCost:overhead+item,net:gross-overhead-item,included,missing:sales.filter(r=>!Object.prototype.hasOwnProperty.call(itemCosts,r.item_id)).length};
-}
 // V139: one reconciled financial comparison. Full period Faida uses financeTotals,
 // while payroll is never included in the daily goods/operations chart.
 function priorPeriod139(start,end,asOf=today(),launch=BUSINESS_START_DATE){
@@ -4667,7 +4656,7 @@ function ProfitDrivers139({data,status="ok",onRetry,onQuestion}){
       <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:7}}>
         {[[data.previous,"Kabla / Previous",data.priorStart,data.priorEnd],[data.current,"Sasa / Current",data.start,data.end]].map(([x,l,a,b])=><div key={l} style={{background:t.bg4,border:"1px solid "+t.border,borderRadius:10,padding:8,minWidth:0}}>
           <div style={{fontSize:10,color:t.dim}}>{l}</div><div style={{fontSize:10,color:t.dim,overflowWrap:"anywhere"}}>{a} – {b}</div>
-          <div style={{fontSize:11,color:t.dim,marginTop:5}}>Faida / Profit</div><b style={{display:"block",fontSize:"clamp(13px,4vw,19px)",fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere",color:color(x.profit)}}>{x.records?fmt(x.profit):"—"}</b>
+          <div style={{fontSize:11,color:t.dim,marginTop:5}}>Faida ya makadirio / Est. profit</div><b style={{display:"block",fontSize:"clamp(13px,4vw,19px)",fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere",color:color(x.profit)}}>{x.records?fmt(x.profit):"—"}</b>
           <div style={{fontSize:10,color:t.dim,marginTop:4}}>{x.salesDays} siku za mauzo / sales days</div>
           <div style={{fontSize:10,color:t.dim}}>{x.costDays} siku za gharama / cost days</div>
         </div>)}
@@ -4699,12 +4688,12 @@ function ProfitDrivers139({data,status="ok",onRetry,onQuestion}){
 
 function ReportMoneyPanel({gross,totalCost,net,groups,count,missing,ready,loading,error,staff}){
   const {presenterMode}=useT();
-  const money=v=>ready?(presenterMode?"TZS •••":fmt(v)):"—";
+  const money=v=>ready&&v!=null?(presenterMode?"TZS •••":fmt(v)):"—";
   return <section aria-label="Muhtasari wa fedha / Financial report" style={{padding:14,marginBottom:10,borderRadius:17,background:"linear-gradient(135deg,#0B1F45,#101D30)",color:"#F5F7FA",border:"1px solid #D4AF3755",fontFamily:"system-ui,sans-serif"}}>
     <div style={{fontSize:12,color:"#F0D291",fontWeight:750}}>Ripoti / Reports</div>
     <div style={{fontSize:11,color:"#CBD5E1",margin:"3px 0 8px"}}>{loading?"Inapakia / Loading":error?"Imeshindwa kupakia / Load failed":count+" rekodi za mauzo / sales records"} · {staff?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"}</div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
-      {[["Mauzo / Sales",gross,"#F5D488"],["Gharama / Costs",totalCost,"#FDA4AF"],["Faida / Profit",net,net<0?"#FDA4AF":"#6EE7B7"]].map(([label,value,color],i)=><div key={label} style={{gridColumn:i===2?"1 / -1":undefined,minWidth:0,background:"#FFFFFF0C",border:"1px solid #FFFFFF22",borderRadius:10,padding:9}}><div style={{fontSize:11,color:"#CBD5E1",marginBottom:3}}>{label}</div><b style={{fontSize:i===2?"clamp(22px,6vw,28px)":"clamp(15px,4.3vw,21px)",color,overflowWrap:"anywhere",fontVariantNumeric:"tabular-nums"}}>{money(value)}</b></div>)}
+      {[["Mauzo / Sales",gross,"#F5D488"],["Gharama / Costs",totalCost,"#FDA4AF"],["Faida ya makadirio / Est. profit",missing?null:net,net<0?"#FDA4AF":"#6EE7B7"],["Matumizi / Recorded spending",groups.cashSpending,"#FDA4AF"],["Salio / Recorded cash surplus",gross-groups.cashSpending,"#7DD3FC"]].map(([label,value,color],i)=><div key={label} style={{gridColumn:i===2?"1 / -1":undefined,minWidth:0,background:"#FFFFFF0C",border:"1px solid #FFFFFF22",borderRadius:10,padding:9}}><div style={{fontSize:11,color:"#CBD5E1",marginBottom:3}}>{label}</div><b style={{fontSize:i===2?"clamp(22px,6vw,28px)":"clamp(15px,4.3vw,21px)",color,overflowWrap:"anywhere",fontVariantNumeric:"tabular-nums"}}>{money(value)}</b></div>)}
     </div>
     <CostSplit138 groups={groups} staff={staff} ready={ready} ink/>
     <p style={{fontSize:10.5,lineHeight:1.4,color:"#CBD5E1",margin:"8px 0 0"}}>{FINANCE_FORMULA}</p>
@@ -4733,6 +4722,11 @@ function GoalProgressPanel({goals,daily,weekly,monthly,ready,loading,error}){
   </Card>;
 }
 
+function LedgerAudit149a(){
+  const {t}=useT();const [rows,setRows]=useState(null),[err,setErr]=useState(""),[busy,setBusy]=useState(false);
+  async function load(){setBusy(true);setErr("");try{const {data,error}=await SUPA.supabase.from("ledger_audit_v149a").select("id,ledger,operation,changed_at,changed_by,old_row,new_row").order("id",{ascending:false}).limit(50);if(error)throw error;setRows(data||[]);}catch(e){setErr(e.message);}finally{setBusy(false);}}
+  return <Card style={{padding:12}}><button disabled={busy} onClick={()=>rows===null?load():setRows(null)} style={{width:"100%",background:t.bg4,color:t.text,border:"1px solid "+t.border,borderRadius:10,padding:10,fontWeight:700}}>{rows===null?"Historia ya rekodi / Ledger audit (latest 50)":"Ficha / Hide ledger audit"}</button>{err&&<p role="alert" style={{color:t.rd}}>{err}</p>}{rows!==null&&<><p style={{fontSize:11,color:t.dim}}>Tangu V149a / Since V149a SQL installation. Owner only.</p>{rows.map(r=><div key={r.id} style={{borderTop:"1px solid "+t.border,padding:"7px 0",fontSize:12,overflowWrap:"anywhere"}}><b>{r.ledger} · {r.operation} · {(r.new_row||r.old_row)?.item_name||(r.new_row||r.old_row)?.description||"—"}</b><div>{new Date(r.changed_at).toLocaleString("en-GB",{timeZone:BIZ_TZ})} EAT · {r.changed_by||"System / SQL"}</div><div>{r.old_row?fmt(r.old_row.total_price??r.old_row.amount):"—"} → {r.new_row?fmt(r.new_row.total_price??r.new_row.amount):"—"}</div></div>)}{rows.length===0&&<p>Hakuna mabadiliko / No changes yet.</p>}</>}</Card>;
+}
 function RipodiTab() {
   const {t} = useT();
   const {itemCosts,goals,updateSale,deleteSale,updateCost,deleteCost,includeStaffCosts,toggleIncludeStaffCosts,customItems,synced} = useAdmin();
@@ -4755,7 +4749,7 @@ function RipodiTab() {
   const {sales,loading,ready,error,reload}=fetched;
   const drivers=useProfitDrivers139({start,end,sales,costs:fetched.costs,itemCosts,staff:includeStaffCosts,ready:ready&&synced});
   const {gross,item:itemCostTotal,totalCost,net,included:costs,missing}=financeTotals(sales,fetched.costs,itemCosts,includeStaffCosts);
-  const groups=costGroups138(costs,itemCostTotal,includeStaffCosts);
+  const groups=costGroups138(fetched.costs,itemCostTotal,includeStaffCosts);
   const searchLower = search.trim().toLowerCase();
   const filteredSales = searchLower ? sales.filter(s=>(s.item_name||"").toLowerCase().includes(searchLower)) : sales;
   const filteredCosts = searchLower ? costs.filter(c=>((c.description||"")+" "+(c.category||"")).toLowerCase().includes(searchLower)) : costs;
@@ -4766,7 +4760,7 @@ function RipodiTab() {
   const inp={flex:1,minWidth:0,width:"100%",boxSizing:"border-box",padding:"7px 5px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"};
   function doFetch(){reload();}
   function sendWA(){
-    if(!ready||loading||error)return;const lines=["RIPOTI — "+start+(start!==end?" hadi "+end:""),"Mauzo / Sales: "+fmt(gross),"Gharama / Costs: "+fmt(totalCost),...costText138(groups,includeStaffCosts),COST_GROUP_NOTE_138,"Faida / Profit: "+fmt(net),FINANCE_FORMULA,(includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"),"Rekodi za mauzo / Sales records: "+sales.length].concat(catMixR.total>0?["","Chakula/Food: "+fmt(catMixR.m.food.rev),"Vinywaji/Beverages: "+fmt(catMixR.bev),"  Bila Pombe/Non-alc: "+fmt(catMixR.soft),"  Bia/Beer: "+fmt(catMixR.m.beer.rev),"  Pombe Kali/Spirits: "+fmt(catMixR.m.spirits.rev)]:[]).concat(["","Unyamwezini Jiko La Bibi JJJ"]).join("\n");
+    if(!ready||loading||error)return;const lines=["RIPOTI — "+start+(start!==end?" hadi "+end:""),"Mauzo / Sales: "+fmt(gross),"Gharama / Costs: "+fmt(totalCost),...costText138(groups,includeStaffCosts),COST_GROUP_NOTE_138,"Faida ya makadirio / Est. profit: "+(missing?"Incomplete costs / Gharama pungufu":fmt(net)),"Ununuzi / Inventory purchases: "+fmt(groups.purchases),"Matumizi / Recorded spending: "+fmt(groups.cashSpending),"Salio / Recorded cash surplus: "+fmt(gross-groups.cashSpending),FINANCE_FORMULA,(includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"),"Rekodi za mauzo / Sales records: "+sales.length].concat(catMixR.total>0?["","Chakula/Food: "+fmt(catMixR.m.food.rev),"Vinywaji/Beverages: "+fmt(catMixR.bev),"  Bila Pombe/Non-alc: "+fmt(catMixR.soft),"  Bia/Beer: "+fmt(catMixR.m.beer.rev),"  Pombe Kali/Spirits: "+fmt(catMixR.m.spirits.rev)]:[]).concat(["","Unyamwezini Jiko La Bibi JJJ"]).join("\n");
     window.open("https://wa.me/?text="+encodeURIComponent(lines),"_blank");
   }
   function printZReport(){
@@ -4794,7 +4788,9 @@ function RipodiTab() {
       <div class="totals">
         <div><div class="label">Mauzo / Sales</div><div class="val" style="color:#B8860B">${fmt(gross)}</div></div>
         <div><div class="label">Gharama / Costs</div><div class="val" style="color:#C62828">${fmt(totalCost)}</div></div>
-        <div><div class="label">Faida / Profit</div><div class="val" style="color:${net>=0?'#1B7A20':'#C62828'}">${fmt(net)}</div></div>
+        <div><div class="label">Faida ya makadirio / Est. profit</div><div class="val" style="color:${net>=0?'#1B7A20':'#C62828'}">${missing?"Incomplete costs":fmt(net)}</div></div>
+        <div><div class="label">Matumizi / Recorded spending</div><div class="val">${fmt(groups.cashSpending)}</div></div>
+        <div><div class="label">Salio / Recorded cash surplus</div><div class="val">${fmt(gross-groups.cashSpending)}</div></div>
         <div><div class="label">Rekodi / Records</div><div class="val">${sales.length}</div></div>
       </div>
       <p>${FINANCE_FORMULA} · ${includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"} · ${costText138(groups,includeStaffCosts).join(" · ")}<br/>${COST_GROUP_NOTE_138}</p>
@@ -4828,6 +4824,7 @@ function RipodiTab() {
         </button>
       </Card>
       <ReportMoneyPanel gross={gross} totalCost={totalCost} net={net} groups={groups} count={sales.length} missing={missing} ready={ready} loading={loading} error={error} staff={includeStaffCosts}/>
+      <LedgerAudit149a/>
       {ready&&<>
         <ProfitDrivers139 data={drivers.data} status={drivers.status} onRetry={drivers.retry}/>
         <ReportDailyChart sales={sales} costs={costs} itemCosts={itemCosts} t={t} start={start} end={end} staff={includeStaffCosts}/>
@@ -4849,7 +4846,7 @@ function RipodiTab() {
         </Card>}
         {filteredCosts.length>0&&<Card fold={"rp-costs"} foldDef={false} style={{padding:"1rem"}}>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Gharama / Expenses ({filteredCosts.length}{search?" ya "+costs.length:""}) — Tap ✏️ to edit</p>
-          {Object.entries(COST_GROUP_LABELS_138).map(([k,l])=>{const list=filteredCosts.filter(c=>costGroup138(c.category)===k);return <section key={k} style={{marginTop:10,minWidth:0}}><div style={{display:"flex",justifyContent:"space-between",gap:6,flexWrap:"wrap",fontSize:11,fontWeight:800,color:k==="goods"?t.gold:k==="staff"?t.pu:t.bl}}><span>{l}</span><span>{k==="staff"&&!includeStaffCosts?"Haijajumuishwa / Excluded":fmt(list.reduce((n,c)=>n+Number(c.amount||0),0))}</span></div>{list.slice(0,15).map((c,i)=><CostRow key={c.id||i} cost={c} onEdit={r=>{setEditRec(r);setEditType("cost");}} i={i}/>)}{list.length>15&&<p style={{fontSize:10,color:t.dim}}>Rekodi 15 za kwanza / First 15 records</p>}</section>})}
+          {Object.entries(COST_GROUP_LABELS_138).map(([k,l])=>{const list=filteredCosts.filter(c=>costGroup138(c.category)===k);return <section key={k} style={{marginTop:10,minWidth:0}}><div style={{display:"flex",justifyContent:"space-between",gap:6,flexWrap:"wrap",fontSize:11,fontWeight:800,color:k==="goods"?t.gold:k==="staff"?t.pu:t.bl}}><span>{k==="goods"?"Ununuzi wa bidhaa / Inventory purchases":l}</span><span>{k==="staff"&&!includeStaffCosts?"Haijajumuishwa / Excluded":fmt(list.reduce((n,c)=>n+Number(c.amount||0),0))}</span></div>{list.slice(0,15).map((c,i)=><CostRow key={c.id||i} cost={c} onEdit={r=>{setEditRec(r);setEditType("cost");}} i={i}/>)}{list.length>15&&<p style={{fontSize:10,color:t.dim}}>Rekodi 15 za kwanza / First 15 records</p>}</section>})}
 
         </Card>}
         {search && filteredSales.length===0 && filteredCosts.length===0 && <Card style={{padding:"1.5rem",textAlign:"center"}}>
@@ -5105,8 +5102,8 @@ function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,inclu
     if(!start||!end||start>end) return {days:[],heat:[],opening:0,best:null,worst:null,records:0};
     const from=start>hrAdd(end,-119)?start:hrAdd(end,-119);
     const by={}, row=d=>by[d]||(by[d]={d,s:0,c:0,records:0,goods:0,staff:0,operations:0,purchases:0,item:0});
-    sales.forEach(x=>{if(x.sale_date>=start&&x.sale_date<=end){const r=row(x.sale_date);r.s+=Number(x.total_price)||0;const v=Number(itemCosts[x.item_id]||0)*Number(x.quantity||0);r.c+=v;r.goods+=v;r.item+=v;r.records++;}});
-    costs.forEach(x=>{if(x.cost_date>=start&&x.cost_date<=end){const r=row(x.cost_date);const v=Number(x.amount)||0,k=costGroup138(x.category);r.c+=v;r[k]+=v;if(k==="goods")r.purchases+=v;r.records++;}});
+    sales.forEach(x=>{if(x.sale_date>=start&&x.sale_date<=end){const r=row(x.sale_date);r.s+=Number(x.total_price)||0;const v=saleCost(x,itemCosts);r.c+=v;r.goods+=v;r.item+=v;r.records++;}});
+    costs.forEach(x=>{if(x.cost_date>=start&&x.cost_date<=end){const r=row(x.cost_date);const v=Number(x.amount)||0,k=costGroup138(x.category);if(k==="goods")r.purchases+=v;else if(k!=="staff"||includeStaffCosts){r.c+=v;r[k]+=v;}r.records++;}});
     const rows=Object.values(by);
     const opening=rows.filter(r=>r.d<from).reduce((sum,r)=>sum+r.s-r.c,0);
     let run=opening;
@@ -5161,9 +5158,10 @@ function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,inclu
   const ticks=Array.from(new Set([max,(max+min)/2,min,0])).sort((a,b)=>b-a).filter((v,i,a)=>v===0||a.filter(q=>q===0).every(q=>Math.abs(Y(v)-Y(q))>11));
   const labelColor=dark?"#9EB1C9":"#526581";
   const lineColor=dark?"#F4D48A":"#9A6D17";
-  const split=costGroups138(costs,sales.reduce((a,r)=>a+Number(itemCosts[r.item_id]||0)*Number(r.quantity||0),0),includeStaffCosts);
+  const split=costGroups138(costs,sales.reduce((a,r)=>a+saleCost(r,itemCosts),0),includeStaffCosts);
+  const unknownCost=sales.filter(r=>unitCostForSale(r,itemCosts)===null).length;
   const dateRow=r=><><div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,marginTop:8}}>
-    {[["Mauzo / Sales",r.s,t.gold],["Bidhaa + uendeshaji / Goods + operations",r.goods+r.operations,t.rd],["Faida / Profit",r.balance,r.balance<0?t.rd:t.gr]].map(([l,v,c])=><div key={l} style={{minWidth:0,background:t.bg4,padding:"8px 5px",borderRadius:9}}><span style={{fontSize:10,color:t.dim,display:"block",lineHeight:1.3}}>{l}</span><b style={{fontSize:12.5,color:c,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere"}}>{money(v)}</b></div>)}
+    {[["Mauzo / Sales",r.s,t.gold],["Bidhaa + uendeshaji / Goods + operations",r.goods+r.operations,t.rd],["Faida ya makadirio / Est. profit",r.balance,r.balance<0?t.rd:t.gr]].map(([l,v,c])=><div key={l} style={{minWidth:0,background:t.bg4,padding:"8px 5px",borderRadius:9}}><span style={{fontSize:10,color:t.dim,display:"block",lineHeight:1.3}}>{l}</span><b style={{fontSize:12.5,color:c,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere"}}>{money(v)}</b></div>)}
   </div><div style={{display:"grid",gap:4,fontSize:11,color:t.dim,marginTop:6}}><span>{COST_GROUP_LABELS_138.goods}: <b>{money(r.goods)}</b></span><span>{COST_GROUP_LABELS_138.operations}: <b>{money(r.operations)}</b></span><span>{includeStaffCosts?"Faida inajumuisha malipo yaliyorekodiwa; tazama malipo kwa mwezi. / Profit includes recorded staff pay; see monthly pay.":"Faida bila malipo ya wafanyakazi / Profit excludes staff pay."}</span></div></>;
   return <div style={{fontFamily:"system-ui,sans-serif",minWidth:0}}>
     <section aria-label="Hali ya biashara / Business snapshot" style={{background:"radial-gradient(ellipse at right top,#294263 0%,transparent 55%),linear-gradient(145deg,#0B1F45,#0A1629 78%)",border:"1px solid #C9A34A45",borderRadius:21,padding:16,marginBottom:12,color:ink,boxShadow:dark?"0 12px 32px #0005":"0 10px 24px #0B1F4526"}}>
@@ -5172,12 +5170,14 @@ function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,inclu
         <i className="ti ti-chart-donut-3" aria-hidden="true" style={{fontSize:30,color:gold,flexShrink:0}}/>
       </div>
       <p style={{fontSize:11.5,color:muted,margin:"0 0 14px",lineHeight:1.45}}>{start} – {end} · {includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"}</p>
-      <div style={{fontSize:12,color:muted,fontWeight:650}}>Faida / Profit</div>
+      <div style={{fontSize:12,color:muted,fontWeight:650}}>Faida ya makadirio / Est. profit</div>
       <div style={{fontSize:"clamp(25px,8vw,43px)",fontWeight:850,lineHeight:1.18,color:net<0?bad:good,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere",margin:"4px 0 12px"}}>{loading||!hasRecords?"—":money(net)}</div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
         {[["Mauzo / Sales",gross,gold],["Gharama / Costs",spend,bad]].map(([label,value,color])=><div key={label} style={{minWidth:0,border:"1px solid #ffffff22",borderRadius:12,padding:11,background:"#ffffff0e"}}><div style={{fontSize:11,color:muted,marginBottom:5}}>{label}</div><b style={{fontSize:"clamp(15px,4.6vw,23px)",color,fontWeight:800,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere"}}>{loading||!hasRecords?"—":money(value)}</b></div>)}
       </div>
       <CostSplit138 groups={split} staff={includeStaffCosts} ready={!loading&&hasRecords} ink/>
+      {!loading&&hasRecords&&<p style={{color:muted,fontSize:12}}>Matumizi / Recorded spending: <b>{money(split.cashSpending)}</b> · Salio / Recorded cash surplus: <b>{money(gross-split.cashSpending)}</b></p>}
+      {unknownCost>0&&<p role="status" style={{color:gold,fontSize:12}}>{unknownCost} sales records lack unit costs; estimated profit may be overstated.</p>}
       <div style={{fontSize:11.5,color:muted,lineHeight:1.45,marginTop:10}}>{!loading&&<span style={{display:"block",fontWeight:700,marginBottom:4}}>{sales.length} rekodi za mauzo / Sales records</span>}{FINANCE_FORMULA}</div>
       <div style={{borderTop:"1px solid #ffffff24",marginTop:14,paddingTop:12}}>
         <div style={{fontSize:12,fontWeight:750,color:muted,textAlign:"center"}}>Asilimia ya faida / Recorded margin</div>
@@ -5245,12 +5245,12 @@ function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,inclu
       <p style={sub}>Hadi wiki 12 za mwisho ndani ya kipindi. / Up to 12 most recent weeks inside selected period.</p>
       <div style={{display:"flex",gap:6,marginBottom:10}} role="group" aria-label="Aina ya kalenda / Calendar mode">
         <button type="button" style={pill(heatMode==="sales")} aria-pressed={heatMode==="sales"} onClick={()=>setHeatMode("sales")}>Mauzo / Sales</button>
-        <button type="button" style={pill(heatMode==="balance")} aria-pressed={heatMode==="balance"} onClick={()=>setHeatMode("balance")}>Faida / Profit</button>
+        <button type="button" style={pill(heatMode==="balance")} aria-pressed={heatMode==="balance"} onClick={()=>setHeatMode("balance")}>Faida ya makadirio / Est. profit</button>
       </div>
       {loading?<p style={sub}>Inapakia / Loading</p>:<>
         <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4,alignItems:"center"}}>
           {["Jtt","Jnn","Jtn","Alh","Iju","Jmo","Jpi"].map((d,i)=><span key={d} title={["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]} style={{fontSize:10,color:t.dim2,textAlign:"center",fontWeight:700}}>{d}</span>)}
-          {D.heat.flatMap(w=>w.cells.map((r,i)=>r?<button key={r.d} type="button" aria-label={dt(r.d)+(r.records?(heatMode==="sales"?", Mauzo / Sales ":", Faida / Profit ")+money(heatMode==="sales"?r.s:r.balance):", Hakuna rekodi / No records")} aria-pressed={r.d===picked} onClick={()=>setPicked(r.d)} style={{position:"relative",minWidth:0,height:43,minHeight:40,padding:0,borderRadius:7,background:heatColor(r),border:r.d===picked?"2px solid "+t.bl:"1px solid "+t.border,cursor:"pointer",color:t.text,fontSize:11,fontWeight:r.d===picked?850:650}}><span style={{display:"inline-block",padding:"2px 3px",borderRadius:4,background:r.records?t.bg2:"transparent"}}>{r.d.slice(8)}</span></button>:<span key={w.w+"-"+i} aria-hidden="true"/>))}
+          {D.heat.flatMap(w=>w.cells.map((r,i)=>r?<button key={r.d} type="button" aria-label={dt(r.d)+(r.records?(heatMode==="sales"?", Mauzo / Sales ":", Faida ya makadirio / Est. profit ")+money(heatMode==="sales"?r.s:r.balance):", Hakuna rekodi / No records")} aria-pressed={r.d===picked} onClick={()=>setPicked(r.d)} style={{position:"relative",minWidth:0,height:43,minHeight:40,padding:0,borderRadius:7,background:heatColor(r),border:r.d===picked?"2px solid "+t.bl:"1px solid "+t.border,cursor:"pointer",color:t.text,fontSize:11,fontWeight:r.d===picked?850:650}}><span style={{display:"inline-block",padding:"2px 3px",borderRadius:4,background:r.records?t.bg2:"transparent"}}>{r.d.slice(8)}</span></button>:<span key={w.w+"-"+i} aria-hidden="true"/>))}
         </div>
         <div style={{display:"flex",flexWrap:"wrap",gap:"5px 10px",alignItems:"center",fontSize:10.5,color:t.dim,margin:"11px 0"}}>
           <span><i style={{background:t.bg3,border:"1px solid "+t.border,display:"inline-block",width:10,height:10,borderRadius:3,marginRight:4}}/>Hakuna rekodi / No records</span>
@@ -5409,7 +5409,7 @@ function forecast141(sales,costs,itemCosts,staff,asOf=today()){
   const last=summary(hrAdd(asOf,-7),w.yesterday),prev=summary(hrAdd(asOf,-14),hrAdd(asOf,-8));
   const costDays=new Set(C.filter(r=>r.category!=="staff"&&r.cost_date>=w.recentStart).map(r=>r.cost_date)).size;
   const relevant=S.filter(r=>r.sale_date>=w.recentStart||r.sale_date>=w.start);
-  const costUnknown=relevant.filter(r=>!Object.prototype.hasOwnProperty.call(itemCosts,r.item_id)||itemCosts[r.item_id]===null||String(itemCosts[r.item_id]).trim()===""||!Number.isFinite(Number(itemCosts[r.item_id]))||Number(itemCosts[r.item_id])<0).length;
+  const costUnknown=relevant.filter(r=>unitCostForSale(r,itemCosts)===null).length;
   const validNumber=n=>n!==null&&n!==undefined&&String(n).trim()!==""&&Number.isFinite(Number(n));
   const invalid=S.some(r=>!validNumber(r.total_price)||!validNumber(r.quantity))||C.some(r=>(staff||r.category!=="staff")&&!validNumber(r.amount));
   const salesReady=!invalid&&w.recentStart>=BUSINESS_START_DATE&&recent.salesDays>=7&&recent.sales>0;
@@ -5476,7 +5476,7 @@ function Forecast141({data,status="ok",onRetry}){
     </div>}
     <p style={sub}>Msingi / Baseline: {d.recentStart} – {d.yesterday}; {d.recent.salesDays}/28 siku zenye mauzo / recorded sales days; {d.costDays}/28 siku zenye gharama zisizo za wafanyakazi / non-staff expense days; {d.costUnknown} rekodi bila gharama halali ya bidhaa / records without valid item cost. Siku bila rekodi ni 0 kwenye wastani; hakiki kama rekodi zimekamilika. / Unrecorded calendar days count as zero in averages; verify completeness.</p>
     {!d.staffKnown&&<p style={sub}>Hakuna msingi wa malipo ya mwezi uliopita / No reliable prior-month payroll baseline. Faida imefichwa / Profit estimate withheld.</p>}
-    <p style={sub}>{FINANCE_FORMULA} Makadirio hutumia gharama za sasa; manunuzi makubwa yanaweza kubadili matokeo. / Uses current configured costs; large purchases may change the outcome.</p>
+    <p style={sub}>{FINANCE_FORMULA} Mauzo mapya yana gharama zilizohifadhiwa; mauzo ya zamani ni makadirio. / New sales use captured costs; older sales are estimates.</p>
   </section>;
 }
 function ForecastCurrent141(){
@@ -5512,8 +5512,8 @@ function AkiliTab() {
   const {sales:s30,costs:c30,loading}=period;
   const drivers=useProfitDrivers139({start:rangeStart,end:rangeEnd,sales:s30,costs:c30,itemCosts,staff:includeStaffCosts,ready:period.ready&&synced});
   const gross=s30.reduce((s,r)=>s+Number(r.total_price||0),0);
-  const itemCost30=s30.reduce((sum,r)=>sum+Number(itemCosts[r.item_id]||0)*Number(r.quantity||0),0);
-  const costsFull30=c30.reduce((s,c)=>s+Number(c.amount||0),0)+itemCost30;
+  const itemCost30=s30.reduce((sum,r)=>sum+saleCost(r,itemCosts),0);
+  const costsFull30=costGroups138(c30,itemCost30,true).total;
   const staffCostsForToggle30 = c30.filter(c=>c.category==="staff").reduce((s,c)=>s+Number(c.amount||0),0);
   // "costs" respects the global Na/Bila Wafanyakazi toggle — drives Faida/Margin/Health/Insights view-wide
   const costs = includeStaffCosts ? costsFull30 : (costsFull30 - staffCostsForToggle30);
@@ -5560,7 +5560,7 @@ function AkiliTab() {
   const itemsView=itemStats.filter(i=>{const c=itemCls[i.id]||"food";return topFilter==="all"||topFilter===c;});
   // Wiki Hii vs Wiki Iliyopita — like-for-like (same weekdays), Saturday-start
   const wkCmp=useMemo(()=>computeWeekCmp(allSales,customItems),[allSales,customItems]);
-  useEffect(()=>{ const d=new Date(today()+"T12:00:00"); d.setDate(d.getDate()-16); fetchRange(dateStrET(d),today()); },[]);
+  useEffect(()=>{ const d=new Date(today()+"T12:00:00"); d.setDate(d.getDate()-16); fetchRange(dateStrET(d),today()).catch(()=>{}); },[]);
   const svcMap=useMemo(()=>{const m={pickup:0,delivery:0,dinein:0};s30.forEach(s=>{m[s.service_type]=(m[s.service_type]||0)+s.total_price;});return m;},[s30]);
   const CATEGORY_LABELS = {
     gas:"Gas/Gesi", utilities:"Umeme-Maji/Utilities", staff:"Staff/Wafanyakazi", ingredients:"Ingredients/Malighafi",
@@ -5571,7 +5571,7 @@ function AkiliTab() {
   const costMap=useMemo(()=>{
     const staffNameSet = new Set((staff||[]).map(s=>s.name));
     const m={};
-    c30.filter(c=>includeStaffCosts||c.category!=="staff").forEach(c=>{
+    c30.filter(c=>!isInventoryPurchase(c)&&(includeStaffCosts||c.category!=="staff")).forEach(c=>{
       let label;
       if(c.category==="staff" && c.description && staffNameSet.has(c.description.trim())){
         // Staff costs: keep grouping by the individual staff member's name — this is
@@ -5780,7 +5780,7 @@ function AkiliTab() {
       `📅 ${rangeStart} hadi ${rangeEnd} (${rangeLabel})`,
       ``,
       `💰 Mapato Ghafi: ${fmt(gross)}`,
-      `📈 Faida / Profit: ${fmt(net)}`,
+      `📈 Faida ya makadirio / Est. profit: ${fmt(net)}`,
       ...costText138(grouped138,includeStaffCosts),COST_GROUP_NOTE_138,
       includeStaffCosts?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded",
       `🎯 Margin: ${margin}%`,
@@ -6289,7 +6289,7 @@ function AkiliTab() {
       </Card>
       <StaffCostToggle includeStaffCosts={includeStaffCosts} onToggle={toggleIncludeStaffCosts}/>
       {period.error&&<Card><p style={{color:t.rd}}>Imeshindwa kupakia rekodi / Could not load complete records.</p><button onClick={period.reload}>Jaribu tena / Retry</button></Card>}
-      <AkiliHero sales={s30} itemCosts={itemCosts} costs={includeStaffCosts?c30:c30.filter(c=>c.category!=="staff")} start={rangeStart} end={rangeEnd} gross={gross} spend={costs} net={net} margin={margin} includeStaffCosts={includeStaffCosts} loading={loading} drivers={drivers}/>
+      <AkiliHero sales={s30} itemCosts={itemCosts} costs={c30} start={rangeStart} end={rangeEnd} gross={gross} spend={costs} net={net} margin={margin} includeStaffCosts={includeStaffCosts} loading={loading} drivers={drivers}/>
       <ForecastCurrent141/>
       <ProductIntelligence140 data={products} ready={period.ready&&synced} loading={loading} error={period.error} start={rangeStart} end={rangeEnd}/>
       {/* ═══ DIRA YA BIASHARA / BUSINESS COMPASS — bold, always visible, never masked ═══ */}
@@ -6839,7 +6839,7 @@ function InventoryIntelligencePanel(){
     if(!Number.isSafeInteger(n)||n<0)return;
     setBusy(true);setNotice("");
     try{
-      await (edit.kind==="qty"?setStockQty(edit.id,n):setCost(edit.id,n));
+      if(await (edit.kind==="qty"?setStockQty(edit.id,n):setCost(edit.id,n))===false)throw new Error("Save not confirmed");
       setEdit(null);setNotice("Ombi la kuhifadhi limetumwa; hakiki baada ya kupakia upya. / Save requested; verify after reloading.");
     }catch{setNotice("Imeshindwa kuhifadhi / Save failed");}
     finally{setBusy(false);}
@@ -6925,7 +6925,7 @@ function InventoryIntelligencePanel(){
     </Card>
     {history.ready&&data.hasHistory&&<Card style={{padding:12}}>
       <h3 style={{fontSize:15,fontWeight:850,color:t.text,margin:"0 0 5px"}}>Chakula na vinywaji / Food & drink economics</h3>
-      <p style={{fontSize:11,color:t.dim,margin:"0 0 9px",lineHeight:1.4}}>Mauzo − gharama za bidhaa; kabla ya gharama za siku. / Sales less item costs, before daily expenses. Eligible sold items only; not Faida / Profit.</p>
+      <p style={{fontSize:11,color:t.dim,margin:"0 0 9px",lineHeight:1.4}}>Mauzo − gharama za bidhaa; kabla ya gharama za siku. / Sales less item costs, before daily expenses. Eligible sold items only; not Faida ya makadirio / Est. profit.</p>
       {groups.map(g=><div key={g.label} style={{borderTop:"1px solid "+t.border,padding:"9px 0"}}>
         <div style={{display:"flex",justifyContent:"space-between",gap:8,fontSize:12,fontWeight:800,color:t.text}}><span>{g.label}</span><span style={{color:g.contribution<0?t.rd:t.gr,overflowWrap:"anywhere",textAlign:"right"}}>{g.known?money(g.contribution):"—"}</span></div>
         <div style={{fontSize:10.5,color:t.dim,marginTop:4}}>{g.known} / {g.total} bidhaa zilizouzwa / sold items eligible{g.revenue>0&&!presenterMode?" · "+(g.contribution/g.revenue*100).toFixed(1)+"%":""}</div>
@@ -6938,6 +6938,7 @@ const COST_LABEL_135={gas:"Gesi / Gas",utilities:"Umeme na maji / Utilities",sta
 function costBreakdown135(costs,itemCostTotal){
   const groups=new Map(); let daily=0,bulk=0;
   for(const c of costs){
+    if(isInventoryPurchase(c))continue;
     const value=Number(c.amount||0);if(!Number.isFinite(value))continue;
     const label=COST_LABEL_135[c.category]||"Nyingine / Other";
     groups.set(label,(groups.get(label)||0)+value);
@@ -6967,7 +6968,7 @@ function CostIntelligencePanel({costs,itemCostTotal,missing,staff}){
         {d.rows.length>5&&<button type="button" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded} style={{width:"100%",minHeight:42,border:"1px solid "+t.border,borderRadius:9,background:t.bg4,color:t.text,fontSize:12,fontWeight:700}}>{expanded?"Fupisha / Show fewer":"Onyesha zote / Show all ("+d.rows.length+")"}</button>}
       </div>}
       {missing>0&&<p style={{fontSize:11,color:t.gold,lineHeight:1.45,marginBottom:0}}>{missing} rekodi za mauzo hazina gharama iliyowekwa. / Sales records missing configured unit cost.</p>}
-      <p style={{fontSize:10.5,color:t.dim,lineHeight:1.45,margin:"8px 0 0"}}>Kagua gharama kubwa na rekodi pungufu; si ushahidi wa wizi au upotevu. / Review the largest costs and missing records; not proof of theft or waste. Item costs use current settings, not historical purchase prices.</p>
+      <p style={{fontSize:10.5,color:t.dim,lineHeight:1.45,margin:"8px 0 0"}}>Kagua gharama kubwa na rekodi pungufu; si ushahidi wa wizi au upotevu. / Review the largest costs and missing records; not proof of theft or waste. New sales retain configured costs at entry; older sales use current settings. Missing costs may overstate profit.</p>
     </section>
   </Card>;
 }
@@ -7071,6 +7072,10 @@ function MenuTab() {
   }
   return (
     <div style={{padding:"10px clamp(10px,3vw,20px) 24px",maxWidth:1000,margin:"0 auto"}}>
+      <ItemAvailability t={t} stock={stock}
+        rows={[...menu.map(m=>{const it=withEdit(m,menuEdits);return {id:m.id,sw:it.name.sw,en:it.name.en||"",em:it.emoji,hidden:!!menuEdits[m.id]?.hidden,canHide:true};}),
+          ...customItems.map(c=>({id:c.id,sw:c.sw,en:c.en||"",em:c.em||"🍽️",hidden:false,canHide:false}))]}
+        setSold={(id,v)=>(!!stock[id]!==v?toggleStock(id):null)} setHidden={(id,v)=>editMenuItem(id,{hidden:v})}/>
       <InventoryIntelligencePanel/>
       {(()=>{ const miss=missingPhotoList(menuEdits,customItems); return (
         <Fold id="mnphotos" title={miss.length?"📷 PICHA ZINAZOKOSEKANA / MISSING PHOTOS":"📷 PICHA ZA MENYU / MENU PHOTOS"} badge={miss.length} def={false} style={{marginBottom:12}}>
@@ -7110,7 +7115,7 @@ function MenuTab() {
                 <div style={{flex:1,minWidth:0}}><div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.name.sw}</div>{oos&&<span style={{fontFamily:"sans-serif",fontSize:10,color:t.rd,fontWeight:700}}>IMEISHA</span>}</div>
                 {ed===item.id?<div style={{display:"flex",gap:4}}>
                   <input type="number" value={val} onChange={e=>setVal(e.target.value)} autoFocus style={{width:72,padding:"4px 6px",borderRadius:6,border:"2px solid "+t.gold,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"}}/>
-                  <button onClick={()=>{overridePrice(item.id,parseInt(val));setEd(null);}} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:6,padding:"4px 9px",fontSize:12,cursor:"pointer",fontWeight:700}}>OK</button>
+                  <button onClick={async()=>{if(await overridePrice(item.id,Number(val)))setEd(null);}} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:6,padding:"4px 9px",fontSize:12,cursor:"pointer",fontWeight:700}}>OK</button>
                   <button onClick={()=>setEd(null)} style={{background:t.bg4,color:t.dim2,border:"none",borderRadius:6,padding:"4px 7px",fontSize:12,cursor:"pointer"}}>✕</button>
                 </div>:<button onClick={()=>{setEd(item.id);setVal(String(cur));}} style={{background:t.gold+"18",border:"1px solid "+t.gold+"44",borderRadius:6,padding:"3px 9px",fontFamily:"sans-serif",fontSize:11,fontWeight:700,color:prices[item.id]!==undefined?t.gr:t.gold,cursor:"pointer"}}>{fmt(cur)}</button>}
                 <button onClick={()=>toggleStock(item.id)} style={{background:oos?t.rd+"20":t.gr+"15",color:oos?t.rd:t.gr,border:"1px solid "+(oos?t.rd:t.gr)+"44",borderRadius:6,padding:"3px 7px",fontSize:10,fontWeight:700,cursor:"pointer",fontFamily:"sans-serif",flexShrink:0}}>{oos?"IMEISHA":"IPO"}</button>
@@ -7119,7 +7124,7 @@ function MenuTab() {
                 <span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>Cost/unit:</span>
                 {ced===item.id?<div style={{display:"flex",gap:4}}>
                   <input type="number" value={cv} onChange={e=>setCv(e.target.value)} autoFocus placeholder="0" style={{width:62,padding:"2px 6px",borderRadius:4,border:"1px solid "+t.gold,background:t.inputBg,fontFamily:"sans-serif",fontSize:11,color:t.inputColor,outline:"none"}}/>
-                  <button onClick={()=>{setCost(item.id,parseInt(cv));setCed(null);}} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:4,padding:"2px 7px",fontSize:11,cursor:"pointer",fontWeight:700}}>OK</button>
+                  <button onClick={async()=>{if(await setCost(item.id,Number(cv)))setCed(null);}} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:4,padding:"2px 7px",fontSize:11,cursor:"pointer",fontWeight:700}}>OK</button>
                 </div>:<button onClick={()=>{setCed(item.id);setCv(String(cost||""));}} style={{background:"none",border:"none",fontFamily:"sans-serif",fontSize:10,color:cost?t.gr:t.dim2,cursor:"pointer",padding:0}}>{cost?fmt(cost):"Set cost"}</button>}
               </div>
               <div style={{display:"flex",alignItems:"center",gap:6,paddingLeft:26,marginTop:3}}>
@@ -8529,13 +8534,13 @@ const ADV_QUICK=[
 // Numbers only — no customer phones, no staff names or salaries ever leave the app.
 function buildAdvisorContext(allSales,allCosts,staff,customItems,itemCosts,includeStaffCosts,menuEdits={},stock={},stockQty={}){
   try{
-    const sales=(allSales||[]).filter(r=>r&&r.sale_date), costs=(allCosts||[]).filter(r=>r&&r.cost_date&&(includeStaffCosts||r.category!=="staff"));
+    const sales=(allSales||[]).filter(r=>r&&r.sale_date), costs=(allCosts||[]).filter(r=>r&&r.cost_date);
     const td=today();
     const dayAdd=(s,n)=>{const d=new Date(s+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
     const from28=dayAdd(td,-27), from14=dayAdd(td,-13), from7=dayAdd(td,-6);
     const S=sales.filter(r=>r.sale_date>=from28&&r.sale_date<=td);
     const rev=r=>Number(r.total_price||0);
-    const itemCost=r=>Number(itemCosts[r.item_id]||0)*Number(r.quantity||0);
+    const itemCost=r=>saleCost(r,itemCosts);
     const sum=a=>a.reduce((x,r)=>x+rev(r),0);
     const last7=sum(S.filter(r=>r.sale_date>=from7)), prev7=sum(S.filter(r=>r.sale_date>=from14&&r.sale_date<from7)), last28=sum(S);
     const byDay={}; S.forEach(r=>{byDay[r.sale_date]=(byDay[r.sale_date]||0)+rev(r);});
@@ -8553,14 +8558,14 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems,itemCosts,inclu
     cc.item_costs=totals.item;
     const from60=dayAdd(td,-59); const d60={rev:{},cost:{}};
     sales.forEach(r=>{ if(r.sale_date>=from60&&r.sale_date<=td) d60.rev[r.sale_date]=(d60.rev[r.sale_date]||0)+rev(r); d60.cost[r.sale_date]=(d60.cost[r.sale_date]||0)+itemCost(r); });
-    costs.forEach(r=>{ if(r.cost_date>=from60&&r.cost_date<=td) d60.cost[r.cost_date]=(d60.cost[r.cost_date]||0)+(Number(r.amount)||0); });
+    costs.filter(r=>!isInventoryPurchase(r)&&(includeStaffCosts||r.category!=="staff")).forEach(r=>{ if(r.cost_date>=from60&&r.cost_date<=td) d60.cost[r.cost_date]=(d60.cost[r.cost_date]||0)+(Number(r.amount)||0); });
     const sortR=o=>Object.fromEntries(Object.entries(o).sort());
     const daily60={rev:sortR(d60.rev),cost:sortR(d60.cost)};
     const weekly={}; const monthly={};
     sales.forEach(r=>{ const d=new Date(r.sale_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); weekly[wk]=(weekly[wk]||0)+rev(r); const mo=r.sale_date.slice(0,7); monthly[mo]=(monthly[mo]||0)+rev(r); });
     const weeklyC={}; const monthlyC={};
     sales.forEach(r=>{ const d=new Date(r.sale_date+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+1)%7); const wk=d.toISOString().slice(0,10), mo=r.sale_date.slice(0,7); weeklyC[wk]=(weeklyC[wk]||0)+itemCost(r); monthlyC[mo]=(monthlyC[mo]||0)+itemCost(r); });
-    costs.forEach(r=>{ const d=new Date(r.cost_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); const a=Number(r.amount)||0; weeklyC[wk]=(weeklyC[wk]||0)+a; const mo=r.cost_date.slice(0,7); monthlyC[mo]=(monthlyC[mo]||0)+a; });
+    costs.filter(r=>!isInventoryPurchase(r)&&(includeStaffCosts||r.category!=="staff")).forEach(r=>{ const d=new Date(r.cost_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); const a=Number(r.amount)||0; weeklyC[wk]=(weeklyC[wk]||0)+a; const mo=r.cost_date.slice(0,7); monthlyC[mo]=(monthlyC[mo]||0)+a; });
     const allItems={}; sales.forEach(r=>{ const n=r.item_name||r.item_id||"?"; const o=allItems[n]||(allItems[n]={name:n,qty:0,revenue:0}); o.qty+=Number(r.quantity)||0; o.revenue+=rev(r); });
     const topAll=Object.values(allItems).sort((a,b)=>b.revenue-a.revenue).slice(0,10).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)}));
     const lastK=(o,n)=>Object.fromEntries(Object.keys(o).sort().slice(-n).map(k=>[k,Math.round(o[k])]));
@@ -8578,7 +8583,7 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems,itemCosts,inclu
       serviceMixRevenueLast28:Object.fromEntries(Object.entries(mix).map(([k,v])=>[k,Math.round(v)])),
       costsLast28ByCategory:Object.fromEntries(Object.entries(cc).map(([k,v])=>[k,Math.round(v)])),
       costsLast28Total:costTotal, roughProfitLast28:totals.net,
-      profitDefinition:FINANCE_FORMULA, staffCostsIncluded:includeStaffCosts, missingItemCostRecords28:totals.missing, dailyExpensesLast28:totals.overhead, itemCostsLast28:totals.item, daysWithDailyExpensesLast28:new Set(C.map(r=>r.cost_date)).size,
+      profitDefinition:FINANCE_FORMULA, inventoryPurchasesLast28:totals.purchases, recordedSpendingLast28:totals.cashSpending, legacySalesCostRecords28:totals.legacy, staffCostsIncluded:includeStaffCosts, missingItemCostRecords28:totals.missing, dailyExpensesLast28:totals.overhead, itemCostsLast28:totals.item, daysWithDailyExpensesLast28:new Set(C.map(r=>r.cost_date)).size,
       activeStaffCount:(staff||[]).filter(s=>s.active!==false).length, customMenuItems:(customItems||[]).length,
     };
   }catch(e){ return null; }
@@ -8696,9 +8701,9 @@ function AdvisorDecisionPanel({ctx,state,staffIncluded,onRefresh,onQuestion}){
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:5,flexWrap:"wrap"}}><div style={{fontSize:12,fontWeight:800,color:"#F6D487"}}>Siku 28 / Last 28 days</div><button onClick={onRefresh} style={{...btn,color:"#E2E8F0",background:"#FFFFFF0D",border:"1px solid #FFFFFF40"}}>Sasisha / Refresh</button></div>
       <p style={{fontSize:10.5,color:"#CBD5E1",margin:"3px 0 9px"}}>{staffIncluded?"Na wafanyakazi / Staff included":"Bila wafanyakazi / Staff excluded"} · {ctx.dataCoverage.daysWithSalesLast28} siku za mauzo / sales days</p>
       <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:7}}>
-        {[["Faida / Profit",net,net<0?"#FDA4AF":"#6EE7B7"],["Mauzo / Sales",R.last28Days,"#F6D487"],["Gharama / Costs",costs,"#FDA4AF"]].map(([l,v,c],i)=><div key={l} style={{gridColumn:i===0?"1 / -1":undefined,minWidth:0,padding:9,borderRadius:10,background:"#FFFFFF0D",border:"1px solid #FFFFFF20"}}><div style={{fontSize:11,color:"#CBD5E1"}}>{l}</div><div style={{fontSize:i===0?"clamp(24px,6vw,32px)":"clamp(14px,4vw,21px)",fontWeight:850,color:c,overflowWrap:"anywhere",fontVariantNumeric:"tabular-nums",lineHeight:1.25,marginTop:2}}>{hasRecords?fmtN(v):noAmount}</div>{i===0&&<div style={{fontSize:10.5,color:"#CBD5E1",marginTop:2}}>{margin===null?"Asilimia haipatikani / Margin unavailable":"Asilimia ya faida / Profit margin: "+margin+"%"}</div>}</div>)}
+        {[["Faida ya makadirio / Est. profit",net,net<0?"#FDA4AF":"#6EE7B7"],["Mauzo / Sales",R.last28Days,"#F6D487"],["Gharama / Costs",costs,"#FDA4AF"]].map(([l,v,c],i)=><div key={l} style={{gridColumn:i===0?"1 / -1":undefined,minWidth:0,padding:9,borderRadius:10,background:"#FFFFFF0D",border:"1px solid #FFFFFF20"}}><div style={{fontSize:11,color:"#CBD5E1"}}>{l}</div><div style={{fontSize:i===0?"clamp(24px,6vw,32px)":"clamp(14px,4vw,21px)",fontWeight:850,color:c,overflowWrap:"anywhere",fontVariantNumeric:"tabular-nums",lineHeight:1.25,marginTop:2}}>{hasRecords?fmtN(v):noAmount}</div>{i===0&&<div style={{fontSize:10.5,color:"#CBD5E1",marginTop:2}}>{margin===null?"Asilimia haipatikani / Margin unavailable":"Asilimia ya faida / Profit margin: "+margin+"%"}</div>}</div>)}
       </div>
-      <div style={{fontSize:10.5,color:"#CBD5E1",lineHeight:1.4,marginTop:8}}>{FINANCE_FORMULA} Makadirio kwa gharama zilizowekwa sasa / Estimate using current configured costs.</div>
+      <div style={{fontSize:10.5,color:"#CBD5E1",lineHeight:1.4,marginTop:8}}>{FINANCE_FORMULA} Mauzo ya zamani ni makadirio / Older sales use current cost estimates.</div>
     </div>
     {ctx.stockIntelligence&&<div style={box}><b style={{fontSize:13,color:t.gold}}>Akili ya stoo / Stock intelligence</b><p style={sub}>{ctx.stockIntelligence.shortages} tahadhari / shortage alerts · {ctx.stockIntelligence.conflicts} tofauti / mismatches · {ctx.stockIntelligence.unknownCounts} idadi haijulikani / unknown counts.</p>{ctx.stockIntelligence.alerts.slice(0,3).map((r,i)=><div key={i} style={{borderTop:"1px solid "+t.border,padding:"6px 0",fontSize:11,overflowWrap:"anywhere"}}><b>{r.name}</b> · {STOCK_STATUS_142[r.status]}{r.reorderUnits>0?" · "+r.reorderUnits+" vipande / units":""}</div>)}<p style={sub}>Kagua idadi halisi; si ushahidi wa upotevu / Verify counts; not proof of loss.</p><button style={{...btn,width:"100%"}} onClick={()=>onQuestion("Stoo gani inahitaji ukaguzi na ununuzi?")}>Uliza kuhusu stoo / Ask about stock</button></div>}
     <Forecast141 data={ctx.monthlyForecast}/>
@@ -8747,7 +8752,7 @@ function advisorRequest(question,providers,useData,ctx,thread){
 }
 function AdvisorPrivate({useData,setUseData}){
   const {t}=useT();
-  const {staff,customItems,itemCosts,includeStaffCosts,synced,menuEdits,stock,stockQty}=useAdmin();
+  const {staff,customItems,itemCosts,includeStaffCosts,synced,menuEdits,stock,stockQty,ledgerRevision}=useAdmin();
   const [status,setStatus]=useState(null);        // {configured:[], used, cap}
   const [problem,setProblem]=useState("");        // "deploy" | "auth" | "other" | "local" | ""
   const [q,setQ]=useState("");
@@ -8765,12 +8770,12 @@ function AdvisorPrivate({useData,setUseData}){
     try{
       const {supabase}=await Promise.resolve(SUPA); if(!supabase){ setHist(h=>({...h,state:"local"})); return; }
       const page=(table,cols,col)=>pagedFinanceRows(table,col,BUSINESS_START_DATE,today(),cols);
-      const [sales,costs]=await Promise.all([ page("sales","sale_date,item_id,item_name,section_id,quantity,unit_price,total_price,service_type","sale_date"), page("daily_costs","cost_date,category,amount,description","cost_date") ]);
+      const [sales,costs]=await Promise.all([ page("sales","id,sale_date,item_id,item_name,section_id,quantity,unit_price,total_price,service_type","sale_date"), page("daily_costs","cost_date,category,amount,description","cost_date") ]);
       if(dead) return;
       const ds=sales.map(r=>r.sale_date).sort();
       setHist({sales,costs,state:"ok",n:sales.length,from:ds[0]||null});
     }catch(e){ if(!dead) setHist(h=>({...h,state:"err"})); }
-  })(); return ()=>{dead=true;}; },[historyRevision]);
+  })(); return ()=>{dead=true;}; },[historyRevision,ledgerRevision]);
   const ctx=useMemo(()=>hist.state==="ok"&&synced?buildAdvisorContext(hist.sales,hist.costs,staff,customItems,itemCosts,includeStaffCosts,menuEdits,stock,stockQty):null,[hist,synced,staff,customItems,itemCosts,includeStaffCosts,menuEdits,stock,stockQty]);
 
   async function errInfo(error){
@@ -9211,11 +9216,6 @@ function ChuoTab() {
 /* ═══ V146: FINAL AUDIT — session access and private presentation ═══ */
 // "my_role" not installed in Supabase (PGRST202 / 42883) = the manager login was never set up, so no manager can exist: the owner is let in, as before V146.
 // Any other failure (network, timeout, server error, unknown answer) stays blocked.
-function verifiedRole146(data,error){
-  if(error){const c=String(error.code||"");return (c==="PGRST202"||c==="42883")?"owner":"blocked";}
-  return data==="owner"||data==="manager"?data:"blocked";
-}
-function sessionRole146(uid,state){return uid&&state?.uid===uid?state.role:null;}
 function normalizedTabs146(keys,defaults,known,max){
   const base=Array.isArray(keys)?keys:defaults;
   return ["leo",...new Set(base.filter(k=>k!=="leo"&&known.has(k)))].slice(0,max);
@@ -9227,13 +9227,13 @@ class AdminTabBoundary146 extends Component{
 }
 function PresenterPreview146({tab,tabLabel,onExit}){
   const {t}=useT();
-  const samples={leo:[["Mauzo / Sales","TZS 120,000"],["Gharama / Costs","TZS 75,000"],["Faida / Profit","TZS 45,000"],["Lengo / Target","80%"]],ripoti:[["Mauzo / Sales","TZS 840,000"],["Gharama / Costs","TZS 525,000"],["Faida / Profit","TZS 315,000"],["Margin","37.5%"]],akili:[["Chakula / Food","60%"],["Vinywaji / Drinks","40%"],["Margin","37.5%"],["Lengo / Target","80%"]],malengo:[["Lengo la leo / Daily target","TZS 150,000"],["Mfano wa mauzo / Example sales","TZS 120,000"],["Maendeleo / Progress","80%"],["Bado / Remaining","TZS 30,000"]]};
+  const samples={leo:[["Mauzo / Sales","TZS 120,000"],["Gharama / Costs","TZS 75,000"],["Faida ya makadirio / Est. profit","TZS 45,000"],["Lengo / Target","80%"]],ripoti:[["Mauzo / Sales","TZS 840,000"],["Gharama / Costs","TZS 525,000"],["Faida ya makadirio / Est. profit","TZS 315,000"],["Margin","37.5%"]],akili:[["Chakula / Food","60%"],["Vinywaji / Drinks","40%"],["Margin","37.5%"],["Lengo / Target","80%"]],malengo:[["Lengo la leo / Daily target","TZS 150,000"],["Mfano wa mauzo / Example sales","TZS 120,000"],["Maendeleo / Progress","80%"],["Bado / Remaining","TZS 30,000"]]};
   return <div style={{padding:"12px clamp(10px,3vw,22px)",maxWidth:680,margin:"0 auto"}}><Card style={{padding:16}}><div style={{fontSize:11,fontWeight:800,color:t.gold,letterSpacing:1}}>MCHANA / PRESENTER · DEMO</div><h2 style={{fontSize:20,color:t.text,margin:"8px 0"}}>{tabLabel}</h2><p style={{color:t.dim,fontSize:12,lineHeight:1.5}}>Mfano tu; taarifa halisi na mabadiliko yamefichwa. / Sample data only. Live records, alerts, edits and exports are hidden in Presenter mode.</p>{samples[tab]?<div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>{samples[tab].map(([label,value])=><ToolMetric145 key={label} label={label} value={value}/>)}</div>:<p style={{fontSize:12,color:t.dim}}>Tabu hii imefichwa wakati wa maonyesho. / This workflow is hidden during presentation.</p>}<button onClick={onExit} style={{width:"100%",minHeight:44,marginTop:12,border:"1px solid "+t.border,borderRadius:9,background:t.bg3,color:t.text,fontWeight:700}}>Rudi kwenye kazi / Exit Presenter</button></Card></div>;
 }
 
 /* ═══ MAIN ═══ */
 export default function AdminPage({onExit}) {
-  const {synced,lastSyncedAt,session,authReady,authEnabled,signOut,signIn,allSales:rootSales,customItems:rootCustom,fetchRange:rootFetch,saveNote,orders:rootOrders} = useAdmin();
+  const {synced,lastSyncedAt,session,authReady,authEnabled,role,roleWhy,retryRole,signOut,signIn,allSales:rootSales,customItems:rootCustom,fetchRange:rootFetch,saveNote,orders:rootOrders} = useAdmin();
   // Glowing Chakula-vs-Vinywaji alerts: load the last ~16 days once signed in, then compute flags
   // Escape closes the top-most popup (every popup backdrop is marked data-modal-bd)
   useEffect(()=>{
@@ -9244,23 +9244,13 @@ export default function AdminPage({onExit}) {
   const mixFlags=useMemo(()=>[...spiritsTodayFlag(rootSales||[],rootCustom||[]),...buildMixFlags(computeWeekCmp(rootSales||[],rootCustom||[]))],[rootSales,rootCustom]);
   const [newApps,setNewApps]=useState(0);
   const [emailMode,setEmailMode]=useState(false);
-  const [authed,setAuthed]=useState(false);
+
   const [tabRaw,setTab]=useState("leo");
-  const [roleState,setRoleState]=useState(null),[roleRetry,setRoleRetry]=useState(0);
-  const role=sessionRole146(uid,roleState);
-  const owner=authEnabled?role==="owner":authed;
+
+  const owner=authEnabled&&role==="owner";
   const isMgr=role==="manager";
   const MGR_TABS=["leo","ingiza","kikasha","maagizo"];
   const tab=isMgr&&!MGR_TABS.includes(tabRaw)?"leo":tabRaw;
-  useEffect(()=>{
-    if(!authEnabled||!uid){setRoleState(null);return;}
-    let live=true,settled=false;
-    const finish=(r,why)=>{if(live&&!settled){settled=true;setRoleState({uid,role:r,why:why||""});}};
-    setRoleState({uid,role:null});
-    const tm=setTimeout(()=>finish("blocked","timeout"),8000);
-    (async()=>{try{const {data,error}=await SUPA.supabase.rpc("my_role");const r=verifiedRole146(data,error);finish(r,r==="blocked"?(error?"error: "+String(error.code||error.message||"").slice(0,40):"reply: "+String(data===null?"null":data).slice(0,24)):"");}catch(e){finish("blocked","error: "+String(e&&e.message||e).slice(0,40));}})();
-    return ()=>{live=false;clearTimeout(tm);};
-  },[authEnabled,uid,roleRetry]);
   useEffect(()=>{if(!uid||!owner)return;const d=new Date(today()+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-16);rootFetch(dateStrET(d),today()).catch(()=>{});},[uid,owner]);
   // New applicant count is an owner-only operation, never a manager read.
   useEffect(()=>{setNewApps(0);if(!uid||!owner||tab==="waombaji")return;let off=false;(async()=>{try{const {count,error}=await SUPA.supabase.from("job_applicants").select("id",{count:"exact",head:true}).eq("status","new");if(!off&&!error&&typeof count==="number")setNewApps(count);}catch{}})();return()=>{off=true;};},[uid,owner,tab]);
@@ -9356,16 +9346,17 @@ export default function AdminPage({onExit}) {
   const activeIsMore = MORE_TABS.some(tb=>tb.key===tab);
   // With Supabase connected: staff sign in with email + password (the session is remembered on the device).
   // Without it (local/dev): fall back to the old PIN screen.
-  const locked = authEnabled ? !session : !authed;
+  const locked = !session;
+  if(!authEnabled)return <ThemeCtx.Provider value={{t,dark,toggle,presenterMode:false}}><div style={{padding:24,color:t.text,background:t.bg,minHeight:"100vh"}}><h2>Hakuna muunganisho / Admin connection unavailable</h2><p>Connect Supabase before signing in. Offline PIN access is disabled.</p><button onClick={onExit}>Rudi / Back</button></div></ThemeCtx.Provider>;
   if((authEnabled && !authReady)||(authEnabled && session && role===null)) return (
     <ThemeCtx.Provider value={{t,dark,toggle,presenterMode,togglePresenter}}>
       <div style={{minHeight:"100vh",background:t.pinBg,display:"flex",alignItems:"center",justifyContent:"center",color:"rgba(255,255,255,0.6)",fontFamily:"sans-serif",fontSize:13}}>Inapakia… / Loading…</div>
     </ThemeCtx.Provider>
   );
-  if(authEnabled&&session&&role==="blocked")return <ThemeCtx.Provider value={{t,dark,toggle,presenterMode:false}}><div style={{minHeight:"100vh",display:"grid",placeItems:"center",padding:20,boxSizing:"border-box",background:t.bg}}><Card style={{maxWidth:360,padding:20}}><h2 style={{color:t.text,fontSize:20,margin:0}}>Ufikiaji haujathibitishwa / Access not verified</h2><p role="alert" style={{color:t.dim,fontSize:13,lineHeight:1.5}}>Hatukuweza kuthibitisha ruhusa yako. Hakuna taarifa za mmiliki zitakazoonyeshwa. / Your role could not be verified. Owner screens remain locked.</p>{roleState&&roleState.why&&<p style={{color:t.dim2,fontSize:11,margin:"0 0 10px"}}>Msimbo / Code: {roleState.why}</p>}<button onClick={()=>{setRoleState({uid,role:null});setRoleRetry(x=>x+1);}} style={{minHeight:44,width:"100%",background:t.gold,color:t.onGold,border:0,borderRadius:10,fontWeight:700}}>Jaribu tena / Retry</button><button onClick={signOut} style={{minHeight:44,width:"100%",marginTop:8,border:"1px solid "+t.border,borderRadius:10,background:t.bg3,color:t.text}}>Toka / Sign out</button></Card></div></ThemeCtx.Provider>;
+  if(authEnabled&&session&&role==="blocked")return <ThemeCtx.Provider value={{t,dark,toggle,presenterMode:false}}><div style={{minHeight:"100vh",display:"grid",placeItems:"center",padding:20,boxSizing:"border-box",background:t.bg}}><Card style={{maxWidth:360,padding:20}}><h2 style={{color:t.text,fontSize:20,margin:0}}>Ufikiaji haujathibitishwa / Access not verified</h2><p role="alert" style={{color:t.dim,fontSize:13,lineHeight:1.5}}>Hatukuweza kuthibitisha ruhusa yako. Hakuna taarifa za mmiliki zitakazoonyeshwa. / Your role could not be verified. Owner screens remain locked.</p>{roleWhy&&<p style={{color:t.dim,fontSize:11,margin:"0 0 10px"}}>Msimbo / Code: {roleWhy}</p>}<button onClick={retryRole} style={{minHeight:44,width:"100%",background:t.gold,color:t.onGold,border:0,borderRadius:10,fontWeight:700}}>Jaribu tena / Retry</button><button onClick={signOut} style={{minHeight:44,width:"100%",marginTop:8,border:"1px solid "+t.border,borderRadius:10,background:t.bg3,color:t.text}}>Toka / Sign out</button></Card></div></ThemeCtx.Provider>;
   if(locked) return (
     <ThemeCtx.Provider value={{t,dark,toggle,presenterMode,togglePresenter}}>
-      {authEnabled ? (emailMode ? <LoginGate onPin={()=>setEmailMode(false)}/> : <PinGate check={async(pin)=>{const {error}=await signIn(OWNER_LOGIN_EMAIL,OWNER_PW_PREFIX+pin);return !error;}} onEmail={()=>setEmailMode(true)}/>) : <PinGate onAuth={()=>setAuthed(true)}/>}
+      {authEnabled ? (emailMode ? <LoginGate onPin={()=>setEmailMode(false)}/> : <PinGate check={async(pin)=>{const {error}=await signIn(OWNER_LOGIN_EMAIL,OWNER_PW_PREFIX+pin);return !error;}} onEmail={()=>setEmailMode(true)}/>) : null}
     </ThemeCtx.Provider>
   );
   return (
@@ -9393,7 +9384,7 @@ export default function AdminPage({onExit}) {
             </button>
             <ThemeToggle/>
             {!isMgr&&<button onClick={()=>setTab("backup")} style={{background:"none",border:"none",color:t.dim,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,padding:"4px 6px",display:"flex",alignItems:"center",gap:3}} title="Backup"><i className="ti ti-cloud-download" style={{fontSize:14}}/></button>}
-            <button onClick={()=>{ if(authEnabled) signOut(); else setAuthed(false); }} title="Toka / Sign out" aria-label="Toka / Sign out" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,display:"flex",alignItems:"center",gap:3,padding:"4px 6px"}}><i className="ti ti-logout" style={{fontSize:15}}/><span className="adm-bk">Exit</span></button>
+            <button onClick={()=>{ signOut(); }} title="Toka / Sign out" aria-label="Toka / Sign out" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,display:"flex",alignItems:"center",gap:3,padding:"4px 6px"}}><i className="ti ti-logout" style={{fontSize:15}}/><span className="adm-bk">Exit</span></button>
           </div>
         </div>
         {!presenterMode&&saveNote&&<div role="status" style={{position:"fixed",top:58,left:12,right:12,maxWidth:520,margin:"0 auto",zIndex:300,padding:"10px 14px",borderRadius:12,background:saveNote.ok?"#0F766E":"#B42318",color:"#fff",fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,lineHeight:1.4,boxShadow:"0 6px 22px rgba(0,0,0,0.35)",textAlign:"center"}}>{saveNote.msg}</div>}
