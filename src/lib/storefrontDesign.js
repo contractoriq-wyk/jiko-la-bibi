@@ -30,7 +30,7 @@ export const DEFAULT_DESIGN = Object.freeze({
   theme:"signature",font:"serif",banner:"",
   headlineSw:"Ladha ya",headlineEn:"A taste of",accentSw:"nyumbani.",accentEn:"home.",
   descriptionSw:"Wali, ugali, pilau na zaidi.",descriptionEn:"Rice, ugali, pilau and more.",
-  orderSw:"Agiza chakula - chukua dukani",orderEn:"Order food - pickup",
+  orderSw:"Agiza chakula - chukua mgahawani",orderEn:"Order food - pickup",
 });
 const order=(v,all)=>[...new Set([...(Array.isArray(v)?v.filter(x=>all.includes(x)):[]),...all])];
 const choice=(v,all,d)=>all.includes(v)?v:d;
@@ -46,6 +46,7 @@ export function bannerUrl(value) {
   }catch { /* invalid */ }
   return "";
 }
+const restaurantText=(v,d,max)=>safeText(v,d,max).replace(/\bdukani\b/gi,m=>m[0]===m[0].toUpperCase()?"Mgahawani":"mgahawani").replace(/\bduka\b/gi,m=>m[0]===m[0].toUpperCase()?"Mgahawa":"mgahawa").slice(0,max);
 export function normalizeDesign(input) {
   const x=input&&typeof input==="object"?input:{};
   return {
@@ -55,10 +56,10 @@ export function normalizeDesign(input) {
     clockSize:choice(x.clockSize,["compact","standard","large"],"standard"),
     theme:choice(x.theme,Object.keys(THEMES),"signature"),font:choice(x.font,["serif","sans","classic"],"serif"),
     banner:bannerUrl(x.banner),
-    headlineSw:safeText(x.headlineSw,DEFAULT_DESIGN.headlineSw,42),headlineEn:safeText(x.headlineEn,DEFAULT_DESIGN.headlineEn,42),
-    accentSw:safeText(x.accentSw,DEFAULT_DESIGN.accentSw,42),accentEn:safeText(x.accentEn,DEFAULT_DESIGN.accentEn,42),
-    descriptionSw:safeText(x.descriptionSw,DEFAULT_DESIGN.descriptionSw,110),descriptionEn:safeText(x.descriptionEn,DEFAULT_DESIGN.descriptionEn,110),
-    orderSw:safeText(x.orderSw,DEFAULT_DESIGN.orderSw,60),orderEn:safeText(x.orderEn,DEFAULT_DESIGN.orderEn,60),
+    headlineSw:restaurantText(x.headlineSw,DEFAULT_DESIGN.headlineSw,42),headlineEn:safeText(x.headlineEn,DEFAULT_DESIGN.headlineEn,42),
+    accentSw:restaurantText(x.accentSw,DEFAULT_DESIGN.accentSw,42),accentEn:safeText(x.accentEn,DEFAULT_DESIGN.accentEn,42),
+    descriptionSw:restaurantText(x.descriptionSw,DEFAULT_DESIGN.descriptionSw,110),descriptionEn:safeText(x.descriptionEn,DEFAULT_DESIGN.descriptionEn,110),
+    orderSw:restaurantText(x.orderSw,DEFAULT_DESIGN.orderSw,60),orderEn:safeText(x.orderEn,DEFAULT_DESIGN.orderEn,60),
   };
 }
 export const defaultDesign=()=>normalizeDesign(DEFAULT_DESIGN);
