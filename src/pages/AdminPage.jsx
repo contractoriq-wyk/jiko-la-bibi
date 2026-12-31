@@ -17,6 +17,7 @@ import OpenClockCard, { OC_CSS } from "../components/OpenClockCard";
 import PurchaseManager from "../components/PurchaseManager";
 import StorefrontDesigner from "../components/StorefrontDesigner";
 import CommandCenter, {commandSummary,commandPriorities} from "../components/CommandCenter";
+import CostIntelligence from "../components/CostIntelligence";
 
 /* ═══ THEME SYSTEM ═══ */
 const LIGHT = {
@@ -104,7 +105,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-150 · Signature Command Center";
+const APP_VERSION = "V4.0-150a · Cost Intelligence Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -4346,7 +4347,7 @@ function StorefrontTab(){
 
   return (
     <div style={{padding:"1rem"}}>
-      <ShieldBanner sw="Tovuti Yetu" en="Website storefront"/>
+      <ShieldBanner sw="Tovuti Yetu" en="Restaurant website"/>
       <FocusDeck title="Tovuti / Website">
         <FocusPanel key="design" sw="Muonekano" en="Design" icon="ti-layout-dashboard">
       <StorefrontDesigner renderPhotoPicker={props=><PhotoPicker {...props} t={DARK}/>}/>
@@ -7068,6 +7069,15 @@ function CostIntelligencePanel({costs,itemCostTotal,missing,staff}){
   </Card>;
 }
 
+function CostIntelligence150a(){
+  const {t,presenterMode}=useT();
+  const {prices={},itemCosts={},customItems=[],menuEdits={},setCost,synced,ledgerRevision}=useAdmin();
+  const catalog=useMemo(()=>{
+    const built=new Map(menu.map(x=>[x.id,x])),custom=new Map(customItems.map(x=>[x.id,x]));
+    return productCatalog140(customItems,menuEdits).map(r=>({...r,price:prices[r.id]??built.get(r.id)?.price??String(custom.get(r.id)?.pr??"").replace(/,/g,"")}));
+  },[prices,customItems,menuEdits]);
+  return <CostIntelligence t={t} catalog={catalog} itemCosts={itemCosts} setCost={setCost} synced={synced} ledgerRevision={ledgerRevision} presenterMode={presenterMode}/>;
+}
 function MenuTab() {
   const {t,dark} = useT();
   const {prices,stock,itemCosts,overridePrice,toggleStock,setStockStatus,setCost,customItems,addCustomItem,updateCustomItem,deleteCustomItem,stockQty,setStockQty,menuEdits={},editMenuItem,resetMenuItem,menuSections={},menuOrder={},setSectionOrder,setSectionPhoto,setItemOrder} = useAdmin();
@@ -7222,7 +7232,7 @@ function MenuTab() {
                 <span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>Cost/unit:</span>
                 {ced===item.id?<div style={{display:"flex",gap:4}}>
                   <input type="number" value={cv} onChange={e=>setCv(e.target.value)} autoFocus placeholder="0" style={{width:62,padding:"2px 6px",borderRadius:4,border:"1px solid "+t.gold,background:t.inputBg,fontFamily:"sans-serif",fontSize:11,color:t.inputColor,outline:"none"}}/>
-                  <button onClick={async()=>{if(await setCost(item.id,Number(cv)))setCed(null);}} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:4,padding:"2px 7px",fontSize:11,cursor:"pointer",fontWeight:700}}>OK</button>
+                  <button onClick={async()=>{if(cv.trim()!==""&&await setCost(item.id,Number(cv)))setCed(null);}} style={{background:t.gr,color:t.onGr,border:"none",borderRadius:4,padding:"2px 7px",fontSize:11,cursor:"pointer",fontWeight:700}}>OK</button>
                 </div>:<button onClick={()=>{setCed(item.id);setCv(String(cost||""));}} style={{background:"none",border:"none",fontFamily:"sans-serif",fontSize:10,color:cost?t.gr:t.dim2,cursor:"pointer",padding:0}}>{cost?fmt(cost):"Set cost"}</button>}
               </div>
               <div style={{display:"flex",alignItems:"center",gap:6,paddingLeft:26,marginTop:3}}>
@@ -7294,6 +7304,9 @@ function MenuTab() {
         </FocusPanel>
         <FocusPanel key="inventory" sw="Stoo" en="Inventory" icon="ti-package">
       <InventoryIntelligencePanel/>
+        </FocusPanel>
+        <FocusPanel key="cost-intelligence" sw="Gharama" en="Cost intelligence" icon="ti-calculator">
+      <CostIntelligence150a/>
         </FocusPanel>
       </FocusDeck>
     </div>
