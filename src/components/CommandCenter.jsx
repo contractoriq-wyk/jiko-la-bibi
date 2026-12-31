@@ -28,7 +28,7 @@ const icon=(name,color)=> <i aria-hidden="true" className={"ti "+name} style={{f
 const grid={display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8};
 const flex={display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,minWidth:0};
 
-export default function CommandCenter({t,period,onPeriod,range,summary,goal,ready,error,onRetry,prioritiesReady,counts,staffIncluded,onNavigate,onActions,presenterMode=false}){
+export default function CommandCenter({t,period,onPeriod,range,summary,goal,ready,error,onRetry,prioritiesReady,counts,staffIncluded,onNavigate,onActions,onAccountability,presenterMode=false}){
   const [open,setOpen]=useState(()=>bizStatus().open);
   useEffect(()=>{const update=()=>setOpen(bizStatus().open);const timer=setInterval(update,15000);return()=>clearInterval(timer);},[]);
   const format=n=>!ready||n==null||!Number.isFinite(n)?"—":presenterMode?"TZS •••":"TZS "+n.toLocaleString("en-US");
@@ -95,6 +95,7 @@ export default function CommandCenter({t,period,onPeriod,range,summary,goal,read
             <span style={{display:"grid",placeItems:"center",width:42,height:42,flexShrink:0,background:t.bg3,borderRadius:11,color:prioritiesReady&&counts[key]>0?t.gold:t.dim,fontWeight:850,fontSize:17}}>{countString(counts[key])}</span>
             <span style={{flex:1,minWidth:0,overflowWrap:"anywhere"}}><strong style={{display:"block",fontSize:12.5}}>{sw}</strong><span style={{display:"block",...note}}>{en}</span></span>{icon(ic,t.gold)}<span aria-hidden="true" style={{color:t.gold}}>›</span>
           </button>)}
+          {onAccountability&&<button type="button" onClick={onAccountability} style={{width:"100%",marginTop:8,background:t.gold,color:t.onGold,border:0,borderRadius:9,padding:8,fontSize:12,fontWeight:750}}>Uwajibikaji / Accountability ›</button>}
           {onActions&&<button type="button" onClick={onActions} style={{width:"100%",marginTop:8,background:t.bg3,color:t.gold,border:"1px solid "+t.border,borderRadius:9,padding:7,fontSize:12,fontWeight:700}}>Tahadhari zaidi / More alerts ›</button>}
           <p style={{...note,marginTop:7}}>Hali ya sasa, si kipindi kilichochaguliwa. / Current operational checks, not the selected period.</p>
         </section>
