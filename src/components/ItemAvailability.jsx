@@ -22,19 +22,20 @@ export default function ItemAvailability({ t, rows, stock, setSold, setHidden })
     if (state(r) === next || busy) return;
     setBusy(r.id);
     setMsg(null);
+    let completed = false;
     try {
-      if (next === "on") {
-        if (r.hidden) await setHidden(r.id, false);
-        if (stock[r.id]) await setSold(r.id, false);
-      } else if (next === "sold") {
-        if (r.hidden) await setHidden(r.id, false);
-        if (!stock[r.id]) await setSold(r.id, true);
+      // An already-hidden item stays hidden until the desired stock flag
+      // is confirmed: never expose an orderable item during a transition.
+      if (next === "on" || next === "sold") {
+        const sold = next === "sold";
+        if (!!stock[r.id] !== sold) { await setSold(r.id, sold); completed = true; }
+        if (r.hidden) { await setHidden(r.id, false); completed = true; }
       } else {
-        await setHidden(r.id, true);
+        await setHidden(r.id, true); completed = true;
       }
       setMsg({ ok: true, text: "✓ Imehifadhiwa / Saved: " + r.sw });
     } catch (e) {
-      setMsg({ ok: false, text: "✗ Haikuhifadhiwa kwenye tovuti — jaribu tena / NOT saved to the website — try again" });
+      setMsg({ ok: false, text: completed ? "⚠ Sehemu tu imehifadhiwa — pakia upya / Partial save — refresh and verify" : "✗ Haijathibitishwa — pakia upya kabla ya kujaribu / NOT confirmed — refresh before retrying" });
     } finally { setBusy(""); }
   }
 
