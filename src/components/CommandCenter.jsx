@@ -85,6 +85,7 @@ export default function CommandCenter({t,period,onPeriod,range,summary,goal,read
           <div style={{...flex,justifyContent:"flex-start"}}>{icon("ti-sparkles",t.gold)}<h3 style={{fontSize:16,margin:0}}>Mshauri / Business intelligence</h3></div>
           <p style={{...note,margin:"8px 0"}}>{advice}</p>
           <button type="button" onClick={()=>onNavigate(...adviceTarget)} style={{background:t.bg3,color:t.gold,border:"1px solid "+t.border,borderRadius:9,padding:"8px 10px",fontSize:12,fontWeight:700,width:"100%"}}>Chukua hatua / Review ›</button>
+          <button type="button" onClick={()=>onNavigate("akili",5)} style={{width:"100%",marginTop:7,background:t.gold,color:t.onGold,border:0,borderRadius:9,padding:8,fontSize:12,fontWeight:750}}>Maamuzi / Decision brief ›</button>
           <div style={{...flex,marginTop:5,flexWrap:"wrap"}}><p style={note}>Ushauri wa kanuni / Rule-based guidance</p><button type="button" onClick={()=>onNavigate("mshauri")} style={{background:"transparent",color:t.gold,border:0,padding:"5px 0",fontSize:11,fontWeight:700}}>Fungua Mshauri / Open advisor ›</button></div>
         </section>
       </div>
