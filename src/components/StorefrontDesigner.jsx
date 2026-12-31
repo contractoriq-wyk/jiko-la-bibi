@@ -20,8 +20,8 @@ function DraftPreview({draft}){
     <div className="sfd-preview-controls"><label>{bi("Kifaa","Device")} <select value={width} onChange={e=>setWidth(Number(e.target.value))}><option value={360}>360 px · Phone</option><option value={412}>412 px · Phone</option><option value={720}>720 px · Foldable</option><option value={1100}>1100 px · Desktop</option></select></label>
       <label>{bi("Lugha","Language")} <select value={lang} onChange={e=>setLang(e.target.value)}><option value="sw">Kiswahili</option><option value="en">English</option></select></label></div>
     <p className="sfd-help">Hakiki tu; hakuna oda halisi. / Read-only preview. Scroll sideways for wider devices.</p>
-    <div className="sfd-frame-scroll" tabIndex={0} aria-label="Storefront preview horizontal scroll">
-      <iframe ref={frame} onLoad={send} src="/?design-preview=148" title="Storefront draft preview" width={width} height={740} sandbox="allow-scripts allow-same-origin" />
+    <div className="sfd-frame-scroll" tabIndex={0} aria-label="Restaurant website preview horizontal scroll">
+      <iframe ref={frame} onLoad={send} src="/?design-preview=148" title="Restaurant website draft preview" width={width} height={740} sandbox="allow-scripts allow-same-origin" />
     </div>
   </div>;
 }
@@ -129,8 +129,8 @@ export default function StorefrontDesigner({renderPhotoPicker}){
     </div>;
   }
   function dragProps(type,index){return {"data-sfd-drag-type":type,"data-sfd-drag-index":index,onDragOver:e=>{if(drag?.type===type){e.preventDefault();e.dataTransfer.dropEffect="move";}},onDrop:e=>drop(e,type,index)};}
-  return <section className="sfd" aria-label="Storefront Designer">
-    <div className="sfd-head"><div><h2>Storefront Designer</h2><p>Muonekano wa Duka · V148</p></div>
+  return <section className="sfd" aria-label="Restaurant Website Designer">
+    <div className="sfd-head"><div><h2>Restaurant Website Designer</h2><p>Muonekano wa Mgahawa</p></div>
       <span className="sfd-badge">{loading?"Loading…":!ready?"Not connected":draftSaved?"Draft saved":dirty?"Unsaved draft":"Live"}</span></div>
     <div className="sfd-toolbar"><Button onClick={()=>setExpanded(v=>!v)}>{expanded?bi("Ficha","Collapse"):bi("Fungua","Open")} <Icon name={expanded?"chevron-up":"chevron-down"}/></Button>
       <Button disabled={loading||busy} onClick={reload}><Icon name="refresh"/> {bi("Sasisha","Reload")}</Button></div>

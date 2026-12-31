@@ -20,7 +20,7 @@ const gold="#F0D28A",green="#85E6BA",amber="#F8C58C",muted="#CBD5E1";
 const periods=[["today","Leo","Today"],["week","Wiki","Week"],["month","Mwezi","Month"]];
 const shortcuts=[["ti-plus","Ingiza Mauzo","Record sales","ingiza","sale"],["ti-shopping-cart","Manunuzi","Purchases","ingiza","purchase"],["ti-receipt","Gharama","Expenses","ingiza","cost"],["ti-chart-bar","Ripoti","Reports","ripoti",0]];
 const priorities=[
-  ["missing","Gharama za bidhaa pungufu","Products missing configured costs","menu",1,"ti-calculator"],
+  ["missing","Gharama za bidhaa pungufu","Products missing configured costs","menu",3,"ti-calculator"],
   ["pending","Oda zinazosubiri","Pending orders · latest 100 loaded","maagizo",0,"ti-clipboard-list"],
   ["low","Stoo inahitaji ukaguzi","Recorded packaged drink counts ≤ 5","menu",2,"ti-package"]
 ];
@@ -43,7 +43,7 @@ export default function CommandCenter({t,period,onPeriod,range,summary,goal,read
   const progress=(value,label)=><div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={safePct(value)} style={{height:7,borderRadius:99,background:"#40536B",overflow:"hidden",marginTop:5}}><div style={{height:"100%",width:safePct(value)+"%",background:"linear-gradient(90deg,#B38D43,#F2D58A)",borderRadius:99}}/></div>;
   const countString=n=>prioritiesReady?(presenterMode?"•••":String(n)):"—";
   const advice=!ready?"Takwimu hazijathibitishwa. / Wait for confirmed data before making decisions.":summary.missing>0?"Kagua gharama za mauzo zilizokosekana. / Review missing sale costs before evaluating profit.":prioritiesReady&&counts.missing>0?"Kamilisha gharama za bidhaa kwa mauzo yajayo. / Complete product costs for future sales.":prioritiesReady&&counts.pending>0?"Kagua oda zinazosubiri. / Review pending orders.":prioritiesReady&&counts.low>0?"Hakiki idadi ya stoo. / Verify low recorded stock counts.":achieved!==null&&achieved<100?"Fuatilia lengo la mauzo kwa kipindi hiki. / Monitor the sales target for this period.":"Angalia mwenendo wa biashara. / Review business performance in Analytics.";
-  const adviceTarget=ready&&summary.missing>0?["ripoti",0]:prioritiesReady&&counts.missing>0?["menu",1]:prioritiesReady&&counts.pending>0?["maagizo",0]:prioritiesReady&&counts.low>0?["menu",2]:["akili",0];
+  const adviceTarget=ready&&summary.missing>0?["ripoti",0]:prioritiesReady&&counts.missing>0?["menu",3]:prioritiesReady&&counts.pending>0?["maagizo",0]:prioritiesReady&&counts.low>0?["menu",2]:["akili",0];
   return <div className="signature150" style={{fontFamily:"system-ui,sans-serif",display:"grid",gap:10,minWidth:0,marginBottom:12,color:t.text}}>
     <style>{`.signature150 button{min-height:46px;cursor:pointer;font:inherit;}.signature150 button:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}.sig150-columns{display:grid;gap:10px;min-width:0;align-items:start}.sig150-column{display:grid;gap:10px;min-width:0}@media(min-width:780px){.sig150-columns{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}`}</style>
     <div style={flex}>
