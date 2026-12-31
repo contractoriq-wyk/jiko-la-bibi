@@ -19,6 +19,7 @@ import StorefrontDesigner from "../components/StorefrontDesigner";
 import CommandCenter, {commandSummary,commandPriorities} from "../components/CommandCenter";
 import CostIntelligence from "../components/CostIntelligence";
 import AccountabilityCenter from "../components/AccountabilityCenter";
+import DecisionBrief, {decisionRange} from "../components/DecisionBrief";
 
 /* ═══ THEME SYSTEM ═══ */
 const LIGHT = {
@@ -51,7 +52,7 @@ const useT = () => useContext(ThemeCtx);
 // V149c Focus candidate: stable mounted panels preserve in-progress forms, filters and scroll targets.
 function FocusPanel({children}) { return children; }
 function FocusMessage({children}) { const {t}=useT(); return <div style={{padding:"22px 12px",border:"1px dashed "+t.border,borderRadius:12,color:t.dim2,textAlign:"center",fontSize:13}}>{children}</div>; }
-function FocusDeck({title,children,toolbar,requested}) {
+function FocusDeck({title,children,toolbar,requested,hideToolbarOn}) {
   const {t}=useT();
   const panels=Children.toArray(children);
   const base="focus-"+title.split(" ")[0].toLowerCase();
@@ -82,7 +83,7 @@ function FocusDeck({title,children,toolbar,requested}) {
         <span style={{display:"block",fontSize:10,fontWeight:600,opacity:0.8,whiteSpace:"nowrap"}}>{p.props.en}</span>
       </button>; })}
     </div>}
-    {toolbar}
+    {showAll||cur!==hideToolbarOn?toolbar:null}
     {panels.map((p,i)=><section key={p.key} role="tabpanel" id={base+"-panel-"+i} aria-labelledby={base+"-tab-"+i} hidden={!showAll&&cur!==i} style={{display:showAll||cur===i?"block":"none",minWidth:0}}>{!p.props.lazy||showAll||visited.current.has(i)?p.props.children:null}</section>)}
   </div>;
 }
@@ -108,7 +109,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-150b · Accountability Edition";
+const APP_VERSION = "V4.0-150c · Business Intelligence Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -5589,7 +5590,22 @@ function ForecastLoader141(){
   return <Forecast141 data={data} status={r.error?"error":data?"ok":"loading"} onRetry={r.reload}/>;
 }
 
-function AkiliTab() {
+function DecisionBrief150c({onNavigate}){
+  const {t,presenterMode}=useT();
+  const {itemCosts,includeStaffCosts,synced}=useAdmin();
+  const [days,setDays]=useState(7);
+  const day=today(),range=useMemo(()=>decisionRange(day,days),[day,days]);
+  const history=useFinanceRows(range.priorStart,range.end);
+  return <DecisionBrief t={t} presenterMode={presenterMode} range={range} days={days} onDays={setDays} ready={synced&&history.ready} error={history.error||(!synced&&!history.loading)} onRetry={()=>{if(!synced&&!history.loading)window.location.reload();else history.reload();}} sales={history.sales} costs={history.costs} itemCosts={itemCosts} staff={includeStaffCosts} onNavigate={onNavigate}/>;
+}
+function AkiliTab({onGoTo}) {
+  const [briefFocus,setBriefFocus]=useState(null);
+  function briefNavigate(target,detail){
+    if(target==="akili"&&Number.isInteger(detail)){setBriefFocus({index:detail});return;}
+    const names={menu:"menyu",ripoti:"ripoti"};
+    if(names[target]&&Number.isInteger(detail))try{localStorage.setItem("jiko-sub-focus-"+names[target],String(detail));}catch{}
+    onGoTo(target);
+  }
   const {t, presenterMode} = useT();
   const {allSales,itemCosts,fetchRange,stockQty,stock,customItems,menuEdits={},goals,setCompassTarget,includeStaffCosts,toggleIncludeStaffCosts,staff,showFullWeek,toggleShowFullWeek,closedWeekday,synced} = useAdmin();
   const [akiliRange,setAkiliRange]=useState("30days");
@@ -6368,7 +6384,7 @@ function AkiliTab() {
 
   return (
     <div style={{padding:"12px clamp(10px,3vw,22px) 24px",maxWidth:1000,margin:"0 auto"}}>
-      <FocusDeck title="Akili / Analytics" toolbar={<>
+      <FocusDeck title="Akili / Analytics" requested={briefFocus} hideToolbarOn={5} toolbar={<>
       <Card fold={"ak-period"} style={{padding:"1rem",marginBottom:10}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Kipindi cha Uchambuzi / Analysis Period</p>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:akiliRange==="custom"?8:0}}>
@@ -6744,6 +6760,9 @@ function AkiliTab() {
           <i className="ti ti-photo"/> {sharingImage?"Inatengeneza...":"Picha Kamili / Full Image"}
         </button>
       </div>
+        </FocusPanel>
+        <FocusPanel key="decision-brief" sw="Maamuzi" en="Decision brief" icon="ti-bulb" lazy>
+      <DecisionBrief150c onNavigate={briefNavigate}/>
         </FocusPanel>
       </FocusDeck>
       <ReportPreviewModal text={akiliPreview} onClose={()=>setAkiliPreview(null)}/>
@@ -9595,7 +9614,7 @@ export default function AdminPage({onExit}) {
         {tab==="burudani" &&<BurudaniWrap/>}
         {tab==="ripoti" &&<RipodiTab/>}
         {tab==="malengo"&&<MalengoTab/>}
-        {tab==="akili"  &&<AkiliTab/>}
+        {tab==="akili"  &&<AkiliTab onGoTo={signatureNavigate}/>}
         {tab==="menu"   &&<MenuTab/>}
         {tab==="maagizo"&&<MaagizoTab/>}
         {tab==="wafanyakazi" &&<WafanyakaziTab/>}
