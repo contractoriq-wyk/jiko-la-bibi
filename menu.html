@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Menyu — Unyamwezini Jiko La BiBi JJJ</title>
+<style>
+:root{color-scheme:light;--navy:#091d3b;--ivory:#f8f4ea;--white:#fffcf5;--border:#ded5c2;--gold:#d4af37;--deep:#755708;--sub:#526067;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--navy);background:var(--ivory)}
+*{box-sizing:border-box}html,body{margin:0;padding:0;height:auto}html.embedded,html.embedded body{overflow:hidden}html:not(.embedded){overflow-y:auto;overflow-x:hidden}button,input{font:inherit}button{cursor:pointer;touch-action:manipulation}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ad8516;outline-offset:2px}button:disabled{cursor:not-allowed}
+.frame{max-width:1040px;margin:0 auto;padding:22px 16px 16px}
+.standalone-top{display:flex;gap:12px;align-items:center;background:var(--navy);color:var(--white);padding:12px 16px}
+.standalone-top img{width:46px;height:46px;border-radius:10px}.standalone-top strong{font:700 19px Georgia,serif}.standalone-top a{margin-left:auto;color:var(--gold);font-weight:700;font-size:13px}
+.embedded .standalone-top,.embedded .standalone-footer{display:none}
+h1,h2{font-family:Georgia,"Times New Roman",serif;margin:0;color:var(--navy)}
+h1{font-size:clamp(30px,8vw,38px);line-height:1.15}h2{font-size:24px;line-height:1.2}
+.intro{font-size:13px;color:var(--sub);line-height:1.4;margin:8px 0 18px}
+.search-wrap{display:flex;align-items:center;gap:10px;background:var(--white);border:1px solid var(--border);border-radius:12px;padding:0 12px;min-height:46px;color:var(--sub)}
+.search-wrap svg{width:19px;height:19px;flex:none}.search-wrap input{flex:1;width:0;min-width:0;border:0;background:transparent;font-size:13px;color:var(--navy);padding:12px 0;outline-offset:0}
+.chips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-inline:contain;padding:12px 0 8px;max-width:100%}
+.chips button{flex:none;min-height:39px;background:var(--white);border:1px solid var(--border);border-radius:11px;color:var(--sub);font-size:12px;font-weight:700;padding:8px 12px}
+.chips button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--navy)}
+.sects{display:grid;gap:16px;padding-top:14px}.section-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.section-title p{font-size:12px;color:var(--sub);margin:4px 0 0}.items{display:grid;gap:10px}
+.ic{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;min-height:100px;padding:6px;background:var(--white);border:1px solid var(--border);border-radius:14px;box-shadow:0 2px 0 #e9e2d4}
+.iphoto{width:100%;height:100%;min-height:90px;max-height:130px;position:relative;overflow:hidden;border-radius:10px;background:#efe5d0;display:grid;place-items:center;font-size:31px}.iphoto img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.iinfo{display:flex;flex-direction:column;min-width:0;padding:5px 7px 5px 0;justify-content:space-between;gap:6px}.isw{font-family:Georgia,"Times New Roman",serif;font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}.ien,.ich,.isz{font-size:11px;line-height:1.35;color:var(--sub);margin-top:3px;overflow-wrap:anywhere}.ifoot{display:flex;align-items:center;justify-content:space-between;gap:5px}.ipr{font-size:12px;font-weight:800;color:var(--deep);line-height:1.35}.ab{border:0;width:44px;height:44px;border-radius:50%;background:var(--gold);color:var(--navy);font-weight:800;font-size:24px;flex:none;display:grid;place-items:center}.ab:disabled{background:#e3ddd3;color:#686868}.sold{display:inline-block;font-size:10px;font-weight:750;padding:3px 5px;margin-top:4px;background:#f6e1dc;color:#8a2620;border-radius:4px}.oos .iphoto{opacity:.65}
+.other{margin-top:2px}.other h2{margin-bottom:10px}.other-list{display:grid;gap:7px}
+.other-button{width:100%;display:flex;align-items:center;gap:10px;min-height:48px;background:var(--white);color:var(--navy);text-align:left;border:1px solid var(--border);border-radius:10px;padding:5px 10px 5px 5px;font-weight:650;font-size:13px}.other-button .mini{width:42px;height:38px;overflow:hidden;border-radius:7px;background:#efe5d0;position:relative;display:grid;place-items:center;flex:none}.mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.other-button span:nth-child(2){flex:1;min-width:0}.other-button b{color:var(--deep);font-size:18px}
+#status{font-size:13px;color:var(--sub);margin-top:8px;line-height:1.5}#status:empty{display:none}
+.standalone-footer{text-align:center;padding:15px;color:var(--sub);font-size:12px}.standalone-footer a{color:var(--deep);font-weight:700}.standalone-footer p{margin:7px 0}
+@media(min-width:700px){.frame{padding:26px 30px}.items{grid-template-columns:repeat(2,minmax(0,1fr))}.other-list{grid-template-columns:repeat(2,minmax(0,1fr))}.ic{grid-template-columns:110px minmax(0,1fr)}}
+@media(max-width:360px){.frame{padding-inline:12px}.ic{grid-template-columns:81px minmax(0,1fr)}.isw{font-size:15px}.ab{width:40px;height:40px}}
+</style>
+<script>if(window.parent!==window)document.documentElement.classList.add("embedded");</script>
+</head>
+<body>
+<div class="standalone-top"><img src="/logo-192.png" alt=""><strong>Jiko La BiBi JJJ</strong><a href="/">Nyumbani / Home</a></div>
+<main class="frame">
+<h1 id="title">Menyu yetu</h1>
+<p class="intro" id="intro">Chagua chakula na ukubwa wa sahani.</p>
+<label class="search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="search" type="search" placeholder="Tafuta chakula au kinywaji" aria-label="Tafuta chakula au kinywaji"></label>
+<div class="chips" id="chips" role="group" aria-label="Aina za chakula"></div>
+<div id="status" role="status" aria-live="polite">Inapakia menyu…</div>
+<div class="sects" id="sects"></div>
+</main>
+<footer class="standalone-footer"><p>Goba Njia Nne, Dar es Salaam · <a href="tel:+255655709024">+255 655 709 024</a> · <a href="https://wa.me/255655709024">WhatsApp</a></p><p>Lipa Namba: 18873261 · <a href="/">jikolabibijjj.com</a> · V4.0-149d</p></footer>
+<script>
+const D_RAW=[
+  {c:"#C15A00",e:"☕",sw:"Vinywaji vya Moto & Vitafunwa",en:"Hot Drinks & Snacks",
+   p:["/food/chai.jpg","/food/chai-rangi.jpg","/food/chapati.jpg","/food/maandazi.jpg","/food/vitumbua.jpg"],
+   items:[
+    {id:"chai-maziwa",sw:"Chai ya Maziwa (kikombe)",en:"Milk Tea",pr:"1,000",ph:"/food/chai.jpg"},
+    {id:"chai-rangi",sw:"Chai ya Rangi (kikombe)",en:"Black Tea",pr:"500",ph:"/food/chai-rangi.jpg"},
+    {id:"chapati-vit",sw:"Chapati Raini + Maziwa na Siagi",en:"Plain Chapati with Milk & Butter",pr:"1,000",ph:"/food/chapati.jpg"},
+    {id:"maandazi",sw:"Maandazi (1)",en:"Maandazi — 1 piece",pr:"500",ph:"/food/maandazi.jpg"},
+    {id:"vitumbua",sw:"Vitumbua (1)",en:"Rice Cake — 1 piece",pr:"500",ph:"/food/vitumbua.jpg"},
+    {id:"viazi",sw:"Viazi Vitamu vya Kuchemsha (1)",en:"Boiled Sweet Potato",pr:"500",ph:"/food/viazi-vitamu.jpg"},
+    {id:"mhogo",sw:"Mhogo wa Kuchemsha (1)",en:"Boiled Cassava",pr:"500",ph:"/food/mihogo.jpg"},
+  ]},
+  {c:"#1B6B20",e:"🍛",sw:"Vyakula vya Mchana na Jioni",en:"Lunch & Dinner",
+   p:["/food/wali-combo.jpg","/food/ugali-combo.jpg"],
+   items:[
+    {id:"wali-combo",sw:"Wali na Mboga za Majani + Protini",en:"Rice with Greens + Protein",sz:"Small / Medium / Large",pr:"3,000 / 5,000 / 7,500",ch:"Nyama / Kuku / Samaki / Maini / Maharage",ph:"/food/fav-wali.webp"},
+    {id:"ugali-combo",sw:"Ugali na Mboga za Majani + Protini",en:"Ugali with Greens + Protein",sz:"Small / Medium / Large",pr:"3,000 / 5,000 / 7,500",ch:"Nyama / Kuku / Samaki / Maini / Maharage",ph:"/food/fav-ugali.webp"},
+  ]},
+  {c:"#1565C0",e:"🍗",sw:"Sahani za Kawaida",en:"Standard Plates",
+   p:["/food/wali-combo.jpg","/food/ugali-combo.jpg"],
+   items:[
+    {id:"plate-wali",sw:"Wali + Protini + Mboga za Majani",en:"Rice + Protein + Greens",pr:"7,500",ch:"Kuku / Samaki / Maini / Maharage",ph:"/food/wali-combo.jpg"},
+    {id:"plate-ugali",sw:"Ugali + Protini + Mboga za Majani",en:"Ugali + Protein + Greens",pr:"7,500",ch:"Kuku / Samaki / Maini / Maharage",ph:"/food/ugali-combo.jpg"},
+  ]},
+  {c:"#C62828",e:"🫕",sw:"Pilau",en:"Pilau",
+   p:["/food/pilau.jpg"],
+   items:[
+    {id:"pilau-nyama",sw:"Pilau ya Nyama",en:"Pilau with Meat",sz:"Wastani / Kubwa",pr:"5,000 / 7,500",ph:"/food/fav-pilau.webp"},
+    {id:"pilau-choice",sw:"Pilau ya Kuku / Samaki / Maini",en:"Chicken / Fish / Liver Pilau",sz:"Wastani / Kubwa",pr:"5,000 / 7,500",ph:"/food/fav-pilau.webp"},
+  ]},
+  {c:"#E65100",e:"⭐",sw:"Spesheli",en:"Specials",
+   p:["/food/chips.jpg","/food/ndizi-mzuzu.jpg"],
+   items:[
+    {id:"chips-zege",sw:"Chips Zege",en:"Chips with Egg",pr:"5,000",ph:"/food/chips.jpg"},
+    {id:"chips-robo-kuku",sw:"Chips Robo Kuku",en:"Chips + Quarter Chicken",pr:"6,000",ph:"/food/chips.jpg"},
+    {id:"ndizi-mzuzu",sw:"Ndizi Mzuzu ya Kukaanga",en:"Fried Sweet Plantain",pr:"1,000",ph:"/food/ndizi-mzuzu.jpg"},
+  ]},
+  {c:"#00695C",e:"🥤",sw:"Vinywaji Baridi",en:"Cold Drinks",
+   p:["/food/maji-litre.jpg","/food/maji-nusu.jpg","/food/soda.jpg","/food/juice-freshi.jpg"],
+   items:[
+    {id:"maji-1l",sw:"Maji Baridi (Lita 1)",en:"Cold Water 1L",pr:"1,200",ph:"/food/maji-litre.jpg"},
+    {id:"maji-nusu",sw:"Maji Baridi (Nusu Lita)",en:"Cold Water 500ml",pr:"700",ph:"/food/maji-nusu.jpg"},
+    {id:"soda",sw:"Soda",en:"Soda",pr:"1,000",ph:"/food/soda.jpg"},
+    {id:"juice",sw:"Juice Freshi",en:"Fresh Juice",sz:"Ndogo / Wastani / Kubwa",pr:"1,000 / 1,500 / 2,500",ph:"/food/juice-freshi.jpg"},
+  ]},
+  {c:"#6A1B9A",e:"🌙",sw:"Supu na Vitafunwa vya Jioni",en:"Evening Soups & Snacks",
+   p:["/food/kongoro.jpg","/food/chapati.jpg"],
+   items:[
+    {id:"supu-kongoro",sw:"Supu ya Kongoro",en:"Cow Trotter Soup",pr:"3,000",ph:"/food/kongoro.jpg"},
+    {id:"supu-nyama",sw:"Supu ya Nyama",en:"Beef Soup",pr:"2,500",em:"🥩"},
+    {id:"chapati-jioni",sw:"Chapati Raini + Maziwa na Siagi (1)",en:"Chapati with Milk & Butter",pr:"1,000",ph:"/food/chapati.jpg"},
+    {id:"ndizi-jioni",sw:"Ndizi ya Kuchemsha (1)",en:"Boiled Plantain",pr:"500",em:"🌾"},
+  ]},
+];
+
+// ═══ SUPABASE CLOUD SYNC — fetches live overrides + custom items ═══
+const SB_URL = "https://dodnrnefvtbkzusquubu.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRvZG5ybmVmdnRia3p1c3F1dWJ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMDU0ODMsImV4cCI6MjA5NDg4MTQ4M30.XpRGKWnaFJydgcysrckL2rgTuGvAH5f6zlEz_UXS6eM";
+
+async function fetchFromSupabase(path) {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),8000);
+    let res;
+    try { res = await fetch(SB_URL + "/rest/v1/" + path, {
+      signal: controller.signal,
+      headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }
+    }); } finally { clearTimeout(timeout); }
+    return res.ok ? await res.json() : null;
+  } catch(e) {
+    console.warn("Supabase fetch failed for " + path, e);
+    return null;
+  }
+}
+
+async function applyAdminOverrides(rawData) {
+  // Fetch all three datasets in parallel
+  let [priceRows, stockRows, customRows, editRows, secRows, orderRows] = await Promise.all([
+    fetchFromSupabase("price_overrides?select=item_id,price"),
+    fetchFromSupabase("stock_status?select=item_id,out_of_stock"),
+    fetchFromSupabase("custom_menu_items?select=*&active=eq.true&order=sort_order.asc"),
+    fetchFromSupabase("menu_item_edits?select=*"),
+    fetchFromSupabase("menu_sections?select=*"),
+    fetchFromSupabase("menu_order?select=*")
+  ]);
+  // If Supabase could not be reached: keep what the customer already sees, or fall back to the last good copy
+  const got = [priceRows, stockRows, customRows, editRows, secRows, orderRows];
+  const failed = got.some(x => x === null);
+  if (failed && D.length) return null;           // refresh failed — leave the page as it is
+  let cache = null;
+  try { cache = JSON.parse(localStorage.getItem("jiko-menu-cache") || "null"); } catch(e) {}
+  if (!failed) { try { localStorage.setItem("jiko-menu-cache", JSON.stringify(got)); } catch(e) {} }
+  else if (cache && cache.length === 6) { priceRows = cache[0]; stockRows = cache[1]; customRows = cache[2]; editRows = cache[3]; secRows = cache[4]; orderRows = cache[5]; }
+  [priceRows, stockRows, customRows, editRows, secRows, orderRows] = [priceRows, stockRows, customRows, editRows, secRows, orderRows].map(x => x || []);
+  const edits = {};
+  editRows.forEach(r => { edits[r.item_id] = r; });
+  
+  // Build lookup maps
+  const prices = {};
+  priceRows.forEach(r => { prices[r.item_id] = r.price; });
+  const stock = {};
+  stockRows.forEach(r => { stock[r.item_id] = !!r.out_of_stock; });
+  
+  // Also merge with localStorage as fallback for offline
+  try {
+    const localPrices = JSON.parse(localStorage.getItem("jiko-prices") || "{}");
+    const localStock = JSON.parse(localStorage.getItem("jiko-stock") || "{}");
+    Object.keys(localPrices).forEach(k => { if(!(k in prices)) prices[k] = localPrices[k]; });
+    Object.keys(localStock).forEach(k => { if(!(k in stock) && localStock[k]) stock[k] = true; });
+  } catch(e) {}
+  
+  // Apply overrides to menu data
+  const data = JSON.parse(JSON.stringify(rawData));
+  // Stable key for each built-in section (matches the section ids used in Msimamizi)
+  const SEC_KEYS = {"Hot Drinks & Snacks":"vitafunwa","Lunch & Dinner":"mchele","Standard Plates":"standard","Pilau":"pilau","Specials":"specials","Cold Drinks":"vinywaji","Evening Soups & Snacks":"jioni"};
+  data.forEach(sec => { sec.k = SEC_KEYS[sec.en] || sec.en; });
+  data.forEach(section => {
+    // Msimamizi edits: remove hidden items, rename / re-emoji / re-photo the rest
+    section.items = section.items.filter(it => !(it.id && edits[it.id] && edits[it.id].hidden));
+    section.items.forEach(item => {
+      if (!item.id) return;
+      const ed = edits[item.id];
+      if (ed) {
+        if (ed.sw) item.sw = ed.sw;
+        if (ed.en) item.en = ed.en;
+        if (ed.em) item.em = ed.em;
+        if (ed.ph) item.ph = ed.ph;
+      }
+      if (prices[item.id] !== undefined && prices[item.id] !== null) {
+        const newPrice = Number(prices[item.id]);
+        if (item.sz && item.pr.includes("/")) {
+          const parts = item.pr.split("/").map(p => p.trim());
+          parts[0] = newPrice.toLocaleString();
+          item.pr = parts.join(" / ");
+        } else {
+          item.pr = newPrice.toLocaleString();
+        }
+      }
+      if (stock[item.id]) item.outOfStock = true;
+    });
+  });
+  
+  // Add custom items from cloud, grouped by section name
+  if (customRows && customRows.length > 0) {
+    const grouped = {};
+    customRows.forEach(it => {
+      const key = it.section_name || "Bidhaa Mpya / Specials";
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push({
+        id: it.id, sw: it.sw, en: it.en, pr: it.pr, ph: it.ph, em: it.em, tot: it.tot_pr, outOfStock: !!stock[it.id]
+      });
+    });
+    // Custom items assigned to a built-in section join that section instead of making a new one
+    const BUILTIN = {
+      "Vitafunwa & Vinywaji vya Moto / Hot Drinks & Snacks":"Hot Drinks & Snacks",
+      "Vyakula vya Mchana na Jioni / Lunch & Dinner":"Lunch & Dinner",
+      "Sahani za Kawaida / Standard Plates":"Standard Plates",
+      "Pilau / Pilau":"Pilau",
+      "Spesheli / Specials":"Specials",
+      "Vinywaji Baridi / Cold Drinks":"Cold Drinks",
+      "Supu na Vitafunwa vya Jioni / Evening Soups & Snacks":"Evening Soups & Snacks"
+    };
+    Object.keys(grouped).forEach(secName => {
+      const target = BUILTIN[secName] && data.find(s => s.en === BUILTIN[secName]);
+      if (target) { grouped[secName].forEach(it => target.items.push(it)); return; }
+      data.push({
+        k: secName, c: "#D4AF37", e: (/gin|shot|pombe|konyagi|vodka|whisk/i.test(secName) ? "🥃" : (/bia|beer|lager/i.test(secName) ? "🍺" : "✨")), sw: secName.split("/")[0].trim(), en: secName.includes("/") ? secName.slice(secName.indexOf("/")+1).trim() : "Custom Items",
+        p: [], items: grouped[secName]
+      });
+    });
+  }
+  
+  // Menu layout chosen in Msimamizi: item order, section photo, section order
+  const secInfo = {}; secRows.forEach(r => { secInfo[r.key] = r; });
+  const itemPos = {}; orderRows.forEach(r => { itemPos[r.item_id] = r.pos; });
+  data.forEach(sec => {
+    sec.items = sec.items.map((it, i) => ({ it, i }))
+      .sort((a, b) => ((itemPos[a.it.id] != null ? itemPos[a.it.id] : 1000 + a.i) - (itemPos[b.it.id] != null ? itemPos[b.it.id] : 1000 + b.i)) || a.i - b.i)
+      .map(o => o.it);
+    const si = secInfo[sec.k];
+    if (si && si.photo) sec.p = [si.photo];
+  });
+  const so = (sec, i) => (secInfo[sec.k] && secInfo[sec.k].sort_order != null) ? secInfo[sec.k].sort_order : 1000 + i;
+  // Hide a section entirely if every item in it was removed
+  return data.map((sec, i) => ({ sec, i })).sort((a, b) => (so(a.sec, a.i) - so(b.sec, b.i)) || a.i - b.i)
+    .map(o => o.sec).filter(s => s.items.length > 0);
+}
+
+function buildItemPayload(si, ii) {
+  const section = D[si];
+  const item = section.items[ii];
+  const payload = {
+    id: "menu_" + (item.id || (si + "_" + ii)),
+    name: { sw: item.sw, en: item.en || item.sw },
+    section: section.sw,
+    emoji: item.em || section.e,
+    photo: item.ph || null
+  };
+  const priceParts = String(item.pr ?? "").split("/").map(p => parseInt(p.replace(/,/g,"").trim()) || 0);
+  if (item.sz) {
+    const sizeLabels = item.sz.split("/").map(s => s.trim());
+    payload.sizes = sizeLabels.map((label, i) => ({
+      label: translateLabel(label),
+      price: priceParts[i] || priceParts[0]
+    }));
+  } else {
+    payload.price = priceParts[0];
+  }
+  if (item.ch) {
+    const choiceLabels = item.ch.split("/").map(c => c.trim());
+    payload.choices = choiceLabels.map(label => translateLabel(label));
+  }
+  return payload;
+}
+
+
+const params = new URLSearchParams(location.search);
+const lang = params.get("lang") === "en" ? "en" : "sw", sw = lang === "sw";
+document.documentElement.lang = lang;
+const tr = (s,e) => sw ? s : e;
+const embedded = window.parent !== window;
+const wrap = document.getElementById("sects"), chips = document.getElementById("chips");
+const search = document.getElementById("search"), status = document.getElementById("status");
+document.getElementById("title").textContent=tr("Menyu yetu","Our menu");
+document.getElementById("intro").textContent=tr("Chagua chakula na ukubwa wa sahani.","Choose your dish and portion.");
+search.placeholder=tr("Tafuta chakula au kinywaji","Search food or drinks");search.setAttribute("aria-label",search.placeholder);
+chips.setAttribute("aria-label",tr("Aina za chakula","Food categories"));
+status.textContent=tr("Inapakia menyu…","Loading menu…");
+let D = [], selected = "mchele", lastSig = "", requested = params.get("item"), targetHandled = false, busy = false;
+const labels={vitafunwa:["Vitafunwa","Snacks"],mchele:["Mchana/Jioni","Lunch/Dinner"],standard:["Sahani","Plates"],pilau:["Pilau","Pilau"],specials:["Spesheli","Specials"],vinywaji:["Vinywaji","Drinks"],jioni:["Supu/Jioni","Soups/Snacks"]};
+function el(tag,cls,value){const x=document.createElement(tag);if(cls)x.className=cls;if(value!=null)x.textContent=String(value);return x;}
+function translated(o){return sw ? (o.sw||o.en||"") : (o.en||o.sw||"")}
+const lookup={"small":["Ndogo","Small"],"ndogo":["Ndogo","Small"],"medium":["Wastani","Medium"],"wastani":["Wastani","Medium"],"large":["Kubwa","Large"],"kubwa":["Kubwa","Large"],"nyama":["Nyama","Meat"],"kuku":["Kuku","Chicken"],"samaki":["Samaki","Fish"],"maini":["Maini","Liver"],"maharage":["Maharage","Beans"]};
+function translateLabel(label){const x=lookup[String(label).toLowerCase()];return x ? {sw:x[0],en:x[1]} : {sw:label,en:label};}
+function translateOptions(str){return String(str||"").split("/").map(s=>translateLabel(s.trim())[lang]).filter(Boolean).join(" / ")}
+function addPhoto(container,src,emoji){
+  container.appendChild(el("span","",emoji||"🍽️"));
+  if(src){const img=el("img");img.src=src;img.alt="";img.loading="lazy";img.onerror=()=>img.remove();container.appendChild(img);}
+}
+function itemCard(s,it,si,ii){
+  const card=el("div","ic"+(it.outOfStock?" oos":""));
+  const pic=el("div","iphoto");addPhoto(pic,it.ph,it.em||s.e);card.appendChild(pic);
+  const info=el("div","iinfo"), top=el("div");top.appendChild(el("div","isw",translated(it)));
+  if (it.outOfStock)top.appendChild(el("span","sold",tr("IMEISHA","SOLD OUT")));
+  if (it.ch)top.appendChild(el("div","ich",translateOptions(it.ch)));
+  if (it.sz)top.appendChild(el("div","isz",translateOptions(it.sz)));
+  const totN = (/pombe|spirit|alcohol|\bgin\b|konyagi|whisk|vodka|brandy|wine/i.test(s.k||"")) ? (String(it.tot==null?"":it.tot).trim()==="" ? 1000 : (parseInt(String(it.tot).replace(/[^0-9]/g,""),10)||0)) : 0;
+  if(totN>0)top.appendChild(el("div","ich",tr("Toti: TSh ","Shot: TSh ")+totN.toLocaleString("en-US")));
+  info.appendChild(top);
+  const foot=el("div","ifoot"), price=String(it.pr??"");
+  foot.appendChild(el("div","ipr","TSh "+price));
+  const add=el("button","ab",it.outOfStock?"×":"+");add.type="button";add.disabled=!!it.outOfStock;
+  add.setAttribute("aria-label",tr("Chagua ","Choose ")+translated(it));add.addEventListener("click",()=>sendItem(si,ii,false));foot.appendChild(add);
+  info.appendChild(foot);card.appendChild(info);return card;
+}
+function sectionBlock(s,si,items){
+  const block=el("section","menu-section");const hd=el("div","section-title");hd.appendChild(el("h2","",translated(s)));block.appendChild(hd);
+  const rows=el("div","items");items.forEach(([it,ii])=>rows.appendChild(itemCard(s,it,si,ii)));block.appendChild(rows);return block;
+}
+function setSelected(key){search.value="";selected=key;renderView();}
+function renderView(){
+  const q=search.value.trim().toLocaleLowerCase();wrap.replaceChildren();chips.replaceChildren();
+  const chip=(key,label)=>{const b=el("button","",label);b.type="button";b.setAttribute("aria-pressed",String(!q&&key===selected));b.onclick=()=>setSelected(key);chips.appendChild(b);};
+  chip("all",tr("Yote","All"));
+  // Every configured section remains accessible, in the owner-defined order.
+  const ordered=D;
+  ordered.forEach(s=>chip(s.k,labels[s.k]?.[sw?0:1]||translated(s)));
+  const matching=(it,s)=>[it.sw,it.en,it.ch,it.sz,s.sw,s.en].some(x=>String(x||"").toLocaleLowerCase().includes(q));
+  let shown=0;
+  D.forEach((s,si)=>{
+    if(q||selected==="all"||s.k===selected){
+      const rows=s.items.map((it,ii)=>[it,ii]).filter(([it])=>!q||matching(it,s));
+      if(rows.length){wrap.appendChild(sectionBlock(s,si,rows));shown+=rows.length;}
+    }
+  });
+  if(!q&&selected!=="all"){
+    const other=el("section","other");other.appendChild(el("h2","",tr("Aina nyingine","Other categories")));const list=el("div","other-list");
+    D.filter(s=>s.k!==selected).forEach(s=>{
+      const b=el("button","other-button");b.type="button";const mini=el("span","mini");addPhoto(mini,s.p?.[0]||s.items[0]?.ph,s.e);b.appendChild(mini);b.appendChild(el("span","",translated(s)));b.appendChild(el("b","","›"));b.onclick=()=>setSelected(s.k);list.appendChild(b);
+    });if(list.children.length){other.appendChild(list);wrap.appendChild(other);}
+  }
+  if(!shown)wrap.prepend(el("p","intro",tr("Hakuna matokeo. Jaribu jina lingine.","No matching items. Try another name.")));
+  requestAnimationFrame(notifyHeight);
+}
+function sendItem(si,ii,automatic){
+  const it=D[si]?.items[ii];if(!it||it.outOfStock)return;
+  if(!embedded){location.href="/?menuItem="+encodeURIComponent(it.id);return;}
+  const item=buildItemPayload(si,ii);
+  window.parent.postMessage({jikoAddToCart:true,item,automatic:!!automatic},window.location.origin);
+}
+async function renderMenu(){
+  if(busy)return;busy=true;
+  try{
+    const nd=await applyAdminOverrides(D_RAW);if(nd===null)return;
+    const sig=JSON.stringify(nd);if(sig===lastSig&&D.length)return;
+    lastSig=sig;D=nd;
+    if(!D.some(s=>s.k===selected)&&selected!=="all")selected=D[0]?.k||"all";
+    status.textContent="";
+    let initial=null;
+    if(requested&&!targetHandled){
+      targetHandled=true;
+      const id=requested.replace(/^menu_/,"");
+      for(let si=0;si<D.length;si++){const ii=D[si].items.findIndex(it=>String(it.id)===id);if(ii>=0){selected=D[si].k;initial=[si,ii];break;}}
+      if(!initial||D[initial[0]].items[initial[1]].outOfStock)status.textContent=tr("Bidhaa hii haipatikani sasa. Chagua nyingine.","This item is unavailable. Please choose another.");
+    }
+    renderView();
+    if(initial&&!D[initial[0]].items[initial[1]].outOfStock)sendItem(...initial,true);
+  }catch(e){console.warn("Menu refresh failed",e);if(!D.length)status.textContent=tr("Menyu haijapakia. Jaribu tena.","Menu did not load. Try again.");}
+  finally{busy=false;requestAnimationFrame(notifyHeight);}
+}
+search.addEventListener("input",renderView);
+window.addEventListener("storage",e=>{if(["jiko-prices","jiko-stock","jiko-custom-items","jiko-menu-cache"].includes(e.key))renderMenu();});
+let lastSentH=0;
+function notifyHeight(){if(!embedded)return;const h=Math.ceil(document.body.getBoundingClientRect().height);if(h<100||h===lastSentH)return;lastSentH=h;window.parent.postMessage({jikoMenuHeight:h+8},window.location.origin);}
+if(window.ResizeObserver)new ResizeObserver(()=>requestAnimationFrame(notifyHeight)).observe(document.body);
+window.addEventListener("resize",()=>{lastSentH=0;notifyHeight();});
+window.addEventListener("load",notifyHeight);
+setInterval(()=>{if(!document.hidden)renderMenu()},45000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)renderMenu()});
+renderMenu();
+</script>
+</body>
+</html>
