@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useContext, createContext, useRef, Childr
 import { createPortal } from "react-dom";
 import { menu, sections } from "../data/menu";
 import ItemAvailability from "../components/ItemAvailability";
+import { confirmedRow, verifyAdminRole } from "../lib/adminIntegrity";
 import { business } from "../data/businessConfig";
 import * as SUPA from "../lib/supabase"; // static on purpose: AdminPage is code-split, a dynamic import of the shared client breaks in production builds
 import { useAdmin } from "../admin/AdminContext";
@@ -101,7 +102,19 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-149c · Focus Edition";
+const APP_VERSION = "V4.0-149d · Reliability Edition";
+
+// Only owner-controlled website settings use these helpers. Existing role and
+// ledger logic remain in AdminContext. A successful HTTP response without a
+// returned row is not a confirmed change.
+async function ownerWrite149d(client){
+  if(!client || await verifyAdminRole(client)!=="owner") throw new Error("Owner permission not verified");
+}
+function writeMessage149d(error, setupHint){
+  if(["PGRST205","PGRST204","42P01","42703","PGRST202","42883"].includes(String(error?.code))) return setupHint;
+  return "Haijathibitishwa / Save not confirmed — refresh before retrying";
+}
+
 // Label used for a built-in section in the section dropdown / custom items (e.g. "Vinywaji Baridi / Cold Drinks")
 // Ready-made drink sections (always shown in Menyu so items can be added straight into them)
 const SEC_BIA = "Bia / Beer / Lager";
@@ -4051,24 +4064,25 @@ function FestivalOfferCard(){
       const supabase=await sb();
       const q=await supabase.from("site_flags").select("*").eq("id","main").maybeSingle();
       const f=q.data;
-      if(q.error||(f&&!("festival_free_items" in f))){ setSetup(false); }
+      if(q.error||!f||!("festival_free_items" in f)){ setSetup(false); }
       else if(f){ setOn(!!f.festival_offer_on); setItems(Array.isArray(f.festival_free_items)?f.festival_free_items:[]); setTxt(f.festival_offer_text||""); }
     }catch(e){ setSetup(false); }
     setReady(true);
   })(); },[]);
   async function save(nextOn,nextItems){
+    if(busy||!ready||!setup)return false;
     if(nextOn&&!nextItems.length){ setNote({ok:false,msg:"✗ Chagua angalau kitu 1 cha bure kwanza / Pick at least 1 free item first"}); return false; }
     setBusy(true); let ok=false;
     try{
       const supabase=await sb();
-      const {error}=await supabase.from("site_flags").upsert({id:"main",festival_offer_on:nextOn,festival_free_items:nextItems,festival_offer_text:txt.trim()||null,updated_at:new Date().toISOString()});
-      if(error) throw error;
+      await ownerWrite149d(supabase);
+      await confirmedRow(supabase.from("site_flags").upsert({id:"main",festival_offer_on:nextOn,festival_free_items:nextItems,festival_offer_text:txt.trim()||null,updated_at:new Date().toISOString()}));
       setOn(nextOn); setItems(nextItems); ok=true; setNote({ok:true,msg:nextOn?"✓ Ofa imewashwa / Offer is ON":"✓ Imehifadhiwa / Saved"});
-    }catch(e){ setNote({ok:false,msg:"✗ Endesha migration_festival_offer.sql kwanza / Run migration_festival_offer.sql first"}); }
+    }catch(e){ setNote({ok:false,msg:"✗ "+writeMessage149d(e,"Endesha migration_festival_offer.sql kwanza / Run migration_festival_offer.sql first")}); }
     setBusy(false); setTimeout(()=>setNote(null),5000); return ok;
   }
-  function addItem(){ const c=choices.find(x=>x.id===addId); if(!c||items.some(i=>i.id===c.id)||items.length>=8) return; const next=[...items,c]; setItems(next); setAddId(""); if(on) save(true,next); }
-  function removeItem(id){ const next=items.filter(i=>i.id!==id); setItems(next); if(on) save(next.length>0,next); }
+  async function addItem(){ const c=choices.find(x=>x.id===addId); if(busy||!c||items.some(i=>i.id===c.id)||items.length>=8) return; const next=[...items,c]; if(on){if(await save(true,next))setAddId("");}else{setItems(next);setAddId("");} }
+  async function removeItem(id){ if(busy)return; const next=items.filter(i=>i.id!==id); if(on)await save(next.length>0,next);else setItems(next); }
   const lab={fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold};
   const inp={width:"100%",boxSizing:"border-box",padding:"9px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.bg2||"transparent",color:t.text,fontFamily:"sans-serif",fontSize:13,marginBottom:8};
   const pill=(act,c)=>({fontFamily:"sans-serif",fontSize:11,fontWeight:700,padding:"8px 12px",borderRadius:99,cursor:"pointer",border:"1px solid "+(act?c:t.border),background:act?c+"22":"transparent",color:act?c:t.dim2});
@@ -4086,20 +4100,20 @@ function FestivalOfferCard(){
         <div key={i.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border}}>
           <span style={{fontSize:18}}>{i.em||"🎁"}</span>
           <span style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{i.sw}</span>
-          <button onClick={()=>removeItem(i.id)} style={pill(false,t.rd)} aria-label="Ondoa / Remove">✕</button>
+          <button disabled={busy} onClick={()=>removeItem(i.id)} style={pill(false,t.rd)} aria-label="Ondoa / Remove">✕</button>
         </div>))}
       <div style={{display:"flex",gap:6,margin:"8px 0"}}>
         <select value={addId} onChange={e=>setAddId(e.target.value)} style={{...inp,marginBottom:0,flex:1}}>
           <option value="">➕ Ongeza kitu cha bure / Add a free item…</option>
           {choices.filter(c=>!items.some(i=>i.id===c.id)).map(c=><option key={c.id} value={c.id}>{c.em} {c.sw}</option>)}
         </select>
-        <button onClick={addItem} disabled={!addId||items.length>=8} style={{...pill(!!addId,t.gr),opacity:addId?1:0.5}}>OK</button>
+        <button onClick={addItem} disabled={busy||!addId||items.length>=8} style={{...pill(!!addId,t.gr),opacity:addId?1:0.5}}>OK</button>
       </div>
       <p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim,margin:"0 0 8px"}}>Chakula na vinywaji visivyo na pombe tu. / Food and non-alcoholic drinks only.</p>
       <input style={inp} maxLength={120} placeholder="Ujumbe wa hiari / Optional message (e.g. Heri ya Uhuru! Chagua kimoja, bure)" value={txt} onChange={e=>setTxt(e.target.value)}/>
       <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
-        <button disabled={!ready||busy} onClick={()=>save(!on,items)} style={{...pill(on,on?t.gr:t.rd),opacity:ready?1:0.5}}>{on?"🟢 IMEWASHWA / ON — bonyeza kuzima":"⚪ IMEZIMWA / OFF — bonyeza kuwasha"}</button>
-        {(on||items.length>0)&&<button disabled={busy} onClick={()=>save(on,items)} style={pill(false,t.bl)}>💾 Hifadhi / Save</button>}
+        <button disabled={!ready||!setup||busy} onClick={()=>save(!on,items)} style={{...pill(on,on?t.gr:t.rd),opacity:ready?1:0.5}}>{on?"🟢 IMEWASHWA / ON — bonyeza kuzima":"⚪ IMEZIMWA / OFF — bonyeza kuwasha"}</button>
+        {(on||items.length>0)&&<button disabled={busy||!ready||!setup} onClick={()=>save(on,items)} style={pill(false,t.bl)}>💾 Hifadhi / Save</button>}
       </div>
       {note&&<div role="status" style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:700,marginTop:8,color:note.ok?t.gr:t.rd}}>{note.msg}</div>}
     </Card>
@@ -4117,6 +4131,7 @@ function FestivalDecorCard(){
   const [until,setUntil]=useState("");
   const [saved,setSaved]=useState({mode:"auto",list:[]});
   const [setup,setSetup]=useState(true);
+  const [loaded,setLoaded]=useState(false);
   const [busy,setBusy]=useState(false);
   const [msg,setMsg]=useState(null);
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -4124,22 +4139,23 @@ function FestivalDecorCard(){
     try{
       const {supabase}=await Promise.resolve(SUPA);
       const q=await supabase.from("site_flags").select("*").eq("id","main").maybeSingle();
-      if(q.error||(q.data&&!("festival_list" in q.data))){ setSetup(false); return; }
+      if(q.error||!q.data||!("festival_list" in q.data)){ setSetup(false); return; }
       const d=q.data||{};
       let m=d.festival_mode||"auto"; let l=Array.isArray(d.festival_list)?d.festival_list.filter(x=>x&&x.id):[];
       if(m!=="auto"&&m!=="off"&&m!=="on"){ l=[{id:m,until:d.festival_until||null},...l]; m="on"; }
-      setMode(m); setList(l); setSaved({mode:m,list:l});
+      setMode(m); setList(l); setSaved({mode:m,list:l});setLoaded(true);
     }catch(e){ setSetup(false); }
   })(); },[]);
   function flash(ok,m){ setMsg({ok,m}); setTimeout(()=>setMsg(null),5000); }
   async function save(){
+    if(busy||!loaded||!setup)return;
     setBusy(true);
     try{
       const {supabase}=await Promise.resolve(SUPA);
-      const {error}=await supabase.from("site_flags").upsert({id:"main",festival_mode:mode,festival_list:list,festival_until:null,updated_at:new Date().toISOString()});
-      if(error) throw error;
+      await ownerWrite149d(supabase);
+      await confirmedRow(supabase.from("site_flags").upsert({id:"main",festival_mode:mode,festival_list:list,festival_until:null,updated_at:new Date().toISOString()}));
       setSaved({mode,list}); setSetup(true); flash(true,"✓ Imehifadhiwa / Saved");
-    }catch(e){ setSetup(false); flash(false,"✗ Endesha SQL ya sikukuu kwanza / Run the festival SQL first"); }
+    }catch(e){ flash(false,"✗ "+writeMessage149d(e,"Endesha SQL ya sikukuu kwanza / Run the festival SQL first")); }
     setBusy(false);
   }
   function plus(days){ const d=new Date(darISO()+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+days); setUntil(d.toISOString().slice(0,10)); }
@@ -4181,7 +4197,7 @@ function FestivalDecorCard(){
           <p style={{fontFamily:"sans-serif",fontSize:10.5,color:t.dim,margin:"6px 0 0",lineHeight:1.5}}>Hadi 4. Tarehe ikipita, sikukuu hiyo inaondoka yenyewe. Sikukuu zinazokaribia kwa kalenda (siku 3 kabla) zinaongezeka zenyewe. Hadi 3 zinaonyeshwa pamoja. / Up to 4. After its date a festival leaves by itself. Festivals coming up on the calendar are added automatically. Up to 3 show together.</p>
         </div>}
       </div>}
-      <button onClick={save} disabled={busy||!dirty} style={{width:"100%",padding:"11px",borderRadius:10,border:"none",background:dirty?t.gold:t.border,color:dirty?t.onGold:t.dim2,fontFamily:"sans-serif",fontWeight:800,fontSize:13,cursor:dirty?"pointer":"default"}}>{busy?"…":dirty?"💾 Hifadhi / Save":"✓ Imehifadhiwa / Saved"}</button>
+      <button onClick={save} disabled={busy||!loaded||!setup||!dirty} style={{width:"100%",padding:"11px",borderRadius:10,border:"none",background:dirty?t.gold:t.border,color:dirty?t.onGold:t.dim2,fontFamily:"sans-serif",fontWeight:800,fontSize:13,cursor:dirty?"pointer":"default"}}>{busy?"…":dirty?"💾 Hifadhi / Save":"✓ Imehifadhiwa / Saved"}</button>
       {msg&&<div role="status" style={{marginTop:8,fontFamily:"sans-serif",fontSize:12,fontWeight:700,color:msg.ok?"#1EB53A":"#C0392B"}}>{msg.m}</div>}
       {!setup&&<div style={{marginTop:8,fontFamily:"sans-serif",fontSize:11.5,color:t.text,background:t.inputBg,border:"1px solid "+t.border,borderRadius:8,padding:"8px 10px",lineHeight:1.5}}>⚠️ Hatua moja ya mara moja: endesha SQL ya sikukuu kwenye Supabase. / One-time step: run the festival SQL in Supabase.</div>}
     </Card>
@@ -4193,6 +4209,7 @@ function DeliveryCard(){
   const [localPrice,setLocalPrice]=useState("1000");const [localSetup,setLocalSetup]=useState(false);
   const [on,setOn]=useState(true);
   const [zones,setZones]=useState([]);
+  const [ridersReady,setRidersReady]=useState(false);
   const [riders,setRiders]=useState(()=>{try{const r=JSON.parse(localStorage.getItem(RIDERS_KEY)||"[]");return Array.isArray(r)?r:[];}catch(e){return [];}});
   const [note,setNote]=useState("");
   const [ready,setReady]=useState(false);
@@ -4207,34 +4224,39 @@ function DeliveryCard(){
       const supabase=await sb();
       const q=await supabase.from("site_flags").select("*").eq("id","main").maybeSingle();
       const f=q.data;
-      if(q.error||(f&&!("delivery_zones" in f))) setSetup(false);
+      if(q.error||!f||!("delivery_zones" in f)) setSetup(false);
       else if(f){ setLocalSetup("local_delivery_fee" in f);setLocalPrice(String(f.local_delivery_fee??1000));setOn(f.delivery_on!==false); setZones(Array.isArray(f.delivery_zones)?f.delivery_zones:[]); setNote(f.delivery_note||""); }
       const b=await supabase.from("business_settings").select("delivery_riders").eq("id","main").maybeSingle();
-      if(!b.error&&b.data&&Array.isArray(b.data.delivery_riders)&&b.data.delivery_riders.length){ setRiders(b.data.delivery_riders); try{localStorage.setItem(RIDERS_KEY,JSON.stringify(b.data.delivery_riders));}catch(e){} }
+      if(!b.error&&b.data&&"delivery_riders" in b.data){ const list=Array.isArray(b.data.delivery_riders)?b.data.delivery_riders:[];setRiders(list);setRidersReady(true); try{localStorage.setItem(RIDERS_KEY,JSON.stringify(list));}catch(e){} }
     }catch(e){ setSetup(false); }
     setReady(true);
   })(); },[]);
   function flash(ok,m){ setMsg({ok,m}); setTimeout(()=>setMsg(null),5000); }
   async function saveSite(nextOn,nextZones,nextNote){
+    if(busy||!ready||!setup)return false;
     setBusy(true);
     try{
       const supabase=await sb();
       const clean=nextZones.map(z=>({name:String(z.name).trim().slice(0,60),fee:Math.max(0,Math.round(Number(z.fee)||0))})).filter(z=>z.name).slice(0,12);
-      const {error}=await supabase.from("site_flags").upsert({id:"main",delivery_on:nextOn,delivery_zones:clean,delivery_note:(nextNote||"").trim().slice(0,160)||null,updated_at:new Date().toISOString()});
-      if(error) throw error;
-      setOn(nextOn); setZones(clean); setSetup(true); flash(true,"✓ Imehifadhiwa / Saved");
-    }catch(e){ setSetup(false); flash(false,"✗ Endesha migration_delivery.sql kwanza / Run migration_delivery.sql first"); }
-    setBusy(false);
+      await ownerWrite149d(supabase);
+      await confirmedRow(supabase.from("site_flags").upsert({id:"main",delivery_on:nextOn,delivery_zones:clean,delivery_note:(nextNote||"").trim().slice(0,160)||null,updated_at:new Date().toISOString()}));
+      setOn(nextOn); setZones(clean); setSetup(true); flash(true,"✓ Imehifadhiwa / Saved"); return true;
+    }catch(e){ flash(false,"✗ "+writeMessage149d(e,"Endesha migration_delivery.sql kwanza / Run migration_delivery.sql first")); return false; }
+    finally{setBusy(false);}
   }
   async function saveLocal(){setBusy(true);try{const supabase=await sb();const {data:owner,error:authError}=await supabase.rpc("is_admin");if(authError||owner!==true)throw new Error("Owner permission not verified");const {data,error}=await supabase.from("site_flags").update({local_delivery_fee:Number(localPrice)}).eq("id","main").select("id").maybeSingle();if(error||!data)throw error||new Error("No row updated");flash(true,"✓ Ada imehifadhiwa / Fee saved");}catch(e){flash(false,e.message)}finally{setBusy(false)}}
   async function saveRiders(next){
-    setRiders(next); try{localStorage.setItem(RIDERS_KEY,JSON.stringify(next));}catch(e){}
-    try{ const supabase=await sb(); const {error}=await supabase.from("business_settings").update({delivery_riders:next}).eq("id","main"); if(error) throw error; flash(true,"✓ Madereva wamehifadhiwa / Riders saved"); }
-    catch(e){ flash(true,"✓ Imehifadhiwa kwenye simu hii / Saved on this phone (run migration_delivery.sql to sync)"); }
+    if(busy||!ridersReady){flash(false,"Orodha haijathibitishwa / Rider list unavailable — reload");return false;}setBusy(true);
+    try{const supabase=await sb();await ownerWrite149d(supabase);
+      await confirmedRow(supabase.from("business_settings").update({delivery_riders:next}).eq("id","main"));
+      setRiders(next);try{localStorage.setItem(RIDERS_KEY,JSON.stringify(next));}catch(e){}
+      flash(true,"✓ Madereva wamehifadhiwa / Riders saved");return true;
+    }catch(e){flash(false,"✗ "+writeMessage149d(e,"Endesha migration_delivery.sql kwanza / Run migration_delivery.sql first"));return false;}
+    finally{setBusy(false);}
   }
-  function addZone(){ const name=zn.trim(); const fee=Math.round(Number(zf)); if(!name||!(fee>=0)||zf==="") return; if(zones.some(z=>z.name.toLowerCase()===name.toLowerCase())||zones.length>=12) return; const next=[...zones,{name,fee}]; setZn(""); setZf(""); saveSite(on,next,note); }
+  async function addZone(){ const name=zn.trim(); const fee=Math.round(Number(zf)); if(busy||!name||!Number.isSafeInteger(fee)||fee<0||fee>2147483647||zf==="") return; if(zones.some(z=>z.name.toLowerCase()===name.toLowerCase())||zones.length>=12) return; const next=[...zones,{name,fee}]; if(await saveSite(on,next,note)){setZn("");setZf("");} }
   function delZone(n){ saveSite(on,zones.filter(z=>z.name!==n),note); }
-  function addRider(){ const name=rn.trim(); const ph=waPhone(rp); if(!name||!ph||riders.length>=6) return; saveRiders([...riders,{name,phone:ph}]); setRn(""); setRp(""); }
+  async function addRider(){ const name=rn.trim(); const ph=waPhone(rp); if(busy||!name||!ph||riders.length>=6||riders.some(r=>r.phone===ph)) return; if(await saveRiders([...riders,{name,phone:ph}])){setRn("");setRp("");} }
   function delRider(ph){ saveRiders(riders.filter(r=>r.phone!==ph)); }
   const lab={fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold};
   const inp={width:"100%",boxSizing:"border-box",padding:"9px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,fontFamily:"sans-serif",fontSize:13};
@@ -4244,7 +4266,7 @@ function DeliveryCard(){
       <div style={lab}>🛵 KULETA CHAKULA (BODA BODA) / DELIVERY</div>
       <p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"6px 0 8px",lineHeight:1.5}}>Mteja anachagua eneo, anaona ada maalum, na <b>anamlipa dereva moja kwa moja</b> (si mapato ya mgahawa). Ukimaliza kupika, gusa 🛵 kwenye agizo kumwita dereva WhatsApp. / Customer picks an area, sees a fixed fee and <b>pays the rider directly</b>. When food is ready, tap 🛵 on the order to call a rider on WhatsApp.</p>
       {!setup&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.rd,margin:"0 0 8px",lineHeight:1.5}}>⚙️ Endesha <b>migration_delivery.sql</b> kwenye Supabase mara moja. / Run <b>migration_delivery.sql</b> once in Supabase.</p>}
-      <button disabled={!ready||busy} onClick={()=>saveSite(!on,zones,note)} style={{...pill(on,on?t.gr:t.rd),marginBottom:10,opacity:ready?1:0.5}}>{on?"🟢 KULETA IMEWASHWA / ON — bonyeza kuzima":"⚪ KULETA IMEZIMWA / OFF — bonyeza kuwasha"}</button>
+      <button disabled={!ready||!setup||busy} onClick={()=>saveSite(!on,zones,note)} style={{...pill(on,on?t.gr:t.rd),marginBottom:10,opacity:ready?1:0.5}}>{on?"🟢 KULETA IMEWASHWA / ON — bonyeza kuzima":"⚪ KULETA IMEZIMWA / OFF — bonyeza kuwasha"}</button>
 
       <div style={{padding:10,border:"1px solid "+t.border,borderRadius:10,marginBottom:12}}><b style={{fontSize:12,color:t.gold}}>Ndani ya mita 100 / Within 100 m</b><p style={{fontSize:11,color:t.dim}}>Ada inaweza kubadilika / Fee subject to confirmation.</p><input aria-label="Local delivery fee" style={inp} inputMode="numeric" value={localPrice} onChange={e=>setLocalPrice(e.target.value.replace(/[^0-9]/g,"").slice(0,6))}/><button disabled={!localSetup||busy||localPrice===""||Number(localPrice)>100000} onClick={saveLocal} style={{...pill(true,t.gr),marginTop:6}}>Hifadhi ada / Save fee</button>{!localSetup&&<p style={{fontSize:11,color:t.rd}}>Run V149 SQL first.</p>}</div>
       <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,color:t.gold,marginBottom:4}}>📍 MAENEO NA ADA / AREAS AND FEES (hadi 12)</div>
@@ -4253,28 +4275,29 @@ function DeliveryCard(){
         <div key={z.name} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border}}>
           <span style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>{z.name}</span>
           <span style={{fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.gold}}>{fmt(z.fee)}</span>
-          <button onClick={()=>delZone(z.name)} style={pill(false,t.rd)} aria-label={"Ondoa / Remove "+z.name}>✕</button>
+          <button disabled={busy||!ready||!setup} onClick={()=>delZone(z.name)} style={pill(false,t.rd)} aria-label={"Ondoa / Remove "+z.name}>✕</button>
         </div>))}
       <div style={{display:"flex",gap:6,margin:"8px 0"}}>
         <input style={{...inp,flex:2}} value={zn} maxLength={60} placeholder="Eneo / Area (mf. Goba hadi km 2)" onChange={e=>setZn(e.target.value)} aria-label="Jina la eneo / Area name"/>
         <input style={{...inp,flex:1,minWidth:0}} value={zf} inputMode="numeric" placeholder="Ada TZS" onChange={e=>setZf(e.target.value.replace(/[^0-9]/g,""))} aria-label="Ada ya kuleta TZS / Delivery fee TZS"/>
-        <button onClick={addZone} disabled={!zn.trim()||zf===""} style={{...pill(!!zn.trim()&&zf!=="",t.gr),opacity:zn.trim()&&zf!==""?1:0.5}}>OK</button>
+        <button onClick={addZone} disabled={busy||!ready||!setup||!zn.trim()||zf===""} style={{...pill(!!zn.trim()&&zf!=="",t.gr),opacity:zn.trim()&&zf!==""?1:0.5}}>OK</button>
       </div>
       <input style={{...inp,marginBottom:8}} maxLength={160} value={note} placeholder="Ujumbe kwa mteja (hiari) / Message to customer (optional)" onChange={e=>setNote(e.target.value)} aria-label="Ujumbe wa kuleta / Delivery message"/>
-      <button disabled={busy} onClick={()=>saveSite(on,zones,note)} style={pill(false,t.bl)}>💾 Hifadhi ujumbe / Save message</button>
+      <button disabled={busy||!ready||!setup} onClick={()=>saveSite(on,zones,note)} style={pill(false,t.bl)}>💾 Hifadhi ujumbe / Save message</button>
 
       <div style={{fontFamily:"sans-serif",fontSize:10.5,fontWeight:800,color:t.gold,margin:"14px 0 4px"}}>🏍️ MADEREVA WA BODA BODA (hadi 6) / YOUR BODA RIDERS</div>
+      {!ridersReady&&<p role="status" style={{fontSize:11,color:t.rd}}>Orodha haijathibitishwa / Rider list unavailable — reload.</p>}
       {riders.length===0&&<p style={{fontFamily:"sans-serif",fontSize:11,color:t.dim,margin:"0 0 8px"}}>Ongeza dereva 3–5 wanaosubiri karibu na mgahawa. / Add 3–5 riders who wait near the restaurant.</p>}
       {riders.map(r=>(
         <div key={r.phone} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderTop:"1px solid "+t.border}}>
           <span style={{flex:1,minWidth:0,fontFamily:"sans-serif",fontSize:12.5,fontWeight:700,color:t.text,overflowWrap:"anywhere"}}>🏍️ {r.name}</span>
           <span style={{fontFamily:"sans-serif",fontSize:11.5,color:t.dim2}}>{r.phone}</span>
-          <button onClick={()=>delRider(r.phone)} style={pill(false,t.rd)} aria-label={"Ondoa / Remove "+r.name}>✕</button>
+          <button disabled={busy||!ridersReady} onClick={()=>delRider(r.phone)} style={pill(false,t.rd)} aria-label={"Ondoa / Remove "+r.name}>✕</button>
         </div>))}
       <div style={{display:"flex",gap:6,margin:"8px 0 0"}}>
         <input style={{...inp,flex:1,minWidth:0}} value={rn} maxLength={40} placeholder="Jina / Name" onChange={e=>setRn(e.target.value)} aria-label="Jina la dereva / Rider name"/>
         <input style={{...inp,flex:1,minWidth:0}} value={rp} inputMode="tel" placeholder="WhatsApp 07…" onChange={e=>setRp(e.target.value)} aria-label="Simu ya dereva / Rider phone"/>
-        <button onClick={addRider} disabled={!rn.trim()||!waPhone(rp)||riders.length>=6} style={{...pill(!!rn.trim()&&!!waPhone(rp),t.gr),opacity:rn.trim()&&waPhone(rp)?1:0.5}}>OK</button>
+        <button onClick={addRider} disabled={busy||!ridersReady||!rn.trim()||!waPhone(rp)||riders.length>=6} style={{...pill(!!rn.trim()&&!!waPhone(rp),t.gr),opacity:rn.trim()&&waPhone(rp)?1:0.5}}>OK</button>
       </div>
       {msg&&<div role="status" style={{fontFamily:"sans-serif",fontSize:11.5,fontWeight:700,marginTop:8,color:msg.ok?t.gr:t.rd}}>{msg.m}</div>}
     </Card>
@@ -4332,25 +4355,26 @@ function StorefrontTab(){
     if(r.ok&&!r.noKind){ const at=new Date().toLocaleTimeString("en-US",{timeZone:BIZ_TZ,hour:"numeric",minute:"2-digit"}); setDone({n:r.n,at}); setTimeout(()=>setDone(null),8000); }
   }
   async function patchFav(id,patch){
-    if(busy)return;setBusy(true);try{const supabase=await sb();const {error}=await supabase.from("popular_dishes").update({...patch,updated_at:new Date().toISOString()}).eq("menu_id",id);if(error)throw error;await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);}
+    if(busy)return;setBusy(true);try{const supabase=await sb();await ownerWrite149d(supabase);await confirmedRow(supabase.from("popular_dishes").update({...patch,updated_at:new Date().toISOString()}).eq("menu_id",id));await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);}
   }
   async function addFav(){
     if(busy||!addId||!addInfo[addId]) return;setBusy(true);
     try{ const supabase=await sb(); const rec={menu_id:addId,label:addInfo[addId].label,rank:50,units:0,pinned:true,hidden:false,kind:addInfo[addId].kind,updated_at:new Date().toISOString()};
-      let {error}=await supabase.from("popular_dishes").upsert(rec,{onConflict:"menu_id"});
-      if(error&&/kind/i.test(error.message||"")){ if(rec.kind==="food"){ const {kind,...r2}=rec; ({error}=await supabase.from("popular_dishes").upsert(r2,{onConflict:"menu_id"})); } else { setErr("kind"); return; } }
-      if(error)throw error;setAddId("");await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);}
+      await ownerWrite149d(supabase);
+      let {data,error}=await supabase.from("popular_dishes").upsert(rec,{onConflict:"menu_id"}).select("menu_id").maybeSingle();
+      if(error&&/kind/i.test(error.message||"")){ if(rec.kind==="food"){ const {kind,...r2}=rec; ({data,error}=await supabase.from("popular_dishes").upsert(r2,{onConflict:"menu_id"}).select("menu_id").maybeSingle()); } else { setErr("kind"); return; } }
+      if(error||!data)throw error||new Error("Write not confirmed");setAddId("");await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);}
   }
   async function saveOffer(){
     const o=editing; if(busy||!o||!o.title.trim()) return;setBusy(true);
     const rec={title:o.title.trim().slice(0,120),body:(o.body||"").slice(0,400),price_text:(o.price_text||"").slice(0,40),badge:(o.badge||"").slice(0,24),active:!!o.active,sort:parseInt(o.sort,10)||0};
     try{ const supabase=await sb();
-      const r=o.id==="new"?await supabase.from("site_offers").insert(rec):await supabase.from("site_offers").update(rec).eq("id",o.id);
-      if(r.error)throw r.error;setEditing(null);await load();
+      await ownerWrite149d(supabase);
+      await confirmedRow(o.id==="new"?supabase.from("site_offers").insert(rec):supabase.from("site_offers").update(rec).eq("id",o.id));setEditing(null);await load();
     }catch(e){setErr(String(e.message||e));}finally{setBusy(false);}
   }
-  async function toggleOffer(o){if(busy)return;setBusy(true);try{const supabase=await sb();const {error}=await supabase.from("site_offers").update({active:!o.active}).eq("id",o.id);if(error)throw error;await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);} }
-  async function delOffer(o){ if(busy||!window.confirm("Futa ofa hii? / Delete this offer?")) return;setBusy(true);try{const supabase=await sb();const {error}=await supabase.from("site_offers").delete().eq("id",o.id);if(error)throw error;await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);} }
+  async function toggleOffer(o){if(busy)return;setBusy(true);try{const supabase=await sb();await ownerWrite149d(supabase);await confirmedRow(supabase.from("site_offers").update({active:!o.active}).eq("id",o.id));await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);} }
+  async function delOffer(o){ if(busy||!window.confirm("Futa ofa hii? / Delete this offer?")) return;setBusy(true);try{const supabase=await sb();await ownerWrite149d(supabase);await confirmedRow(supabase.from("site_offers").delete().eq("id",o.id));await load();}catch(e){setErr(String(e.message||e));}finally{setBusy(false);} }
 
   const lab={fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold};
   const inp={width:"100%",boxSizing:"border-box",padding:"9px 10px",borderRadius:8,border:"1px solid "+t.border,background:t.bg2||"transparent",color:t.text,fontFamily:"sans-serif",fontSize:13,marginBottom:8};
@@ -7186,10 +7210,10 @@ function MenuTab() {
           ...customItems.map(c=>({id:c.id,sw:c.sw,en:c.en||"",em:c.em||"🍽️",hidden:false,canHide:false}))]}
         setSold={async(id,v)=>{ if(!!stock[id]===v) return;
           // Save to the database FIRST and check it worked; only then change what this screen shows.
-          const {supabase}=await Promise.resolve(SUPA);
+          const {supabase}=await Promise.resolve(SUPA); await ownerWrite149d(supabase);
           if(supabase){ const {data,error}=await supabase.from("stock_status").upsert({item_id:id,out_of_stock:v,updated_at:new Date().toISOString()},{onConflict:"item_id"}).select("item_id"); if(error||!data||!data.length) throw (error||new Error("not saved")); }
           await toggleStock(id); }}
-        setHidden={async(id,v)=>{ const {supabase}=await Promise.resolve(SUPA); const cur=menuEdits[id]||{};
+        setHidden={async(id,v)=>{ const {supabase}=await Promise.resolve(SUPA); await ownerWrite149d(supabase); const cur=menuEdits[id]||{};
           if(supabase){ const {data,error}=await supabase.from("menu_item_edits").upsert({item_id:id,hidden:v,sw:cur.sw||null,en:cur.en||null,em:cur.em||null,ph:cur.ph||null,updated_at:new Date().toISOString()},{onConflict:"item_id"}).select("item_id"); if(error||!data||!data.length) throw (error||new Error("not saved")); }
           await editMenuItem(id,{hidden:v}); }}/>
         </FocusPanel>
