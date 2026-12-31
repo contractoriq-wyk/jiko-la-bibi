@@ -11,6 +11,7 @@ export default function ItemAvailability({ t, rows, stock, setSold, setHidden })
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState(null);
   const state = (r) => (r.hidden ? "hide" : stock[r.id] ? "sold" : "on");
   const offCount = rows.filter((r) => state(r) !== "on").length;
   const needle = q.trim().toLowerCase();
@@ -20,6 +21,7 @@ export default function ItemAvailability({ t, rows, stock, setSold, setHidden })
   async function choose(r, next) {
     if (state(r) === next || busy) return;
     setBusy(r.id);
+    setMsg(null);
     try {
       if (next === "on") {
         if (r.hidden) await setHidden(r.id, false);
@@ -30,6 +32,9 @@ export default function ItemAvailability({ t, rows, stock, setSold, setHidden })
       } else {
         await setHidden(r.id, true);
       }
+      setMsg({ ok: true, text: "✓ Imehifadhiwa / Saved: " + r.sw });
+    } catch (e) {
+      setMsg({ ok: false, text: "✗ Haikuhifadhiwa kwenye tovuti — jaribu tena / NOT saved to the website — try again" });
     } finally { setBusy(""); }
   }
 
@@ -62,6 +67,7 @@ export default function ItemAvailability({ t, rows, stock, setSold, setHidden })
           <p style={{ fontFamily: "sans-serif", fontSize: 11, color: t.dim2, lineHeight: 1.45, margin: "0 0 8px" }}>
             Hakuna kinachofutwa. <b>Imeisha</b> = wateja wanaiona lakini hawawezi kuagiza. <b>Ficha</b> = wateja hawaioni kabisa. / Nothing is deleted. Sold out = customers see it but cannot order. Hide = customers do not see it.
           </p>
+          {msg && <p role="status" style={{ margin: "0 0 8px", padding: "8px 10px", borderRadius: 10, fontFamily: "sans-serif", fontSize: 12, fontWeight: 700, color: msg.ok ? t.gr : t.rd, background: (msg.ok ? t.gr : t.rd) + "14", border: "1px solid " + (msg.ok ? t.gr : t.rd) + "44" }}>{msg.text}</p>}
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tafuta kwenye orodha hii / Search this list" aria-label="Tafuta kwenye orodha hii / Search this list"
             style={{ width: "100%", boxSizing: "border-box", minHeight: 44, padding: "8px 12px", borderRadius: 10, border: "1px solid " + t.border, background: t.inputBg, color: t.inputColor, fontSize: 14, marginBottom: 8, outline: "none" }} />
           <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
