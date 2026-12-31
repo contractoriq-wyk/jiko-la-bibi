@@ -18,6 +18,7 @@ import PurchaseManager from "../components/PurchaseManager";
 import StorefrontDesigner from "../components/StorefrontDesigner";
 import CommandCenter, {commandSummary,commandPriorities} from "../components/CommandCenter";
 import CostIntelligence from "../components/CostIntelligence";
+import AccountabilityCenter from "../components/AccountabilityCenter";
 
 /* ═══ THEME SYSTEM ═══ */
 const LIGHT = {
@@ -61,6 +62,8 @@ function FocusDeck({title,children,toolbar,requested}) {
   // Automated tests set window.__jikoSubAll to see every section at once. Real users never have it.
   const showAll=typeof window!=="undefined"&&window.__jikoSubAll===true;
   const cur=selected<panels.length?selected:0;
+  const visited=useRef(new Set());
+  visited.current.add(cur);
   function pick(n){ setSelected(n); try{ localStorage.setItem(memKey,String(n)); }catch(e){ /* ignore */ } }
   useEffect(()=>{ if(requested&&Number.isInteger(requested.index)&&requested.index>=0&&requested.index<panels.length){setSelected(requested.index);try{localStorage.setItem(memKey,String(requested.index));}catch{}} },[requested,memKey,panels.length]);
   useEffect(()=>{ const el=row.current&&row.current.querySelector('[aria-selected="true"]'); if(el&&el.scrollIntoView) el.scrollIntoView({block:"nearest",inline:"center"}); },[cur]);
@@ -80,7 +83,7 @@ function FocusDeck({title,children,toolbar,requested}) {
       </button>; })}
     </div>}
     {toolbar}
-    {panels.map((p,i)=><section key={p.key} role="tabpanel" id={base+"-panel-"+i} aria-labelledby={base+"-tab-"+i} hidden={!showAll&&cur!==i} style={{display:showAll||cur===i?"block":"none",minWidth:0}}>{p.props.children}</section>)}
+    {panels.map((p,i)=><section key={p.key} role="tabpanel" id={base+"-panel-"+i} aria-labelledby={base+"-tab-"+i} hidden={!showAll&&cur!==i} style={{display:showAll||cur===i?"block":"none",minWidth:0}}>{!p.props.lazy||showAll||visited.current.has(i)?p.props.children:null}</section>)}
   </div>;
 }
 
@@ -105,7 +108,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-150a · Cost Intelligence Edition";
+const APP_VERSION = "V4.0-150b · Accountability Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -1202,7 +1205,7 @@ function NeedsYouPanel({onGoTo}){
   return (
     <div style={{border:"2px solid "+col,background:col+"12",borderRadius:14,padding:"10px 10px 6px",marginBottom:10,fontFamily:"sans-serif"}}>
       <div style={{fontSize:11,fontWeight:800,letterSpacing:"0.5px",textTransform:"uppercase",color:rows.length===0?t.gr:t.text,marginBottom:6}}>🧭 Inahitaji wewe / Needs you{rows.length>0?" · "+rows.length:""}</div>
-      {rows.length===0&&<div style={{fontSize:12.5,color:t.text,padding:"4px 2px 8px",lineHeight:1.4}}>✅ Kila kitu kiko sawa sasa. / All clear right now.</div>}
+      {rows.length===0&&<div style={{fontSize:12.5,color:t.text,padding:"4px 2px 8px",lineHeight:1.4}}>Hakuna tahadhari kutoka ukaguzi uliopatikana / No flags from available checks; some checks may be unavailable.</div>}
       {(expanded?rows:rows.slice(0,2)).map(r=>(
         <button key={r.k} type="button" onClick={()=>{ if(r.pre) r.pre(); onGoTo(r.go); }} style={{display:"flex",alignItems:"center",gap:9,width:"100%",boxSizing:"border-box",minHeight:48,textAlign:"left",cursor:"pointer",background:t.cardBg||"transparent",border:"1px solid "+r.c,borderLeft:"4px solid "+r.c,borderRadius:10,padding:"7px 10px",marginBottom:6,color:t.text,fontFamily:"sans-serif"}}>
           <span aria-hidden="true" style={{fontSize:18,flexShrink:0}}>{r.ic}</span>
@@ -1317,7 +1320,7 @@ function leoRange146(mode,chosen,day=today()){
   return {start:chosen,end:chosen,label:chosen};
 }
 // V150 owner overview. Existing paged ledger reads and historical cost snapshots remain authoritative.
-function SignatureOverview150({onGoTo,onActions}){
+function SignatureOverview150({onGoTo,onActions,onAccountability}){
   const {t,presenterMode}=useT();
   const {synced,goals,itemCosts,includeStaffCosts,customItems,menuEdits={},orders=[],stockQty={}}=useAdmin();
   const [period,setPeriod]=useState("today");
@@ -1331,7 +1334,17 @@ function SignatureOverview150({onGoTo,onActions}){
     if(names[target]&&Number.isInteger(detail))try{localStorage.setItem("jiko-sub-focus-"+names[target],String(detail));}catch{}
     onGoTo(target,detail);
   }
-  return <CommandCenter t={t} presenterMode={presenterMode} period={period} onPeriod={setPeriod} range={range} summary={summary} goal={Number(goals[period==="today"?"daily":period==="week"?"weekly":"monthly"]||0)} ready={synced&&history.ready} error={history.error||(!synced&&!history.loading)} onRetry={()=>{if(!synced&&!history.loading)window.location.reload();else history.reload();}} prioritiesReady={synced} counts={counts} staffIncluded={includeStaffCosts} onNavigate={navigate} onActions={onActions}/>;
+  return <CommandCenter t={t} presenterMode={presenterMode} period={period} onPeriod={setPeriod} range={range} summary={summary} goal={Number(goals[period==="today"?"daily":period==="week"?"weekly":"monthly"]||0)} ready={synced&&history.ready} error={history.error||(!synced&&!history.loading)} onRetry={()=>{if(!synced&&!history.loading)window.location.reload();else history.reload();}} prioritiesReady={synced} counts={counts} staffIncluded={includeStaffCosts} onNavigate={navigate} onActions={onActions} onAccountability={onAccountability}/>;
+}
+function Accountability150b({onGoTo}){
+  const {t,presenterMode}=useT();
+  const {ledgerRevision}=useAdmin();
+  function navigate(target,detail){
+    const names={ripoti:"ripoti",maagizo:"maagizo"};
+    if(names[target]&&Number.isInteger(detail))try{localStorage.setItem("jiko-sub-focus-"+names[target],String(detail));}catch{}
+    onGoTo(target);
+  }
+  return <AccountabilityCenter t={t} ledgerRevision={ledgerRevision} presenterMode={presenterMode} onNavigate={navigate}/>;
 }
 function LeoTab({onGoTo,flags=[]}) {
   const {t, presenterMode} = useT();
@@ -1385,7 +1398,7 @@ function LeoTab({onGoTo,flags=[]}) {
     <div style={{padding:"12px clamp(10px,3vw,22px) 24px",maxWidth:1000,margin:"0 auto"}}>
       <FocusDeck title="Leo / Today" requested={focusRequest}>
         <FocusPanel key="overview" sw="Muhtasari" en="Overview" icon="ti-dashboard">
-      <SignatureOverview150 onGoTo={onGoTo} onActions={()=>setFocusRequest({index:5})}/>
+      <SignatureOverview150 onGoTo={onGoTo} onActions={()=>setFocusRequest({index:5})} onAccountability={()=>setFocusRequest({index:6})}/>
         </FocusPanel>
         <FocusPanel key="sales" sw="Mauzo" en="Sales" icon="ti-cash">
       <FoodDrinkCard mix={catMixL}/>
@@ -1460,6 +1473,9 @@ function LeoTab({onGoTo,flags=[]}) {
           {flags.length>2&&<div style={{fontSize:10,color:t.dim2,marginTop:5}}>+{flags.length-2} zaidi / more — bonyeza / tap</div>}
         </button>);})()}
       <PaymentCloseLoader143 onGoTo={onGoTo}/>
+        </FocusPanel>
+        <FocusPanel key="accountability" sw="Uwajibikaji" en="Accountability" icon="ti-shield-check" lazy>
+      <Accountability150b onGoTo={onGoTo}/>
         </FocusPanel>
       </FocusDeck>
       {editRec&&<EditModal type={editType} record={editRec} onSave={editType==="sale"?updateSale:updateCost} onDelete={editType==="sale"?deleteSale:deleteCost} onClose={()=>setEditRec(null)}/>}
