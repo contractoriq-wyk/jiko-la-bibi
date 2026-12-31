@@ -102,7 +102,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-149d · Reliability Edition";
+const APP_VERSION = "V4.0-149e · Data Integrity Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -4981,7 +4981,7 @@ const BUSINESS_START_DATE = "2026-05-06"; // Siku ya kwanza ya biashara / Busine
 
 function MalengoTab() {
   const {t, presenterMode} = useT();
-  const {goals,setGoal,customItems} = useAdmin();
+  const {goals,setGoals149e,customItems} = useAdmin();
   const history=useFinanceRows(BUSINESS_START_DATE,today(),true);
   const allSales=history.sales, todaySales=allSales.filter(r=>r.sale_date===today()), todayGross=todaySales.reduce((s,r)=>s+Number(r.total_price||0),0);
   const [dv,setDv]=useState(String(goals.daily||""));
@@ -5078,7 +5078,7 @@ function MalengoTab() {
     setMalengoPreview(lines.join("\n"));
   }
 
-  function save(){if(dv)setGoal("daily",dv);if(wv)setGoal("weekly",wv);if(mv)setGoal("monthly",mv);setSaved(true);setTimeout(()=>setSaved(false),2000);}
+  async function save(){const changes={};if(dv)changes.daily=dv;if(wv)changes.weekly=wv;if(mv)changes.monthly=mv;if(!Object.keys(changes).length)return;setSaved(false);if(await setGoals149e(changes)){setSaved(true);setTimeout(()=>setSaved(false),2000);}}
   const inp={width:"100%",padding:"9px 12px",borderRadius:10,border:"2px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box"};
   return (
     <div style={{padding:"10px clamp(10px,3vw,20px) 24px",maxWidth:1000,margin:"0 auto"}}>
@@ -6971,7 +6971,7 @@ function InventoryIntelligencePanel(){
     setBusy(true);setNotice("");
     try{
       if(await (edit.kind==="qty"?setStockQty(edit.id,n):setCost(edit.id,n))===false)throw new Error("Save not confirmed");
-      setEdit(null);setNotice("Ombi la kuhifadhi limetumwa; hakiki baada ya kupakia upya. / Save requested; verify after reloading.");
+      setEdit(null);setNotice("Imehifadhiwa / Saved");
     }catch{setNotice("Imeshindwa kuhifadhi / Save failed");}
     finally{setBusy(false);}
   }
@@ -7106,7 +7106,7 @@ function CostIntelligencePanel({costs,itemCostTotal,missing,staff}){
 
 function MenuTab() {
   const {t,dark} = useT();
-  const {prices,stock,itemCosts,overridePrice,toggleStock,setCost,customItems,addCustomItem,updateCustomItem,deleteCustomItem,stockQty,setStockQty,menuEdits={},editMenuItem,resetMenuItem,menuSections={},menuOrder={},setSectionOrder,setSectionPhoto,setItemOrder} = useAdmin();
+  const {prices,stock,itemCosts,overridePrice,toggleStock,setStockStatus,setCost,customItems,addCustomItem,updateCustomItem,deleteCustomItem,stockQty,setStockQty,menuEdits={},editMenuItem,resetMenuItem,menuSections={},menuOrder={},setSectionOrder,setSectionPhoto,setItemOrder} = useAdmin();
   const [ed,setEd]=useState(null);const [val,setVal]=useState("");const [ced,setCed]=useState(null);const [cv,setCv]=useState("");const [qed,setQed]=useState(null);const [qv,setQv]=useState("");
   const [showAdd,setShowAdd]=useState(false);
   const BLANK={sw:"",en:"",pr:"",ph:"",em:"🍽️",sectionName:"Bidhaa Mpya / Specials",tot:""};
@@ -7123,11 +7123,10 @@ function MenuTab() {
     setEditId(it.id);setNewSecMode(false);setShowAdd(true);
     setTimeout(()=>formRef.current?.scrollIntoView({behavior:"smooth",block:"center"}),80);
   }
-  function saveNew(){
+  async function saveNew(){
     if(!newItem.sw.trim()||!String(newItem.pr).trim())return;
     const clean={...newItem,sectionName:(newItem.sectionName||"").trim()||"Bidhaa Mpya / Specials"};
-    if(editId)updateCustomItem(editId,clean); else addCustomItem(clean);
-    resetForm();
+    if(await (editId?updateCustomItem(editId,clean):addCustomItem(clean)))resetForm();
   }
   const formRef=useRef(null);
   const builtInLabels=sections.map(secLabel);
@@ -7196,10 +7195,10 @@ function MenuTab() {
   const [eid,setEid]=useState(null);const [ef,setEf]=useState({sw:"",en:"",em:"",ph:""});
   function addHere(label){setNewItem({...BLANK,sectionName:label});setEditId(null);setNewSecMode(false);setShowAdd(true);setTimeout(()=>formRef.current?.scrollIntoView({behavior:"smooth",block:"center"}),80);}
   function startEditBuiltin(item){const e=menuEdits[item.id]||{};setEf({sw:e.sw||item.name.sw,en:e.en||item.name.en||"",em:e.em||item.emoji||"",ph:e.ph||""});setEid(item.id);}
-  function saveBuiltin(item){
+  async function saveBuiltin(item){
     const o=menu.find(m=>m.id===item.id)||item; // compare with the ORIGINAL so unchanged fields stay un-overridden
     const patch={sw:ef.sw.trim()===o.name.sw?"":ef.sw.trim(),en:ef.en.trim()===(o.name.en||"")?"":ef.en.trim(),em:ef.em.trim()===(o.emoji||"")?"":ef.em.trim(),ph:ef.ph.trim()};
-    editMenuItem(item.id,patch);setEid(null);
+    if(await editMenuItem(item.id,patch))setEid(null);
   }
   return (
     <div style={{padding:"10px clamp(10px,3vw,20px) 24px",maxWidth:1000,margin:"0 auto"}}>
@@ -7208,14 +7207,8 @@ function MenuTab() {
       <ItemAvailability t={t} stock={stock}
         rows={[...menu.map(m=>{const it=withEdit(m,menuEdits);return {id:m.id,sw:it.name.sw,en:it.name.en||"",em:it.emoji,hidden:!!menuEdits[m.id]?.hidden,canHide:true};}),
           ...customItems.map(c=>({id:c.id,sw:c.sw,en:c.en||"",em:c.em||"🍽️",hidden:false,canHide:false}))]}
-        setSold={async(id,v)=>{ if(!!stock[id]===v) return;
-          // Save to the database FIRST and check it worked; only then change what this screen shows.
-          const {supabase}=await Promise.resolve(SUPA); await ownerWrite149d(supabase);
-          if(supabase){ const {data,error}=await supabase.from("stock_status").upsert({item_id:id,out_of_stock:v,updated_at:new Date().toISOString()},{onConflict:"item_id"}).select("item_id"); if(error||!data||!data.length) throw (error||new Error("not saved")); }
-          await toggleStock(id); }}
-        setHidden={async(id,v)=>{ const {supabase}=await Promise.resolve(SUPA); await ownerWrite149d(supabase); const cur=menuEdits[id]||{};
-          if(supabase){ const {data,error}=await supabase.from("menu_item_edits").upsert({item_id:id,hidden:v,sw:cur.sw||null,en:cur.en||null,em:cur.em||null,ph:cur.ph||null,updated_at:new Date().toISOString()},{onConflict:"item_id"}).select("item_id"); if(error||!data||!data.length) throw (error||new Error("not saved")); }
-          await editMenuItem(id,{hidden:v}); }}/>
+        setSold={async(id,v)=>{if(!await setStockStatus(id,v))throw new Error("Save not confirmed");}}
+        setHidden={async(id,v)=>{if(!await editMenuItem(id,{hidden:v}))throw new Error("Save not confirmed");}}/>
         </FocusPanel>
         <FocusPanel key="catalog" sw="Bidhaa" en="Products & pricing" icon="ti-tools-kitchen-2">
       {(()=>{ const miss=missingPhotoList(menuEdits,customItems); return (
@@ -7272,7 +7265,7 @@ function MenuTab() {
                 <span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>Stoki/Stock:</span>
                 {qed===item.id?<div style={{display:"flex",gap:4}}>
                   <input type="number" value={qv} onChange={e=>setQv(e.target.value)} autoFocus placeholder="0" style={{width:62,padding:"2px 6px",borderRadius:4,border:"1px solid "+t.bl,background:t.inputBg,fontFamily:"sans-serif",fontSize:11,color:t.inputColor,outline:"none"}}/>
-                  <button onClick={()=>{setStockQty(item.id,qv);setQed(null);}} style={{background:t.bl,color:"#fff",border:"none",borderRadius:4,padding:"2px 7px",fontSize:11,cursor:"pointer",fontWeight:700}}>OK</button>
+                  <button onClick={async()=>{if(await setStockQty(item.id,qv))setQed(null);}} style={{background:t.bl,color:"#fff",border:"none",borderRadius:4,padding:"2px 7px",fontSize:11,cursor:"pointer",fontWeight:700}}>OK</button>
                 </div>:<button onClick={()=>{setQed(item.id);setQv(String(stockQty[item.id]||""));}} style={{background:"none",border:"none",fontFamily:"sans-serif",fontSize:10,color:stockQty[item.id]?t.bl:t.dim2,cursor:"pointer",padding:0}}>{stockQty[item.id]?stockQty[item.id]+" units":"Weka kiasi"}</button>}
               </div>
               <div style={{display:"flex",alignItems:"center",gap:8,paddingLeft:26,marginTop:6}}>
@@ -7531,7 +7524,7 @@ function MaagizoTab() {
   const ago=iso=>{ const m=Math.max(0,Math.round((Date.now()-new Date(iso))/60000)); return m<1?"sasa hivi / just now":m<60?m+" dk / min":m<1440?Math.round(m/60)+" saa / h":Math.round(m/1440)+" siku / d"; };
   const [f,setF]=useState({customer:"",phone:"",items:"",total:"",service:"pickup",notes:""});
   const set=k=>e=>setF(p=>({...p,[k]:e.target.value}));
-  function save(){if(!f.customer.trim()||!f.items.trim())return;addOrder({id:Date.now(),time:new Date().toISOString(),...f,total:parseInt(f.total)||0,status:"pending"});setF({customer:"",phone:"",items:"",total:"",service:"pickup",notes:""});setShow(false);}
+  async function save(){if(!f.customer.trim()||!f.items.trim())return;if(await addOrder({id:Date.now(),time:new Date().toISOString(),...f,total:parseInt(f.total)||0,status:"pending"})){setF({customer:"",phone:"",items:"",total:"",service:"pickup",notes:""});setShow(false);}}
   // Orders saved by customers carry created_at (not time) — read either one.
   const queue=orderQueue143(orders),td=[...queue.today].sort((a,b)=>Number(b.status==="pending")-Number(a.status==="pending"));
   const oldPend=[...queue.old,...queue.unknown].sort((x,y)=>new Date(y.created_at||y.time)-new Date(x.created_at||x.time));
@@ -7847,15 +7840,21 @@ function NoticeComposer({s,onClose,onSaved,onRemove,initial="written"}){
   const num=waPhone(phone);
   const up=fn=>e=>{fn(e.target.value);setEdit(null);};
   const ready=reason.trim().length>0;
-  function save(){
-    onSaved(s.id,s.name,nt.db,"["+nt.tag+"] "+reason.trim(),date);
-    if(k==="terminate"&&removeToo) onRemove(s);
-  }
-  function send(){
-    if(!ready||!num) return;
-    save();
-    window.open("https://wa.me/"+num+"?text="+encodeURIComponent(text),"_blank");
-    onClose();
+  const noticeRecorded=useRef(false),noticeBusy=useRef(false);
+  async function send(){
+    if(!ready||!num||noticeBusy.current)return;
+    noticeBusy.current=true;
+    // Open a blank tab during the click so the browser does not block the
+    // WhatsApp handoff after the database round trip.
+    const wa=window.open("","_blank");
+    if(wa)wa.opener=null;
+    try{
+      if(!noticeRecorded.current){if(!await onSaved(s.id,s.name,nt.db,"["+nt.tag+"] "+reason.trim(),date)){wa?.close();return;}noticeRecorded.current=true;}
+      if(k==="terminate"&&removeToo&&!await onRemove(s)){wa?.close();return;}
+      const url="https://wa.me/"+num+"?text="+encodeURIComponent(text);
+      if(wa)wa.location.href=url;else window.location.href=url;
+      onClose();
+    }finally{noticeBusy.current=false;}
   }
   function copy(){ try{navigator.clipboard.writeText(text);setCopied(true);setTimeout(()=>setCopied(false),1800);}catch{} }
   return (
@@ -7901,9 +7900,9 @@ function StaffMemberCard({s, isEditing, form, setForm, onStartEdit, onCancelEdit
   const [warnReason,setWarnReason]=useState("");
   const [warnDate,setWarnDate]=useState(today());
 
-  function submitWarning(){
+  async function submitWarning(){
     if(!warnReason.trim()) return;
-    onAddWarning(s.id, s.name, warnType, warnReason.trim(), warnDate);
+    if(!await onAddWarning(s.id,s.name,warnType,warnReason.trim(),warnDate))return;
     setWarnReason("");
     setWarnType("verbal");
     setWarnDate(today());
@@ -7971,7 +7970,7 @@ function StaffMemberCard({s, isEditing, form, setForm, onStartEdit, onCancelEdit
             </div>
           </div>}
 
-          {showNotice && !isFormer && <NoticeComposer key={showNotice} initial={showNotice} s={s} onClose={()=>setShowNotice(false)} onSaved={(...a)=>{onAddWarning(...a);setShowWarnList(true);}} onRemove={onRemove}/>}
+          {showNotice && !isFormer && <NoticeComposer key={showNotice} initial={showNotice} s={s} onClose={()=>setShowNotice(false)} onSaved={async(...a)=>{const ok=await onAddWarning(...a);if(ok)setShowWarnList(true);return ok;}} onRemove={onRemove}/>}
 
           {showPay===s.id && <div style={{marginTop:8,padding:10,background:t.bg4,borderRadius:8}}>
             <input type="number" value={payForm.amount} onChange={setPF("amount")} placeholder="Kiasi / Amount (TZS)" style={{...inp,marginBottom:6,fontSize:12}}/>
@@ -8050,16 +8049,14 @@ function WafanyakaziTab() {
     if(!form.name.trim()) return;
     const payload = {...form, monthly_salary: parseInt(form.monthly_salary)||0};
     if(editingId){
-      await updateStaff(editingId, payload);
-      setEditingId(null);
+      if(await updateStaff(editingId,payload))setEditingId(null);
     } else {
-      await addStaff(payload);
-      setShowAdd(false);
+      if(await addStaff(payload))setShowAdd(false);
     }
   }
   async function doPay(member){
     if(!payForm.amount) return;
-    await payStaff(member, payForm.amount, payForm.date, payForm.period);
+    try{await payStaff(member,payForm.amount,payForm.date,payForm.period);}catch{alert("Malipo hayajathibitishwa / Payment not confirmed — refresh before retrying");return;}
     setPayForm({amount:"",date:today(),period:""});
     setShowPay(null);
   }
@@ -8479,7 +8476,7 @@ function ApplicantsTab({onCount}) {
             <button onClick={()=>remove(r)} style={{marginLeft:"auto",background:"none",border:"none",color:t.dim2,fontSize:11,cursor:"pointer"}}>🗑</button>
           </div>
           {(r.status==="hired"||r.status==="interview")&&(()=>{const ex=findStaffMatch(staff,r.name,r.phone);return ex?<div style={{display:"flex"}}><StaffMatchNote ex={ex} onAddNew={()=>setHire(hire===r.id?null:r.id)}/></div>:<button onClick={()=>setHire(hire===r.id?null:r.id)} style={{marginTop:8,width:"100%",background:t.gr+"18",color:t.gr,border:"1px solid "+t.gr+"55",borderRadius:8,padding:"8px",fontSize:11,fontWeight:700,cursor:"pointer"}}>🎉 Ameajiriwa → ➕ Weka kwa Waajiriwa / Add to Staff</button>;})()}
-          {hire===r.id&&<HirePanel person={{name:r.name,phone:r.phone,role:(r.role_wanted||"").split("/")[0].trim(),type:"long_term"}} onClose={()=>setHire(null)} onSave={(m,w)=>{addStaff(m);patch(r.id,{status:"hired"});setHire(null);if(w) window.open("https://wa.me/"+w.num+"?text="+encodeURIComponent(w.text),"_blank");}}/>}
+          {hire===r.id&&<HirePanel person={{name:r.name,phone:r.phone,role:(r.role_wanted||"").split("/")[0].trim(),type:"long_term"}} onClose={()=>setHire(null)} onSave={async(m,w)=>{if(!await addStaff(m))return;await patch(r.id,{status:"hired"});setHire(null);if(w) window.open("https://wa.me/"+w.num+"?text="+encodeURIComponent(w.text),"_blank");}}/>}
         </Card>);
       })}
     </div>
@@ -8602,7 +8599,7 @@ function AjiraTab() {
               <button onClick={()=>setArch([r.id],!archived[r.id])} style={{background:"none",border:"1px solid "+t.border,color:t.dim,borderRadius:7,padding:"4px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>{archived[r.id]?"↩️ Rejesha / Restore":"📥 Hifadhi / Archive"}</button>
               <button onClick={()=>delContract(r)} style={{background:"none",border:"1px solid "+t.rd+"44",color:t.rd,borderRadius:7,padding:"4px 10px",fontSize:10,fontWeight:700,cursor:"pointer"}}>🗑 Futa / Delete</button>
             </div>
-            {open==="hire"&&<HirePanel person={{name:r.employee_name,phone:r.employee_phone,role:roleTxt,salary:fd.mshahara||fd.malipo,type:r.doc_type==="kudumu"?"long_term":"seasonal",notes:"Alisaini mkataba "+new Date(r.signed_at).toLocaleDateString("en-US",{timeZone:BIZ_TZ})}} onClose={()=>setPanel(null)} onSave={(m,w)=>{addStaff(m);setPanel(null);if(w) window.open("https://wa.me/"+w.num+"?text="+encodeURIComponent(w.text),"_blank");}}/>}
+            {open==="hire"&&<HirePanel person={{name:r.employee_name,phone:r.employee_phone,role:roleTxt,salary:fd.mshahara||fd.malipo,type:r.doc_type==="kudumu"?"long_term":"seasonal",notes:"Alisaini mkataba "+new Date(r.signed_at).toLocaleDateString("en-US",{timeZone:BIZ_TZ})}} onClose={()=>setPanel(null)} onSave={async(m,w)=>{if(!await addStaff(m))return;setPanel(null);if(w) window.open("https://wa.me/"+w.num+"?text="+encodeURIComponent(w.text),"_blank");}}/>}
             {open==="notnow"&&<div style={{marginTop:8,padding:10,background:t.bg,borderRadius:10,border:"1px solid "+tintC(t.dim2,.4)}}>
               <p style={{fontFamily:"sans-serif",fontSize:9,fontWeight:700,color:t.dim2,textTransform:"uppercase",margin:"0 0 6px"}}>⏳ Ujumbe wa Si Sasa / Not-now message (WhatsApp)</p>
               <input value={nnPhone} onChange={e=>setNnPhone(e.target.value)} placeholder="Simu / Phone" style={{width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:6}}/>
