@@ -92,19 +92,15 @@ export function AdminProvider({ children }) {
   const [includeStaffCosts,setIncludeStaffCosts]=useState(true);
   async function toggleIncludeStaffCosts(){
     const next=!includeStaffCosts;
-    try{if(await verifyAdminRole(supabase)!=="owner")throw new Error("Owner permission not verified");await confirmedRow(supabase.from("business_settings").update({include_staff_costs:next,updated_at:new Date().toISOString()}).eq("id","main"));setIncludeStaffCosts(next);}catch(e){note(false,"Setting not confirmed: "+e.message);}
+    return runWrite149e("settings",()=>confirmedRow(supabase.from("business_settings").update({include_staff_costs:next,updated_at:new Date().toISOString()}).eq("id","main")),row=>setIncludeStaffCosts(row.include_staff_costs!==false));
   }
   // Revenue Trend "full 7-day week" vs "operating days only" view — synced like everything
   // else so every device shows the same true-to-life trend, not a per-device preference.
   const [showFullWeek,setShowFullWeek]=useState(true);
   const [closedWeekday,setClosedWeekday]=useState(0); // 0=Sunday (JS getDay convention)
   async function toggleShowFullWeek(){
-    const next = !showFullWeek;
-    setShowFullWeek(next);
-    if(supabase){
-      try { await supabase.from("business_settings").update({show_full_week:next, updated_at:new Date().toISOString()}).eq("id","main"); }
-      catch(e){ console.warn("Toggle full-week setting failed:", e); }
-    }
+    const next=!showFullWeek;
+    return runWrite149e("settings",()=>confirmedRow(supabase.from("business_settings").update({show_full_week:next,updated_at:new Date().toISOString()}).eq("id","main")),row=>setShowFullWeek(row.show_full_week!==false));
   }
 
   useEffect(() => {
@@ -224,7 +220,7 @@ export function AdminProvider({ children }) {
     }).subscribe();
     const cis=supabase.channel("custom_rt").on("postgres_changes",{event:"*",schema:"public",table:"custom_menu_items"},async()=>{
       const {data}=await supabase.from("custom_menu_items").select("*").eq("active",true).order("sort_order",{ascending:true});
-      if(data){setCustomItems(data.map(c=>({id:c.id,sw:c.sw,en:c.en,pr:c.pr,ph:c.ph,em:c.em,sectionName:c.section_name})));}
+      if(data){setCustomItems(data.map(c=>({id:c.id,sw:c.sw,en:c.en,pr:c.pr,ph:c.ph,em:c.em,sectionName:c.section_name,tot:c.tot_pr==null?"":String(c.tot_pr)})));}
       setLastSyncedAt(new Date());
     }).subscribe();
     return()=>{alive=false;supabase.removeChannel(xs);if(cs)supabase.removeChannel(cs);supabase.removeChannel(os);if(bss)supabase.removeChannel(bss);if(sqs)supabase.removeChannel(sqs);supabase.removeChannel(mes);supabase.removeChannel(mls);supabase.removeChannel(cis);};
@@ -249,30 +245,57 @@ export function AdminProvider({ children }) {
     changed();const identity=activeIdentity.current;for(const d of new Set(days.filter(Boolean))){const rows=await pageRows(supabase,"daily_costs","cost_date",d,d);if(identity!==activeIdentity.current)throw new Error("Session changed");setAllCosts(prev=>replaceRange(prev,rows,"cost_date",d,d));}setLastSyncedAt(new Date());
   }
 
+  // Confirm mutations before changing state or cache; never silently save to
+  // only this device. Serialize related edits on this device and reject stale
+  // session responses without exposing private details in notifications.
+  const writeLocks149e=useRef(new Set());
+  async function runWrite149e(key,request,apply,message="Imehifadhiwa / Saved",allowManager=false){
+    const identity=activeIdentity.current,lock=identity+":"+key;
+    if(writeLocks149e.current.has(lock)){note(false,"Subiri / Save in progress");return false;}
+    writeLocks149e.current.add(lock);
+    try{
+      await requireRole(allowManager);
+      if(identity!==activeIdentity.current)throw new Error("Session changed");
+      const value=await request();
+      if(identity!==activeIdentity.current)return false;
+      apply(value);
+      setLastSyncedAt(new Date());
+      note(true,"✓ "+message);
+      return true;
+    }catch(e){
+      if(identity===activeIdentity.current){
+        const missing=["PGRST205","PGRST204","42P01","42703","PGRST202","42883"].includes(String(e?.code));
+        note(false,missing?"✗ Mfumo haujawekwa / Required database setup missing":"✗ Haijathibitishwa / Save not confirmed — refresh before retrying");
+      }
+      return false;
+    }finally{writeLocks149e.current.delete(lock);}
+  }
+  function nonnegative149e(value){
+    if(value==null||String(value).trim()===""||!Number.isSafeInteger(Number(value))||Number(value)<0||Number(value)>2147483647)throw new Error("Invalid amount");
+    return Number(value);
+  }
+  async function rows149e(query,field,keys){
+    const {data,error}=await query.select("*");
+    if(error||!Array.isArray(data)||data.length!==keys.length||keys.some(k=>!data.some(r=>String(r[field])===String(k))))throw error||new Error("Incomplete confirmation");
+    return data;
+  }
   async function setStockQty(itemId,qty){
-    const q=parseInt(qty)||0;
-    setStockQtyState(prev=>({...prev,[itemId]:q}));
-    if(supabase){
-      try { await supabase.from("stock_quantities").upsert({item_id:itemId,qty:q,updated_at:new Date().toISOString()},{onConflict:"item_id"}); }
-      catch(e){ console.warn("Stock qty save failed:", e); }
-    }
+    return runWrite149e("qty:"+itemId,()=>confirmedRow(supabase.from("stock_quantities").upsert({item_id:itemId,qty:nonnegative149e(qty),updated_at:new Date().toISOString()},{onConflict:"item_id"})),row=>setStockQtyState(p=>({...p,[itemId]:row.qty})));
   }
   const GOAL_COL={daily:"daily_goal",weekly:"weekly_goal",monthly:"monthly_goal"};
-  async function setGoal(type,amount){
-    const next={...goals,[type]:parseInt(amount)||0};
-    setGoalsState(next);
-    if(supabase){
-      try { await supabase.from("business_settings").update({[GOAL_COL[type]]:next[type], updated_at:new Date().toISOString()}).eq("id","main"); }
-      catch(e){ console.warn("Goal save failed:", e); }
-    }
+  async function setGoals149e(patch){
+    return runWrite149e("settings",()=>{
+      const rec=Object.fromEntries(Object.entries(patch).map(([k,v])=>{if(!GOAL_COL[k])throw new Error("Invalid goal");return [GOAL_COL[k],nonnegative149e(v)];}));
+      if(!Object.keys(rec).length)throw new Error("No goals entered");
+      return confirmedRow(supabase.from("business_settings").update({...rec,updated_at:new Date().toISOString()}).eq("id","main"));
+    },row=>setGoalsState(p=>({...p,daily:row.daily_goal||0,weekly:row.weekly_goal||0,monthly:row.monthly_goal||0})));
   }
+  async function setGoal(type,amount){return setGoals149e({[type]:amount});}
   async function setCompassTarget(ratio){
-    const next={...goals,compassTarget:parseFloat(ratio)||0};
-    setGoalsState(next);
-    if(supabase){
-      try { await supabase.from("business_settings").update({compass_target:next.compassTarget, updated_at:new Date().toISOString()}).eq("id","main"); }
-      catch(e){ console.warn("Compass target save failed:", e); }
-    }
+    return runWrite149e("settings",()=>{
+      const value=Number(ratio);if(!Number.isFinite(value)||value<=0)throw new Error("Invalid ratio");
+      return confirmedRow(supabase.from("business_settings").update({compass_target:value,updated_at:new Date().toISOString()}).eq("id","main"));
+    },row=>setGoalsState(p=>({...p,compassTarget:row.compass_target})));
   }
 
   const requireRole=async(sale=false)=>{const r=await verifyAdminRole(supabase);if(r!==role||!(r==="owner"||sale&&r==="manager"))throw new Error("Permission not verified");};
@@ -293,229 +316,99 @@ export function AdminProvider({ children }) {
   async function updateSale(id,updates){await requireRole();if(updates.sale_date)checkedDate(updates.sale_date);if(updates.quantity!==undefined)positive(updates.quantity);if(updates.unit_price!==undefined)positive(updates.unit_price);if(updates.total_price!==undefined)positive(updates.total_price);const row=await confirmedRow(supabase.from("sales").update(updates).eq("id",id));await putSale(row);changed();return row;}
   async function updateCost(id,updates){await requireRole();if(updates.cost_date)checkedDate(updates.cost_date);if(updates.amount!==undefined)positive(updates.amount);const row=await confirmedRow(supabase.from("daily_costs").update(updates).eq("id",id));setAllCosts(p=>mergeRows(p,[row]));changed();return row;}
   async function overridePrice(id,price){try{await requireRole();positive(price);await confirmedRow(supabase.from("price_overrides").upsert({item_id:id,price,updated_at:new Date().toISOString()},{onConflict:"item_id"}));setPrices(p=>{const n={...p,[id]:price};save("jiko-prices",n);return n});note(true,"Bei imehifadhiwa / Price saved");return true;}catch(e){note(false,"Price not confirmed: "+e.message);return false;}}
-  async function toggleStock(id){const v=!stock[id],next={...stock,[id]:v};setStock(next);save("jiko-stock",next);if(supabase) await supabase.from("stock_status").upsert({item_id:id,out_of_stock:v,updated_at:new Date().toISOString()},{onConflict:"item_id"});}
+  async function setStockStatus(id,value){
+    return runWrite149e("stock:"+id,()=>confirmedRow(supabase.from("stock_status").upsert({item_id:id,out_of_stock:!!value,updated_at:new Date().toISOString()},{onConflict:"item_id"})),row=>setStock(p=>{const n={...p,[id]:!!row.out_of_stock};save("jiko-stock",n);return n;}));
+  }
+  async function toggleStock(id){return setStockStatus(id,!stock[id]);}
   async function setCost(itemId,cost){try{await requireRole();if(!Number.isSafeInteger(Number(cost))||Number(cost)<0||Number(cost)>2147483647)throw new Error("Invalid cost");await confirmedRow(supabase.from("item_costs").upsert({item_id:itemId,cost_per_unit:cost,updated_at:new Date().toISOString()},{onConflict:"item_id"}));setItemCosts(p=>({...p,[itemId]:cost}));note(true,"Gharama imehifadhiwa / Item cost saved");return true;}catch(e){note(false,"Item cost not confirmed: "+e.message);return false;}}
 
   /* ─── STAFF / WAFANYAKAZI ─── */
   async function addStaff(member){
-    const localId = "tmp_" + Date.now();
-    const optimistic = {...member, id:localId, active:true};
-    setStaff(prev => {
-      const next = [...prev, optimistic];
-      save("jiko-staff", next);
-      return next;
-    });
-    if(!supabase){ note(true,"✓ "+member.name+" ameongezwa kwa Waajiriwa / added to Staff"); return true; }
-    try {
-      const {data,error} = await supabase.from("staff_members").insert({
-        name: member.name,
-        role: member.role || "",
-        type: member.type || "long_term",
-        monthly_salary: parseInt(member.monthly_salary) || 0,
-        phone: member.phone || "",
-        notes: member.notes || "",
-        active: true
-      }).select().single();
-      if(error||!data) throw (error||new Error("no row returned"));
-      setStaff(prev => {
-        const next = prev.map(s => s.id === localId ? data : s);
-        save("jiko-staff", next);
-        return next;
-      });
-      note(true,"✓ "+member.name+" ameongezwa kwa Waajiriwa / added to Staff");
-      return true;
-    } catch(e){
-      console.warn("Staff add failed:", e);
-      // do NOT keep a ghost row that exists only on this phone — take it back out and say why
-      setStaff(prev => { const next = prev.filter(s => s.id !== localId); save("jiko-staff", next); return next; });
-      note(false,"✗ "+member.name+" HAJAWEKWA kwa Waajiriwa / was NOT added — "+((e&&e.message)||"hitilafu / error")+". Jaribu tena au toka na uingie tena. / Try again, or sign out and in.");
-      return false;
-    }
+    return runWrite149e("new-staff",()=>confirmedRow(supabase.from("staff_members").insert({
+      name:member.name,role:member.role||"",type:member.type||"long_term",monthly_salary:parseInt(member.monthly_salary)||0,phone:member.phone||"",notes:member.notes||"",active:true
+    })),row=>setStaff(p=>{const n=mergeRows(p,[row]);save("jiko-staff",n);return n;}),"Mfanyakazi ameongezwa / Staff added");
   }
-  async function updateStaff(id, updates){
-    let before=null;
-    setStaff(prev => {
-      before = prev.find(s => s.id === id) || null;
-      const next = prev.map(s => s.id === id ? {...s, ...updates} : s);
-      save("jiko-staff", next);
-      return next;
-    });
-    if(supabase){
-      try {
-        const {error} = await supabase.from("staff_members").update({...updates, updated_at: new Date().toISOString()}).eq("id", id);
-        if(error) throw error;
-      } catch(e){
-        console.warn("Staff update failed:", e);
-        if(before) setStaff(prev => { const next = prev.map(s => s.id === id ? before : s); save("jiko-staff", next); return next; });
-        note(false,"✗ Mabadiliko hayakuhifadhiwa / Change was NOT saved — "+((e&&e.message)||"error"));
-      }
-    }
+  async function updateStaff(id,updates){
+    return runWrite149e("staff:"+id,()=>confirmedRow(supabase.from("staff_members").update({...updates,updated_at:new Date().toISOString()}).eq("id",id)),row=>setStaff(p=>{const n=mergeRows(p,[row]);save("jiko-staff",n);return n;}));
   }
-  async function setStaffActive(id, active, okMsg){
-    let before=null;
-    setStaff(prev => {
-      before = prev.find(s => s.id === id) || null;
-      const next = prev.map(s => s.id === id ? {...s, active} : s);
-      save("jiko-staff", next);
-      return next;
-    });
-    if(supabase){
-      try {
-        const {error} = await supabase.from("staff_members").update({active, updated_at: new Date().toISOString()}).eq("id", id);
-        if(error) throw error;
-        if(okMsg) note(true,okMsg);
-      } catch(e){
-        console.warn("Staff active change failed:", e);
-        if(before) setStaff(prev => { const next = prev.map(s => s.id === id ? before : s); save("jiko-staff", next); return next; });
-        note(false,"✗ Haikuhifadhiwa / NOT saved — "+((e&&e.message)||"error"));
-      }
-    } else if(okMsg) note(true,okMsg);
-  }
-  // Soft-delete: mark inactive but KEEP in list so employment history (incl. warnings) is preserved
-  async function deleteStaff(id){ await setStaffActive(id,false); }
-  async function reactivateStaff(id){ await setStaffActive(id,true,"✓ Amerudishwa kazini / Re-hired — yupo kwenye Waajiriwa tena / back in Staff"); }
-  async function payStaff(staffMember, amount, date, period){
-    const desc = staffMember.name + (period ? " — " + period : "");
-    await recordCost("staff", desc, amount, date, "daily");
+  async function setStaffActive(id,active){return updateStaff(id,{active});}
+  // Soft-delete retains employment history and payroll records.
+  async function deleteStaff(id){return setStaffActive(id,false);}
+  async function reactivateStaff(id){return setStaffActive(id,true);}
+  async function payStaff(staffMember,amount,date,period){
+    const desc=staffMember.name+(period?" — "+period:"");
+    await recordCost("staff",desc,amount,date,"daily");return true;
   }
 
-  /* ─── STAFF WARNINGS / MAONYO — verbal or written policy violation records ─── */
-  async function addWarning(staffId, staffName, type, reason, date){
-    const localId = "tmp_"+Date.now();
-    const rec = {id:localId, staff_id:staffId, staff_name:staffName, type:type||"verbal", reason:reason||"", warning_date:date||todayStr()};
-    setWarnings(prev => {
-      const next = [rec, ...prev];
-      save("jiko-warnings", next);
-      return next;
-    });
-    if(supabase){
-      try {
-        const {data} = await supabase.from("staff_warnings").insert({
-          staff_id: staffId, staff_name: staffName, type: type||"verbal", reason: reason||"", warning_date: date||todayStr()
-        }).select().single();
-        if(data) setWarnings(prev => {
-          const next = prev.map(w => w.id===localId ? data : w);
-          save("jiko-warnings", next);
-          return next;
-        });
-      } catch(e){ console.warn("Add warning failed:", e); }
-    }
+  /* ─── STAFF WARNINGS / MAONYO ─── */
+  async function addWarning(staffId,staffName,type,reason,date){
+    return runWrite149e("warning:"+staffId,()=>confirmedRow(supabase.from("staff_warnings").insert({staff_id:staffId,staff_name:staffName,type:type||"verbal",reason:reason||"",warning_date:date||todayStr()})),row=>setWarnings(p=>{const n=[row,...p.filter(w=>String(w.id)!==String(row.id))];save("jiko-warnings",n);return n;}));
   }
   async function deleteWarning(id){
-    setWarnings(prev => {
-      const next = prev.filter(w=>w.id!==id);
-      save("jiko-warnings", next);
-      return next;
-    });
-    if(supabase){
-      try { await supabase.from("staff_warnings").delete().eq("id", id); }
-      catch(e){ console.warn("Delete warning failed:", e); }
-    }
+    return runWrite149e("warning-delete:"+id,()=>confirmedRow(supabase.from("staff_warnings").delete().eq("id",id)),()=>setWarnings(p=>{const n=p.filter(w=>String(w.id)!==String(id));save("jiko-warnings",n);return n;}),"Imeondolewa / Removed");
   }
 
-  /* ─── CUSTOM MENU ITEMS (added from Msimamizi) ─── */
-  async function addCustomItem(item){
-    const id = "custom_" + Date.now();
-    const rec = {id, sw:item.sw, en:item.en||"", pr:item.pr, ph:item.ph||null, em:item.em||"🍽️", section_name:item.sectionName||"Bidhaa Mpya / Specials", active:true};
-    const totTxt=String(item.tot==null?"":item.tot).trim();   // "" = default tot price; "0" = no tot
-    if(totTxt!=="") rec.tot_pr=totTxt;
-    const next=[...customItems,{...item,id,sectionName:rec.section_name}];
-    setCustomItems(next);
-    save("jiko-custom-items",next);
-    if(supabase){
-      try { let {error}=await supabase.from("custom_menu_items").insert(rec); if(error&&/tot_pr/.test(String(error.message||""))){ const {tot_pr,...rest}=rec; const r2=await supabase.from("custom_menu_items").insert(rest); error=r2.error; if(!error) note(false,"⚠ Toti haikuhifadhiwa — endesha migration_toti.sql kwenye Supabase / Tot price not saved — run migration_toti.sql in Supabase"); } if(error) throw error; note(true,"✓ Imehifadhiwa kwenye tovuti / Saved to the website"); } catch(e){ console.warn("Custom item cloud save failed:", e); note(false,"✗ Haikuhifadhiwa kwenye tovuti — ingia tena kisha jaribu / NOT saved to the website — sign in again and retry"); }
-    }
+  /* ─── CUSTOM MENU ITEMS ─── */
+  const custom149e=row=>({id:row.id,sw:row.sw,en:row.en,pr:row.pr,ph:row.ph,em:row.em,sectionName:row.section_name,tot:row.tot_pr==null?"":String(row.tot_pr)});
+  function saveCustom149e(row){
+    setCustomItems(p=>{const n=mergeRows(p,[custom149e(row)]);save("jiko-custom-items",n);return n;});
   }
-  async function deleteCustomItem(id){
-    const next=customItems.filter(c=>c.id!==id);
-    setCustomItems(next);
-    save("jiko-custom-items",next);
-    if(supabase){
-      try { await supabase.from("custom_menu_items").delete().eq("id",id); } catch(e){ console.warn("Custom item cloud delete failed:", e); }
-    }
+  async function addCustomItem(item){
+    const id="custom_"+Date.now(),rec={id,sw:item.sw,en:item.en||"",pr:item.pr,ph:item.ph||null,em:item.em||"🍽️",section_name:item.sectionName||"Bidhaa Mpya / Specials",active:true};
+    const tot=String(item.tot??"").trim();if(tot!=="")rec.tot_pr=tot;
+    return runWrite149e("new-custom",()=>confirmedRow(supabase.from("custom_menu_items").insert(rec)),saveCustom149e);
   }
   async function updateCustomItem(id,updates){
-    const next=customItems.map(c=>c.id===id?{...c,...updates}:c);
-    setCustomItems(next);
-    save("jiko-custom-items",next);
-    if(supabase){
-      const sbUpdate = {};
-      if(updates.sw)sbUpdate.sw=updates.sw;
-      if(updates.en)sbUpdate.en=updates.en;
-      if(updates.pr)sbUpdate.pr=updates.pr;
-      if(updates.ph!==undefined)sbUpdate.ph=updates.ph;
-      if(updates.em)sbUpdate.em=updates.em;
-      if(updates.sectionName)sbUpdate.section_name=updates.sectionName;
-      if(updates.tot!==undefined)sbUpdate.tot_pr=String(updates.tot).trim()===""?null:String(updates.tot).trim();
-      sbUpdate.updated_at = new Date().toISOString();
-      try {
-        let {data,error}=await supabase.from("custom_menu_items").update(sbUpdate).eq("id",id).select("id");
-        if(error&&/tot_pr/.test(String(error.message||""))){ const {tot_pr,...rest}=sbUpdate; const r2=await supabase.from("custom_menu_items").update(rest).eq("id",id).select("id"); data=r2.data; error=r2.error; if(!error) note(false,"⚠ Toti haikuhifadhiwa — endesha migration_toti.sql kwenye Supabase / Tot price not saved — run migration_toti.sql in Supabase"); }
-        if(error) throw error;
-        if(!data||!data.length){   // row missing in the cloud (or blocked) — write the whole item so the website gets it
-          const it=next.find(c=>c.id===id)||{};
-          const full={id,sw:it.sw,en:it.en||"",pr:it.pr,ph:it.ph||null,em:it.em||"🍽️",section_name:it.sectionName||"Bidhaa Mpya / Specials",active:true,updated_at:new Date().toISOString()};
-          if(String(it.tot==null?"":it.tot).trim()!=="" && !("tot_pr" in sbUpdate && false)) full.tot_pr=String(it.tot).trim();
-          const r=await supabase.from("custom_menu_items").upsert(full,{onConflict:"id"}).select("id");
-          if(r.error) throw r.error; if(!r.data||!r.data.length) throw new Error("not-saved");
-        }
-        note(true,"✓ Imehifadhiwa kwenye tovuti / Saved to the website");
-      } catch(e){ console.warn("Custom item cloud update failed:", e); note(false,"✗ Haikuhifadhiwa kwenye tovuti — ingia tena kisha jaribu / NOT saved to the website — sign in again and retry"); }
-    }
+    return runWrite149e("custom:"+id,()=>{
+      const rec={updated_at:new Date().toISOString()};
+      for(const k of ["sw","en","pr","ph","em"])if(updates[k]!==undefined)rec[k]=updates[k];
+      if(updates.sectionName!==undefined)rec.section_name=updates.sectionName;
+      // Do not require an optional column when no tot price is being changed.
+      const old=customItems.find(c=>String(c.id)===String(id));
+      if(updates.tot!==undefined&&(String(updates.tot).trim()!==""||String(old?.tot??"").trim()!==""))rec.tot_pr=String(updates.tot).trim()||null;
+      return confirmedRow(supabase.from("custom_menu_items").update(rec).eq("id",id));
+    },saveCustom149e);
+  }
+  async function deleteCustomItem(id){
+    return runWrite149e("custom:"+id,()=>confirmedRow(supabase.from("custom_menu_items").delete().eq("id",id)),()=>setCustomItems(p=>{const n=p.filter(c=>String(c.id)!==String(id));save("jiko-custom-items",n);return n;}),"Imeondolewa / Removed");
   }
 
-  /* ─── BUILT-IN MENU EDITS (rename / remove / restore) ─── */
+  /* ─── BUILT-IN MENU EDITS ─── */
   async function editMenuItem(id,patch){
-    const cur=menuEdits[id]||{hidden:false,sw:"",en:"",em:"",ph:""};
-    const merged={...cur,...patch};
-    setMenuEdits(prev=>({...prev,[id]:merged}));
-    if(supabase){
-      try{ const {error}=await supabase.from("menu_item_edits").upsert({item_id:id,hidden:!!merged.hidden,sw:merged.sw||null,en:merged.en||null,em:merged.em||null,ph:merged.ph||null,updated_at:new Date().toISOString()},{onConflict:"item_id"}).select("item_id"); if(error) throw error; note(true,"✓ Imehifadhiwa kwenye tovuti / Saved to the website"); }
-      catch(e){ console.warn("Menu edit save failed:", e); note(false,"✗ Haikuhifadhiwa kwenye tovuti — ingia tena kisha jaribu / NOT saved to the website — sign in again and retry"); }
-    }
+    return runWrite149e("menu:"+id,async()=>{
+      const {data,error}=await supabase.from("menu_item_edits").select("*").eq("item_id",id).maybeSingle();if(error)throw error;
+      const rec={updated_at:new Date().toISOString()};
+      for(const k of ["hidden","sw","en","em","ph"])if(patch[k]!==undefined)rec[k]=k==="hidden"?!!patch[k]:patch[k]||null;
+      // Update only the requested fields to avoid overwriting another device's changes.
+      return confirmedRow(data?supabase.from("menu_item_edits").update(rec).eq("item_id",id):supabase.from("menu_item_edits").insert({item_id:id,hidden:false,...rec}));
+    },row=>setMenuEdits(p=>({...p,[id]:{hidden:!!row.hidden,sw:row.sw||"",en:row.en||"",em:row.em||"",ph:row.ph||""}})));
   }
   async function resetMenuItem(id){
-    setMenuEdits(prev=>{const n={...prev};delete n[id];return n;});
-    if(supabase){
-      try{ await supabase.from("menu_item_edits").delete().eq("item_id",id); }
-      catch(e){ console.warn("Menu edit reset failed:", e); }
-    }
+    return runWrite149e("menu:"+id,()=>confirmedRow(supabase.from("menu_item_edits").delete().eq("item_id",id)),()=>setMenuEdits(p=>{const n={...p};delete n[id];return n;}));
   }
 
-  /* ─── MENU LAYOUT: section order, section photo, item order ─── */
+  /* ─── MENU LAYOUT ─── */
   async function setSectionOrder(keys){
-    setMenuSections(prev=>{const n={...prev};keys.forEach((k,i)=>{n[k]={photo:"",...(n[k]||{}),sort_order:i};});return n;});
-    if(supabase){
-      try{ await supabase.from("menu_sections").upsert(keys.map((k,i)=>({key:k,sort_order:i,updated_at:new Date().toISOString()})),{onConflict:"key"}); }
-      catch(e){ console.warn("Section order save failed:", e); }
-    }
+    return runWrite149e("sections",()=>rows149e(supabase.from("menu_sections").upsert(keys.map((k,i)=>({key:k,sort_order:i,updated_at:new Date().toISOString()})),{onConflict:"key"}),"key",keys),rows=>setMenuSections(p=>{const n={...p};rows.forEach(r=>{n[r.key]={sort_order:r.sort_order,photo:r.photo||""};});return n;}));
   }
   async function setSectionPhoto(key,url){
-    setMenuSections(prev=>({...prev,[key]:{sort_order:null,...(prev[key]||{}),photo:url||""}}));
-    if(supabase){
-      try{ const {error}=await supabase.from("menu_sections").upsert({key,photo:url||null,updated_at:new Date().toISOString()},{onConflict:"key"}).select("key"); if(error) throw error; note(true,"✓ Imehifadhiwa kwenye tovuti / Saved to the website"); }
-      catch(e){ console.warn("Section photo save failed:", e); note(false,"✗ Haikuhifadhiwa kwenye tovuti — ingia tena kisha jaribu / NOT saved to the website — sign in again and retry"); }
-    }
+    return runWrite149e("sections",()=>confirmedRow(supabase.from("menu_sections").upsert({key,photo:url||null,updated_at:new Date().toISOString()},{onConflict:"key"})),row=>setMenuSections(p=>({...p,[key]:{sort_order:row.sort_order,photo:row.photo||""}})));
   }
   async function setItemOrder(ids){
-    setMenuOrder(prev=>{const n={...prev};ids.forEach((id,i)=>{n[id]=i;});return n;});
-    if(supabase){
-      try{ await supabase.from("menu_order").upsert(ids.map((id,i)=>({item_id:id,pos:i,updated_at:new Date().toISOString()})),{onConflict:"item_id"}); }
-      catch(e){ console.warn("Item order save failed:", e); }
-    }
+    return runWrite149e("item-order",()=>rows149e(supabase.from("menu_order").upsert(ids.map((id,i)=>({item_id:id,pos:i,updated_at:new Date().toISOString()})),{onConflict:"item_id"}),"item_id",ids),rows=>setMenuOrder(p=>{const n={...p};rows.forEach(r=>{n[r.item_id]=r.pos;});return n;}));
   }
 
-  /* ─── CUSTOMER ORDERS ─── */
+  /* ─── CUSTOMER ORDERS — retain existing manager access ─── */
   async function addOrder(o){
     const rec={customer_name:o.customer||"Customer",customer_phone:o.phone||"",items:o.items||"",total:parseInt(o.total)||0,service:o.service||"pickup",notes:o.notes||"",status:o.status||"pending",source:o.source||"manual"};
-    if(supabase){const{data}=await supabase.from("customer_orders").insert(rec).select().single();if(data)setOrders(prev=>[data,...prev]);}
-    else setOrders(prev=>[{...rec,id:Date.now(),created_at:new Date().toISOString()},...prev]);
+    return runWrite149e("new-order",()=>confirmedRow(supabase.from("customer_orders").insert(rec)),row=>setOrders(p=>[row,...p.filter(o=>String(o.id)!==String(row.id))]),"Oda imehifadhiwa / Order saved",true);
   }
   async function updateOrderStatus(id,status){
-    setOrders(prev=>prev.map(o=>o.id===id?{...o,status}:o));
-    if(supabase) await supabase.from("customer_orders").update({status,updated_at:new Date().toISOString()}).eq("id",id);
+    return runWrite149e("order:"+id,()=>confirmedRow(supabase.from("customer_orders").update({status,updated_at:new Date().toISOString()}).eq("id",id)),row=>setOrders(p=>p.map(o=>String(o.id)===String(id)?row:o)),"Oda imehifadhiwa / Order saved",true);
   }
-  async function deleteOrder(id){setOrders(prev=>prev.filter(o=>o.id!==id));if(supabase) await supabase.from("customer_orders").delete().eq("id",id);}
+  async function deleteOrder(id){
+    return runWrite149e("order:"+id,()=>confirmedRow(supabase.from("customer_orders").delete().eq("id",id)),()=>setOrders(p=>p.filter(o=>String(o.id)!==String(id))),"Imeondolewa / Removed");
+  }
 
   /* ─── BACKUP / RESTORE ─── */
   async function exportAll(){
@@ -561,10 +454,10 @@ export function AdminProvider({ children }) {
     <Ctx.Provider value={{
       prices,stock,orders,todaySales,allSales,allCosts,todayCosts,itemCosts,synced,lastSyncedAt,loading,goals,
       todayGross,todayNet,todayOverhead,todayItemCost,ledgerRevision,
-      setGoal,setCompassTarget,recordSale,recordCost,refreshPurchaseCosts,deleteCost,deleteSale,updateSale,updateCost,
+      setGoal,setGoals149e,setCompassTarget,recordSale,recordCost,refreshPurchaseCosts,deleteCost,deleteSale,updateSale,updateCost,
       includeStaffCosts,toggleIncludeStaffCosts,
       showFullWeek,toggleShowFullWeek,closedWeekday,
-      overridePrice,toggleStock,setCost,addOrder,updateOrderStatus,deleteOrder,
+      overridePrice,toggleStock,setStockStatus,setCost,addOrder,updateOrderStatus,deleteOrder,
       customItems,addCustomItem,deleteCustomItem,updateCustomItem,
       session,authReady,role,roleWhy,retryRole,signIn,signOut,authEnabled:!!supabase,
       menuEdits,editMenuItem,resetMenuItem,saveNote,
