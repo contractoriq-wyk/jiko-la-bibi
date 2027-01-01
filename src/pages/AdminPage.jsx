@@ -19,6 +19,7 @@ import PurchaseManager from "../components/PurchaseManager";
 import StorefrontDesigner from "../components/StorefrontDesigner";
 import CommandCenter, {commandSummary,commandPriorities} from "../components/CommandCenter";
 import CostIntelligence from "../components/CostIntelligence";
+import MgahawaOperations from "../components/MgahawaOperations";
 import AccountabilityCenter from "../components/AccountabilityCenter";
 import DecisionBrief, {decisionRange} from "../components/DecisionBrief";
 
@@ -110,7 +111,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-151 · Operational Discipline Edition";
+const APP_VERSION = "V4.0-151a · Mgahawa Management Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -1321,7 +1322,7 @@ function leoRange146(mode,chosen,day=today()){
   return {start:chosen,end:chosen,label:chosen};
 }
 // V150 owner overview. Existing paged ledger reads and historical cost snapshots remain authoritative.
-function SignatureOverview150({onGoTo,onActions,onAccountability}){
+function SignatureOverview150({onGoTo,onActions,onAccountability,onMgahawa}){
   const {t,presenterMode}=useT();
   const {synced,goals,itemCosts,includeStaffCosts,customItems,menuEdits={},orders=[],stockQty={}}=useAdmin();
   const [period,setPeriod]=useState("today");
@@ -1335,7 +1336,7 @@ function SignatureOverview150({onGoTo,onActions,onAccountability}){
     if(names[target]&&Number.isInteger(detail))try{localStorage.setItem("jiko-sub-focus-"+names[target],String(detail));}catch{}
     onGoTo(target,detail);
   }
-  return <CommandCenter t={t} presenterMode={presenterMode} period={period} onPeriod={setPeriod} range={range} summary={summary} goal={Number(goals[period==="today"?"daily":period==="week"?"weekly":"monthly"]||0)} ready={synced&&history.ready} error={history.error||(!synced&&!history.loading)} onRetry={()=>{if(!synced&&!history.loading)window.location.reload();else history.reload();}} prioritiesReady={synced} counts={counts} staffIncluded={includeStaffCosts} onNavigate={navigate} onActions={onActions} onAccountability={onAccountability}/>;
+  return <CommandCenter t={t} presenterMode={presenterMode} period={period} onPeriod={setPeriod} range={range} summary={summary} goal={Number(goals[period==="today"?"daily":period==="week"?"weekly":"monthly"]||0)} ready={synced&&history.ready} error={history.error||(!synced&&!history.loading)} onRetry={()=>{if(!synced&&!history.loading)window.location.reload();else history.reload();}} prioritiesReady={synced} counts={counts} staffIncluded={includeStaffCosts} onNavigate={navigate} onActions={onActions} onAccountability={onAccountability} onMgahawa={onMgahawa}/>;
 }
 function Accountability150b({onGoTo}){
   const {t,presenterMode}=useT();
@@ -1399,7 +1400,7 @@ function LeoTab({onGoTo,flags=[]}) {
     <div style={{padding:"12px clamp(10px,3vw,22px) 24px",maxWidth:1000,margin:"0 auto"}}>
       <FocusDeck title="Leo / Today" requested={focusRequest}>
         <FocusPanel key="overview" sw="Muhtasari" en="Overview" icon="ti-dashboard">
-      <SignatureOverview150 onGoTo={onGoTo} onActions={()=>setFocusRequest({index:5})} onAccountability={()=>setFocusRequest({index:6})}/>
+      <SignatureOverview150 onGoTo={onGoTo} onActions={()=>setFocusRequest({index:5})} onAccountability={()=>setFocusRequest({index:6})} onMgahawa={()=>setFocusRequest({index:7})}/>
         </FocusPanel>
         <FocusPanel key="sales" sw="Mauzo" en="Sales" icon="ti-cash">
       <FoodDrinkCard mix={catMixL}/>
@@ -1477,6 +1478,9 @@ function LeoTab({onGoTo,flags=[]}) {
         </FocusPanel>
         <FocusPanel key="accountability" sw="Uwajibikaji" en="Accountability" icon="ti-shield-check" lazy>
       <Accountability150b onGoTo={onGoTo}/>
+        </FocusPanel>
+        <FocusPanel key="mgahawa" sw="Mgahawa" en="Operations" icon="ti-tools-kitchen-2" lazy>
+          <MgahawaOperations t={t} presenterMode={presenterMode} ledgerRevision={ledgerRevision} onPurchases={()=>onGoTo("ingiza","purchase")} onReports={()=>onGoTo("ripoti")}/>
         </FocusPanel>
       </FocusDeck>
       {editRec&&<EditModal type={editType} record={editRec} onSave={editType==="sale"?updateSale:updateCost} onDelete={editType==="sale"?deleteSale:deleteCost} onClose={()=>setEditRec(null)}/>}
