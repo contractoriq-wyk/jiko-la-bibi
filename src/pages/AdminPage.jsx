@@ -19,6 +19,7 @@ import PurchaseManager from "../components/PurchaseManager";
 import StorefrontDesigner from "../components/StorefrontDesigner";
 import CommandCenter, {commandSummary,commandPriorities} from "../components/CommandCenter";
 import CostIntelligence from "../components/CostIntelligence";
+import FoldView, {useRememberedFold} from "../components/FoldView";
 import MgahawaOperations from "../components/MgahawaOperations";
 import AccountabilityCenter from "../components/AccountabilityCenter";
 import DecisionBrief, {decisionRange} from "../components/DecisionBrief";
@@ -111,7 +112,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-151a · Mgahawa Management Edition";
+const APP_VERSION = "V4.0-151b · Clean Interface Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -201,25 +202,10 @@ const withEdit = (m, edits) => { const e = edits && edits[m.id]; return e ? {...
 
 /* ═══ SHARED UI ═══ */
 // ── Folding (collapsible) cards ──────────────────────────────────────────────
-// The open/closed choice is remembered per card on this device. FoldBar flips every fold on the screen at once.
-function useFold(id,def){
-  const key="jlb_fold_"+id;
-  const [open,setOpen]=useState(()=>{ try{ const v=localStorage.getItem(key); return v===null?def:v==="1"; }catch(e){ return def; } });
-  useEffect(()=>{ if(!id) return; const h=e=>{ const o=!!(e.detail&&e.detail.open); setOpen(o); try{ localStorage.setItem(key,o?"1":"0"); }catch(x){ /* ignore */ } }; window.addEventListener("att-fold-all",h); return ()=>window.removeEventListener("att-fold-all",h); },[id,key]);
-  const flip=()=>setOpen(v=>{ const n=!v; try{ localStorage.setItem(key,n?"1":"0"); }catch(e){ /* ignore */ } return n; });
-  return [open,flip];
-}
-function FoldBar() {
-  const {t} = useT();
-  const go=o=>window.dispatchEvent(new CustomEvent("att-fold-all",{detail:{open:o}}));
-  const b={...{background:"none",border:"1px solid "+t.gold+"66",borderRadius:20,color:t.gold,fontFamily:"sans-serif",fontSize:11,fontWeight:700,cursor:"pointer",minHeight:40,padding:"0 14px"}};
-  return (<div style={{display:"flex",justifyContent:"flex-end",gap:6,margin:"0 0 8px"}}>
-    <button type="button" onClick={()=>go(false)} style={b}>▸ Funga zote / Collapse all</button>
-    <button type="button" onClick={()=>go(true)} style={b}>▾ Fungua zote / Expand all</button>
-  </div>);
-}
+// Individual card preferences are retained; the shared FoldView handles only visible card controls.
+const useFold=useRememberedFold;
 // Card. With fold="id" the FIRST child is the title row: tap it (or the arrow) to show/hide the rest. foldDef=false starts closed.
-function Card({children, style={}, glow=false, fold, foldDef=true}) {
+function Card({children, style={}, glow=false, fold, foldDef=true,foldContainer=false}) {
   const {t,dark} = useT();
   const [open,flip] = useFold(fold||"",foldDef);
   const box={
@@ -229,13 +215,13 @@ function Card({children, style={}, glow=false, fold, foldDef=true}) {
     boxShadow: glow ? "0 0 24px "+t.gold+"18, "+t.cardShadow : t.cardShadow,
     ...style
   };
-  if(!fold) return <div style={box}>{children}</div>;
+  if(!fold) return <div data-ms-fold-card={foldContainer?"":undefined} style={box}>{children}</div>;
   const kids=Children.toArray(children), head=kids[0], body=kids.slice(1);
   return (
-    <div style={box}>
+    <div data-ms-fold-card="" style={box}>
       <div style={{display:"flex",alignItems:"flex-start",gap:4,marginBottom:open?0:-8}} onClick={e=>{ if(e.target.closest&&e.target.closest("button,a,input,select,textarea,label")) return; flip(); }}>
         <div style={{flex:1,minWidth:0,cursor:"pointer"}}>{head}</div>
-        <button type="button" onClick={flip} aria-expanded={open} aria-label={open?"Funga / Collapse":"Fungua / Expand"} style={{flexShrink:0,width:44,height:44,margin:"-12px -10px -10px 0",background:"none",border:"none",color:t.dim,fontSize:15,cursor:"pointer",transition:"transform .2s",transform:open?"rotate(90deg)":"none"}}>▸</button>
+        <button type="button" data-ms-fold-toggle="" onClick={flip} aria-expanded={open} aria-label={open?"Funga / Collapse":"Fungua / Expand"} style={{flexShrink:0,width:44,height:44,margin:"-12px -10px -10px 0",background:"none",border:"none",color:t.dim,fontSize:15,cursor:"pointer",transition:"transform .2s",transform:open?"rotate(90deg)":"none"}}>▸</button>
       </div>
       {open&&body}
     </div>
@@ -247,8 +233,8 @@ function Fold({id,title,badge,def=true,style={},children}) {
   const [open,flip]=useFold(id,def);
   const {padding,...rest}=style;
   return (
-    <Card style={{...rest,padding:0,overflow:"hidden"}}>
-      <button type="button" onClick={flip} aria-expanded={open} style={{width:"100%",minHeight:48,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"10px 14px",background:"none",border:"none",cursor:"pointer",textAlign:"left"}}>
+    <Card foldContainer style={{...rest,padding:0,overflow:"hidden"}}>
+      <button type="button" data-ms-fold-toggle="" onClick={flip} aria-expanded={open} style={{width:"100%",minHeight:48,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"10px 14px",background:"none",border:"none",cursor:"pointer",textAlign:"left"}}>
         <span style={{fontFamily:"sans-serif",fontSize:10,fontWeight:700,letterSpacing:"1.5px",color:t.gold,minWidth:0,overflowWrap:"anywhere"}}>{title}</span>
         <span style={{display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
           {badge!==""&&badge!==undefined&&badge!==0&&<span style={{fontFamily:"sans-serif",fontSize:11,fontWeight:800,color:t.bg||"#fff",background:t.gold,borderRadius:10,padding:"1px 8px"}}>{badge}</span>}
@@ -9343,7 +9329,7 @@ function ChuoTab() {
         <ChuoBullet title="☀️/🌙 Theme Toggle" body="Ipo juu kulia — inabadilisha kati ya mandhari nyeupe (mchana) na nyeusi (usiku). Chaguo lako linahifadhiwa. / Top-right — switches between light (day) and dark (night) themes. Your choice is remembered." />
         <ChuoBullet title="✏️ Panga tabu / Arrange tabs" body="Bonyeza Zaidi, kisha 'Panga'. Bonyeza ⬇ kwenye tabu ya mstari mkuu kuiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ kuirudisha kwenye mstari mkuu (hadi tabu 12 — skrini pana inaonyesha nyingi zaidi; ◀ ▶ hubadilisha mpangilio; Leo hubaki kila mara). Mpangilio unahifadhiwa kwenye akaunti yako, kwa hiyo simu zote zinafanana. / Tap Zaidi, then 'Arrange'. Tap ⬇ on a main-bar tab to archive it in Zaidi. Tap a tile with ⬆ to bring it back to the main bar (up to 12 tabs — a wide screen shows more; ◀ ▶ changes the order; Leo always stays). The layout is saved to your account, so every phone matches." />
         <ChuoBullet title="Zaidi / More (nukta tatu)" body="Tabu za Malengo, Waajiriwa, Waombaji, Ajira, Mihuri, Wakala, Tovuti, Hifadhi na Chuo ziko hapa ili menyu isijae. Bonyeza kufungua orodha kamili. / The Malengo, Waajiriwa (Staff), Waombaji, Ajira, Mihuri (Stamps), Wakala, Tovuti (Website), Hifadhi and Chuo tabs live here to keep the main menu uncluttered. Tap to open the full list." />
-        <ChuoBullet title="▸ Kadi zinakunjwa / Folding cards" body="Kwenye kila tabu ya Msimamizi, gusa kichwa cha kadi (au mshale ▸) kukunja au kufungua. Kitufe cha 'Funga zote / Fungua zote' juu ya tabu kinafanya zote kwa mara moja. Simu yako inakumbuka ulichofunga. Kadi za kila siku zinaanza wazi; za mara chache zinaanza zimefungwa. / On every Msimamizi tab, tap a card's title (or its ▸ arrow) to fold or open it. The 'Funga zote / Fungua zote' bar at the top does them all at once. Your phone remembers what you folded. Everyday cards start open; rarely used ones start closed." />
+        <ChuoBullet title="▸ Kadi zinakunjwa / Folding cards" body="Kwenye kila tabu ya Msimamizi, gusa kichwa cha kadi (au mshale ▸) kukunja au kufungua. Mwonekano / View juu ya sehemu yenye kadi hufungua au kufunga kadi za sehemu inayoonekana tu. Simu yako inakumbuka ulichofunga. Kadi za kila siku zinaanza wazi; za mara chache zinaanza zimefungwa. / On every Msimamizi tab, tap a card's title (or its ▸ arrow) to fold or open it. The Mwonekano / View menu expands or collapses cards only in the visible section; other subtabs keep their state. Your phone remembers what you folded. Everyday cards start open; rarely used ones start closed." />
         <ChuoBullet title="🏠 Rudi kwenye tovuti / Back to the website" body="Kurasa za wafanyakazi (/kazi, /mauzo), Maoni na Ajira zina kitufe cha '🏠 Rudi kwenye tovuti' juu (na chini kwenye /kazi) kinachorudisha kwenye ukurasa mkuu wa jikolabibijjj.com. / The staff pages (/kazi, /mauzo), Maoni and Ajira have a '🏠 Back to website' button at the top (and bottom on /kazi) that returns to the jikolabibijjj.com home page." />
         <ChuoBullet title="📋 Mabadiliko / Change Log" body="Zaidi → Mabadiliko: orodha ya nani aliongeza, alibadilisha au alifuta mauzo, gharama, bei, menyu, wafanyakazi na Wakala — na lini. Mfumo wenyewe unaandika, hakuna anayeweza kuifuta. Chagua kundi juu kupunguza orodha. / More → Change Log: who added, changed or deleted sales, costs, prices, menu, staff and Wakala, and when. The database writes it; nobody can delete from it."/>
         <ChuoBullet title="👤 Mameneja / Managers" body="Zaidi → Mameneja: mpe msaidizi wako kuingia na email na neno lake la siri. Anaona tu Leo (wafanyakazi walio kazini + oda), Ingiza mauzo, Kikasha na Oda — hana pesa, faida, mishahara, bei wala mipangilio, na hawezi kubadilisha mauzo. Wewe ndiye unayetengeneza akaunti yake Supabase; usiandike neno lake la siri popote. / More → Managers: let a helper sign in with their own email and password. They only see Today (who is on shift + orders), Enter sales, Inbox and Orders — no money, profit, pay, prices or settings, and they cannot edit sales. You create their account in Supabase; never write their password anywhere."/>
@@ -9588,7 +9574,7 @@ export default function AdminPage({onExit}) {
         {uid&&!presenterMode&&<OrderAlert orders={rootOrders} onOpen={()=>setTab("maagizo")}/>}
         {uid&&owner&&!presenterMode&&<AttRequestBanner/>}
         {presenterMode?<PresenterPreview146 tab={tab} tabLabel={(ALL_TABS.find(x=>x.key===tab)||{}).label||"Msimamizi"} onExit={togglePresenter}/>:<AdminTabBoundary146 key={uid+":"+tab} t={t}>
-        {["leo","ingiza","ripoti","malengo","akili","waombaji","mahudhurio","pointi","malipo","mihuri","wakala","tovuti"].includes(tab)&&<FoldBar/>}
+        <FoldView t={t} label={(()=>{const active=ALL_TABS.find(x=>x.key===tab);return active?active.label+" / "+active.sub:"Msimamizi";})()}>
         {tab==="leo"    &&(isMgr?<ManagerHome onGoTo={k=>{ if(MGR_TABS.includes(k)) setTab(k); }}/>:<LeoTab onGoTo={signatureNavigate} flags={mixFlags}/>)}
         {tab==="ingiza" &&<IngizaTab mgr={isMgr} initialMode={entryIntent}/>}
         {tab==="kikasha" &&<KikashaWrap mgr={isMgr}/>}
@@ -9613,6 +9599,7 @@ export default function AdminPage({onExit}) {
         {tab==="ajira" &&<AjiraTab/>}
         {tab==="backup" &&<BackupTab/>}
         {tab==="chuo" &&<ChuoTab/>}
+        </FoldView>
         </AdminTabBoundary146>}
       </div>
     </ThemeCtx.Provider>
