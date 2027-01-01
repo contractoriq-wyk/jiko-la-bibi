@@ -1,7 +1,7 @@
-// V151b: common disclosure control for every Msimamizi tab.
+// V151c: common disclosure control for every Msimamizi tab.
 // Fold state is still owned by each card and stored under its existing localStorage key.
 import {useEffect,useId,useRef,useState} from "react";
-import {flushSync} from "react-dom";
+import {flushSync,createPortal} from "react-dom";
 
 const toggleSelector="button[data-ms-fold-toggle]";
 export function visibleFoldButtons(root){
@@ -42,10 +42,12 @@ export function useRememberedFold(id,def){
   return [open,flip];
 }
 
-export default function FoldView({t,label,children}){
+export default function FoldView({t,children,onBackup}){
   const body=useRef(null),control=useRef(null),trigger=useRef(null),first=useRef(null),menuId=useId();
   const [available,setAvailable]=useState(false),[opened,setOpened]=useState(false);
   const [message,setMessage]=useState("");
+  const [host,setHost]=useState(null);
+  useEffect(()=>{setHost(document.getElementById("ms-fold-header-slot"));},[]);
   const panel=useRef("");
   useEffect(()=>{
     const root=body.current;if(!root)return;
@@ -80,22 +82,19 @@ export default function FoldView({t,label,children}){
   const icon=(name)=> <i aria-hidden="true" className={"ti "+name} style={{fontSize:18,flexShrink:0}}/>;
   const option={width:"100%",minHeight:46,display:"flex",alignItems:"center",gap:10,textAlign:"left",border:0,background:"transparent",color:t.text,padding:"9px 12px",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:750};
   return <div data-ms-fold-scope style={{minWidth:0}}>
-    {available&&<div style={{maxWidth:1000,margin:"0 auto",padding:"4px clamp(10px,3vw,22px) 0",boxSizing:"border-box",fontFamily:"system-ui,sans-serif"}}>
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,minWidth:0}}>
-        <div style={{minWidth:0,color:t.text,fontSize:14,fontWeight:800,overflowWrap:"anywhere"}}>{label}</div>
-        <div ref={control} style={{position:"relative",flexShrink:0}} onKeyDown={e=>{if(e.key==="Escape"&&opened){e.preventDefault();e.stopPropagation();close();}}} onBlur={e=>{if(opened&&e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setOpened(false);}}>
-          <button ref={trigger} type="button" aria-expanded={opened} aria-controls={menuId} aria-label="Mwonekano / View cards" onClick={()=>setOpened(v=>!v)} style={{minHeight:44,display:"flex",alignItems:"center",gap:7,padding:"7px 11px",border:"1px solid "+(opened?t.gold:t.border),background:opened?t.bg3:t.cardBg,color:t.text,borderRadius:11,fontSize:12,fontWeight:800,fontFamily:"inherit",cursor:"pointer",whiteSpace:"nowrap",boxShadow:t.cardShadow}}>
-            <span style={{color:t.gold,display:"flex"}}>{icon("ti-adjustments-horizontal")}</span><span style={{display:"grid",lineHeight:1.15,textAlign:"left"}}>Mwonekano<small style={{fontWeight:600,color:t.dim,fontSize:10}}>View</small></span>{icon(opened?"ti-chevron-up":"ti-chevron-down")}
+    {host&&available&&createPortal(<div ref={control} style={{position:"relative",flexShrink:0,display:"flex",alignItems:"center"}} onKeyDown={e=>{if(e.key==="Escape"&&opened){e.preventDefault();e.stopPropagation();close();}}} onBlur={e=>{if(opened&&e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setOpened(false);}}>
+          <button ref={trigger} type="button" aria-expanded={opened} aria-controls={opened?menuId:undefined} aria-label="Mwonekano / View cards" title="Mwonekano / View cards" onClick={()=>setOpened(v=>!v)} style={{height:44,width:40,minHeight:44,display:"grid",placeItems:"center",padding:0,border:0,background:opened?t.bg3:"transparent",color:opened?t.gold:t.dim,borderRadius:8,cursor:"pointer"}}>
+            {icon("ti-adjustments-horizontal")}
           </button>
-          {opened&&<div id={menuId} role="group" aria-label="Mwonekano / Card view actions" style={{position:"absolute",right:0,top:"calc(100% + 6px)",zIndex:45,width:"min(244px, calc(100vw - 24px))",border:"1px solid "+t.border,background:t.cardBg,borderRadius:13,boxShadow:"0 10px 30px #0003",padding:4,boxSizing:"border-box"}}>
+          {opened&&<div id={menuId} role="group" aria-label="Mwonekano / Card view actions" style={{position:"absolute",right:-34,top:"calc(100% + 3px)",zIndex:45,width:"min(244px, calc(100vw - 24px))",border:"1px solid "+t.border,background:t.cardBg,borderRadius:13,boxShadow:"0 10px 30px #0003",padding:4,boxSizing:"border-box"}}>
             <button ref={first} type="button" onClick={()=>action(true)} style={option}><span style={{color:t.gold}}>{icon("ti-chevrons-down")}</span><span>Fungua zote<small style={{display:"block",fontSize:10,fontWeight:600,color:t.dim}}>Expand all</small></span></button>
             <div style={{borderTop:"1px solid "+t.border,margin:"0 8px"}}/>
             <button type="button" onClick={()=>action(false)} style={option}><span style={{color:t.gold}}>{icon("ti-chevrons-up")}</span><span>Funga zote<small style={{display:"block",fontSize:10,fontWeight:600,color:t.dim}}>Collapse all</small></span></button>
+            {onBackup&&<><div style={{borderTop:"1px solid "+t.border,margin:"0 8px"}}/><button type="button" onClick={()=>{close();onBackup();}} style={option}>{icon("ti-cloud-download")}<span>Hifadhi<small style={{display:"block",fontSize:10,fontWeight:600,color:t.dim}}>Backup</small></span></button></>}
           </div>}
-        </div>
-      </div>
       <span role="status" aria-live="polite" style={{position:"absolute",width:1,height:1,padding:0,margin:-1,overflow:"hidden",clip:"rect(0,0,0,0)",whiteSpace:"nowrap",border:0}}>{message}</span>
-    </div>}
+    </div>,host)}
+    {host&&!available&&onBackup&&createPortal(<button type="button" aria-label="Hifadhi / Backup" title="Hifadhi / Backup" onClick={onBackup} style={{background:"none",border:0,color:t.dim,cursor:"pointer",width:40,height:44,padding:0,display:"grid",placeItems:"center"}}>{icon("ti-cloud-download")}</button>,host)}
     <div ref={body} data-ms-fold-content style={{minWidth:0}}>{children}</div>
   </div>;
 }
