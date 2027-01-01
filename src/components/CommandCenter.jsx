@@ -2,6 +2,7 @@
 // No writes, new tables, or changes to cost snapshots.
 import {useEffect,useState} from "react";
 import {financeTotals,validCost,FINANCE_FORMULA} from "../lib/financeIntegrity";
+import {WEEK_LABEL} from "../lib/reportingCalendar";
 import {bizStatus} from "../lib/bizHours";
 
 export function commandSummary(sales,costs,itemCosts,includeStaff){
@@ -53,7 +54,7 @@ export default function CommandCenter({t,period,onPeriod,range,summary,goal,read
     <div role="group" aria-label="Kipindi / Reporting period" style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:5,background:t.bg3,border:"1px solid "+t.border,borderRadius:12,padding:4}}>
       {periods.map(([key,sw,en])=><button key={key} type="button" aria-pressed={period===key} onClick={()=>onPeriod(key)} style={{background:period===key?t.gold:t.bg2,color:period===key?t.onGold:t.text,border:"1px solid "+(period===key?t.gold:t.border),borderRadius:8,fontWeight:750,lineHeight:1.15,padding:6,minWidth:0}}><span style={{display:"block",fontSize:13}}>{sw}</span><span style={{display:"block",fontSize:10}}>{en}</span></button>)}
     </div>
-    <div style={{...flex,fontSize:11,color:t.dim,flexWrap:"wrap"}}><span>{range.start===range.end?range.start:range.start+" — "+range.end}{period==="week"?" · Jumamosi–Ijumaa / Sat–Fri":""}</span><span role="status" style={{color:ready?t.gr:t.gold,fontWeight:700}}>{ready?"✓ Imethibitishwa / Loaded":error?"Haijathibitishwa / Unavailable":"Inapakia / Loading"}</span></div>
+    <div style={{...flex,fontSize:11,color:t.dim,flexWrap:"wrap"}}><span>{range.start===range.end?range.start:range.start+" — "+range.end}{period==="week"?" · "+WEEK_LABEL:""}</span><span role="status" style={{color:ready?t.gr:t.gold,fontWeight:700}}>{ready?"✓ Imethibitishwa / Loaded":error?"Haijathibitishwa / Unavailable":"Inapakia / Loading"}</span></div>
     {error&&<button type="button" onClick={onRetry} style={{background:t.bg3,color:t.text,border:"1px solid "+t.border,borderRadius:9}}>Jaribu tena / Retry report</button>}
     <div className="sig150-columns">
       <div className="sig150-column">

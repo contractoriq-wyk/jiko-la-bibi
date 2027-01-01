@@ -2,10 +2,11 @@
 import {useEffect,useState} from "react";
 import {supabase} from "../lib/supabase";
 import {verifyAdminRole} from "../lib/adminIntegrity";
+import {WEEK_LABEL,weekToDate,shiftDay} from "../lib/reportingCalendar";
 import {darDay} from "../lib/storefrontActions";
 
 const move=(d,n)=>{const x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
-export function oversightRange(day,days){return {start:move(day,-days),end:move(day,-1),before:day};}
+export function oversightRange(day,days){return days==="week"?{...weekToDate(day),before:shiftDay(day,1)}:{start:move(day,-days),end:move(day,-1),before:day};}
 const num=v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v))?Number(v):null;
 const money=v=>v===null||!Number.isFinite(v)?"—":"TZS "+Math.round(v).toLocaleString("en-US");
 export function reconcileDays(sales,splits,range){
@@ -97,7 +98,7 @@ export default function AccountabilityCenter({t,onNavigate,ledgerRevision,presen
     <header style={{...box,background:"linear-gradient(145deg,#193650,#0D1E32)",border:"1px solid #A48646",color:"#F3F6FC"}}>
       <small style={{color:"#E8C67C",fontWeight:800}}>V150b · ACCOUNTABILITY EDITION</small><h2 style={{fontFamily:"Georgia,serif",fontSize:24,margin:"4px 0"}}>Uwajibikaji / Accountability</h2><p style={{fontSize:12,color:"#CBD5E1",margin:0}}>Ukaguzi wa malipo, wafanyakazi na rekodi / Payment, staff and ledger review</p>
     </header>
-    <div style={box}><div style={flex}><strong>Ukaguzi / Review period</strong><button type="button" onClick={()=>setRevision(n=>n+1)} style={btn}>Sasisha / Refresh</button></div><div style={{...grid,marginTop:8}}>{[7,30].map(n=><button key={n} type="button" aria-pressed={n===days} onClick={()=>{setDays(n);setShowAll(false);}} style={{...btn,background:n===days?t.gold:t.bg3,color:n===days?t.onGold:t.text}}>Siku {n} / {n} days</button>)}</div><p style={note}>{range.start} – {range.end} · Siku zilizokamilika, Dar es Salaam / Completed calendar days, excluding today.</p>{result?.error&&<p role="alert" style={{color:t.rd,fontSize:12}}>Ruhusa au muunganisho haujathibitishwa / Owner connection not verified.</p>}</div>
+    <div style={box}><div style={flex}><strong>Ukaguzi / Review period</strong><button type="button" onClick={()=>setRevision(n=>n+1)} style={btn}>Sasisha / Refresh</button></div><div style={{...grid,marginTop:8}}>{["week",7,30].map(n=><button key={n} type="button" aria-pressed={n===days} onClick={()=>{setDays(n);setShowAll(false);}} style={{...btn,background:n===days?t.gold:t.bg3,color:n===days?t.onGold:t.text}}>{n==="week"?"Wiki Hii / This week":"Siku "+n+" / "+n+" days"}</button>)}</div><p style={note}>{range.start} – {range.end} · {days==="week"?WEEK_LABEL+" · Hadi leo / Through today (may be incomplete).":"Siku zilizokamilika, Dar es Salaam / Completed calendar days, excluding today."}</p>{result?.error&&<p role="alert" style={{color:t.rd,fontSize:12}}>Ruhusa au muunganisho haujathibitishwa / Owner connection not verified.</p>}</div>
     <div style={grid}>{tile("Kikasha kipya / Current new inbox",value(data?.inbox))}{tile("Oda zinazosubiri / Current pending orders",value(data?.orders))}</div>
     <p style={note}>Foleni za sasa, si kipindi cha historia. / Queue counts are current, not historical.</p>
     <div style={grid}>{link("Kikasha / Review inbox","kikasha")}{link("Maagizo / Review orders","maagizo",0)}</div>

@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useState,useRef} from "react";
 import {supabase} from "../lib/supabase";
+import {WEEK_LABEL,weekStart as businessWeekStart,weekToDate,monthToDate} from "../lib/reportingCalendar";
 import {darDay} from "../lib/storefrontActions";
 import {useAdmin} from "../admin/AdminContext";
 import {insertLedgerRow,retryKey,validBusinessDate} from "../lib/adminIntegrity";
@@ -7,8 +8,7 @@ import {insertLedgerRow,retryKey,validBusinessDate} from "../lib/adminIntegrity"
 const cats=[["ingredients","Malighafi / Food ingredients"],["bulk_ingredients","Malighafi ya jumla / Bulk ingredients"],["bulk_cold_drinks","Vinywaji / Soft drinks"],["bulk_beer","Bia / Beer"],["bulk_spirits","Pombe kali / Spirits"],["gas","Gesi na mkaa / Fuel"],["vifaa","Vifaa / Supplies"],["other","Nyingine / Other"]];
 const units=["kg","g","L","ml","pcs","bag","crate","box","bunch","other"];
 const fmt=n=>"TSh "+Number(n||0).toLocaleString("en-US");
-const shift=(d,n)=>{const x=new Date(d+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
-export const weekStart=d=>shift(d,-((new Date(d+"T12:00:00Z").getUTCDay()+6)%7));
+export const weekStart=businessWeekStart;
 export const newPurchase=(date=darDay())=>({date,name:"",category:"ingredients",quantity:"1",unit:"kg",price:"",supplier:"",notes:""});
 export function purchaseBody(f){
   const qty=Number(f.quantity),price=Number(f.price),amount=Math.round(qty*price);
@@ -24,8 +24,8 @@ export default function PurchaseManager({t,date=darDay(),initialRecord,onClose})
   const [form,setForm]=useState(()=>initialRecord?toForm(initialRecord):newPurchase(date));
   const [editing,setEditing]=useState(initialRecord||null),[rows,setRows]=useState(null),[err,setErr]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const [search,setSearch]=useState(""),[audit,setAudit]=useState(null),[auditError,setAuditError]=useState("");
-  const start=weekStart(day),end=shift(start,6),monthStart=day.slice(0,7)+"-01",monthEnd=shift(new Date(Date.UTC(+day.slice(0,4),+day.slice(5,7),1)).toISOString().slice(0,10),-1);
-  const first=start<monthStart?start:monthStart,last=end>monthEnd?end:monthEnd;
+  const {start,end}=weekToDate(day),{start:monthStart,end:monthEnd}=monthToDate(day);
+  const first=start<monthStart?start:monthStart,last=day;
   const load=useCallback(async()=>{const ticket=++request.current;setErr("");setRows(null);try{
     if(!supabase)throw new Error("No connection");
     const {data:owner,error:roleError}=await supabase.rpc("is_admin");if(roleError||owner!==true)throw new Error("Owner permission not verified");
@@ -67,7 +67,8 @@ export default function PurchaseManager({t,date=darDay(),initialRecord,onClose})
   return <div style={{fontFamily:"sans-serif",color:t.text}}>
     <div style={box}><h2 style={{fontFamily:"Georgia",fontSize:22,color:t.gold,margin:"0 0 6px"}}>🛒 Manunuzi / Purchases</h2><p style={{fontSize:12,color:t.dim,margin:0}}>Ununuzi wa bidhaa unaingia kwenye Gharama mara moja, si gharama ya ziada. / Itemized purchases enter the existing expense ledger once. Totals below are itemized purchases only.</p>
       <label style={{display:"block",marginTop:12,fontSize:12}}>Tarehe ya ripoti / Report date<input type="date" min="2026-05-06" max={darDay()} value={day} onChange={e=>{if(!busy&&validBusinessDate(e.target.value,darDay())){setDay(e.target.value);if(!editing)setForm(f=>({...f,date:e.target.value}));}}} style={inp}/></label>
-      <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,marginTop:9}}>{[["Leo / Day",total(day,day)],["Wiki / Week",total(start,end)],["Mwezi / Month",total(monthStart,monthEnd)]].map(([label,val])=><div key={label} style={{background:t.bg4,borderRadius:9,padding:8,overflowWrap:"anywhere"}}><small>{label}</small><div style={{fontWeight:800,color:t.gold,fontSize:14}}>{val===null?"—":fmt(val)}</div></div>)}</div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,marginTop:9}}>{[["Siku / Day",total(day,day)],["Wiki / Week",total(start,end)],["Mwezi / Month",total(monthStart,monthEnd)]].map(([label,val])=><div key={label} style={{background:t.bg4,borderRadius:9,padding:8,overflowWrap:"anywhere"}}><small>{label}</small><div style={{fontWeight:800,color:t.gold,fontSize:14}}>{val===null?"—":fmt(val)}</div></div>)}</div>
+      <p style={{fontSize:11,color:t.dim,margin:"8px 0 0"}}>{WEEK_LABEL} · {start} — {end}. Hadi tarehe iliyochaguliwa / Through selected report date.</p>
       {err&&<p role="alert" style={{color:t.rd}}>✗ {err}. Hakiki muunganisho na ruhusa / Check connection, permissions and migrations. <button style={btn} onClick={load}>Retry</button></p>}
     </div>
     <form style={box} onSubmit={e=>{e.preventDefault();mutate()}}>
