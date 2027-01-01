@@ -4,7 +4,7 @@ import { useLang } from "../lang/LanguageContext";
 import { whatsappEnquiryLink } from "../utils/order";
 
 // Build label shown at the very bottom of the site so you can see which version is live.
-const SITE_VERSION = "V4.0-151a · 1 Jan 2027";
+const SITE_VERSION = "V4.0-151b · 1 Jan 2027";
 
 export default function Footer() {
   const { lang, t } = useLang();
