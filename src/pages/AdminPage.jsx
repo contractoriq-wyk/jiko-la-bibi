@@ -19,6 +19,7 @@ import PurchaseManager from "../components/PurchaseManager";
 import StorefrontDesigner from "../components/StorefrontDesigner";
 import CommandCenter, {commandSummary,commandPriorities} from "../components/CommandCenter";
 import CostIntelligence from "../components/CostIntelligence";
+import RecipeCosting from "../components/RecipeCosting";
 import FoldView, {useRememberedFold} from "../components/FoldView";
 import MgahawaOperations from "../components/MgahawaOperations";
 import AccountabilityCenter from "../components/AccountabilityCenter";
@@ -79,7 +80,7 @@ function FocusDeck({title,children,toolbar,requested,hideToolbarOn}) {
     e.preventDefault();pick(n);buttons.current[n]?.focus();
   }
   return <div style={{minWidth:0}}>
-    {!showAll&&<div ref={row} role="tablist" aria-label={title} style={{display:"flex",gap:6,overflowX:"auto",margin:"0 0 10px",padding:"2px 1px 8px",WebkitOverflowScrolling:"touch",scrollbarWidth:"none"}}>
+    {!showAll&&<div ref={row} role="tablist" aria-label={title} style={{display:"flex",gap:6,overflowX:"auto",margin:"0 0 6px",padding:"1px 1px 3px",WebkitOverflowScrolling:"touch",scrollbarWidth:"none"}}>
       {panels.map((p,i)=>{ const on=cur===i; return <button key={p.key} ref={el=>{buttons.current[i]=el;}} type="button" id={base+"-tab-"+i} role="tab" aria-selected={on} aria-controls={base+"-panel-"+i} tabIndex={on?0:-1} onKeyDown={e=>navKey(e,i)} onClick={()=>pick(i)}
         style={{flex:"0 0 auto",minHeight:46,minWidth:76,padding:"5px 13px",borderRadius:14,cursor:"pointer",fontFamily:"sans-serif",lineHeight:1.15,textAlign:"center",border:"1px solid "+(on?t.gold:t.border),background:on?t.gold:t.bg3,color:on?t.onGold:t.text,boxShadow:on?"0 2px 8px "+t.gold+"44":"none"}}>
         <span style={{display:"block",fontSize:13,fontWeight:800,whiteSpace:"nowrap"}}>{p.props.sw}</span>
@@ -112,7 +113,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-151b · Clean Interface Edition";
+const APP_VERSION = "V4.0-151c · Seamless Operations Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -7081,6 +7082,15 @@ function CostIntelligence150a(){
   },[prices,customItems,menuEdits]);
   return <CostIntelligence t={t} catalog={catalog} itemCosts={itemCosts} setCost={setCost} synced={synced} ledgerRevision={ledgerRevision} presenterMode={presenterMode}/>;
 }
+function RecipeCosting151c(){
+  const {t}=useT();
+  const {prices={},itemCosts={},customItems=[],menuEdits={},synced}=useAdmin();
+  const catalog=useMemo(()=>{
+    const built=new Map(menu.map(x=>[x.id,x])),custom=new Map(customItems.map(x=>[x.id,x]));
+    return productCatalog140(customItems,menuEdits).map(r=>({...r,price:prices[r.id]??built.get(r.id)?.price??String(custom.get(r.id)?.pr??"").replace(/,/g,"")}));
+  },[prices,customItems,menuEdits]);
+  return <RecipeCosting t={t} catalog={catalog} itemCosts={itemCosts} synced={synced}/>;
+}
 function MenuTab() {
   const {t,dark} = useT();
   const {prices,stock,itemCosts,overridePrice,toggleStock,setStockStatus,setCost,customItems,addCustomItem,updateCustomItem,deleteCustomItem,stockQty,setStockQty,menuEdits={},editMenuItem,resetMenuItem,menuSections={},menuOrder={},setSectionOrder,setSectionPhoto,setItemOrder} = useAdmin();
@@ -7310,6 +7320,9 @@ function MenuTab() {
         </FocusPanel>
         <FocusPanel key="cost-intelligence" sw="Gharama" en="Cost intelligence" icon="ti-calculator">
       <CostIntelligence150a/>
+        </FocusPanel>
+        <FocusPanel key="recipes" sw="Mapishi" en="Recipes" icon="ti-tools-kitchen-2" lazy>
+      <RecipeCosting151c/>
         </FocusPanel>
       </FocusDeck>
     </div>
@@ -9329,7 +9342,7 @@ function ChuoTab() {
         <ChuoBullet title="☀️/🌙 Theme Toggle" body="Ipo juu kulia — inabadilisha kati ya mandhari nyeupe (mchana) na nyeusi (usiku). Chaguo lako linahifadhiwa. / Top-right — switches between light (day) and dark (night) themes. Your choice is remembered." />
         <ChuoBullet title="✏️ Panga tabu / Arrange tabs" body="Bonyeza Zaidi, kisha 'Panga'. Bonyeza ⬇ kwenye tabu ya mstari mkuu kuiweka Zaidi (kuihifadhi). Bonyeza kigae chenye ⬆ kuirudisha kwenye mstari mkuu (hadi tabu 12 — skrini pana inaonyesha nyingi zaidi; ◀ ▶ hubadilisha mpangilio; Leo hubaki kila mara). Mpangilio unahifadhiwa kwenye akaunti yako, kwa hiyo simu zote zinafanana. / Tap Zaidi, then 'Arrange'. Tap ⬇ on a main-bar tab to archive it in Zaidi. Tap a tile with ⬆ to bring it back to the main bar (up to 12 tabs — a wide screen shows more; ◀ ▶ changes the order; Leo always stays). The layout is saved to your account, so every phone matches." />
         <ChuoBullet title="Zaidi / More (nukta tatu)" body="Tabu za Malengo, Waajiriwa, Waombaji, Ajira, Mihuri, Wakala, Tovuti, Hifadhi na Chuo ziko hapa ili menyu isijae. Bonyeza kufungua orodha kamili. / The Malengo, Waajiriwa (Staff), Waombaji, Ajira, Mihuri (Stamps), Wakala, Tovuti (Website), Hifadhi and Chuo tabs live here to keep the main menu uncluttered. Tap to open the full list." />
-        <ChuoBullet title="▸ Kadi zinakunjwa / Folding cards" body="Kwenye kila tabu ya Msimamizi, gusa kichwa cha kadi (au mshale ▸) kukunja au kufungua. Mwonekano / View juu ya sehemu yenye kadi hufungua au kufunga kadi za sehemu inayoonekana tu. Simu yako inakumbuka ulichofunga. Kadi za kila siku zinaanza wazi; za mara chache zinaanza zimefungwa. / On every Msimamizi tab, tap a card's title (or its ▸ arrow) to fold or open it. The Mwonekano / View menu expands or collapses cards only in the visible section; other subtabs keep their state. Your phone remembers what you folded. Everyday cards start open; rarely used ones start closed." />
+        <ChuoBullet title="▸ Kadi zinakunjwa / Folding cards" body="Kwenye kila tabu ya Msimamizi, gusa kichwa cha kadi (au mshale ▸) kukunja au kufungua. Aikoni ya Mwonekano / View kwenye kichwa cha Msimamizi hufungua au kufunga kadi za sehemu inayoonekana tu. Simu yako inakumbuka ulichofunga. Kadi za kila siku zinaanza wazi; za mara chache zinaanza zimefungwa. / On every Msimamizi tab, tap a card's title (or its ▸ arrow) to fold or open it. The Mwonekano / View icon in the top header expands or collapses cards only in the visible section; other subtabs keep their state. Your phone remembers what you folded. Everyday cards start open; rarely used ones start closed." />
         <ChuoBullet title="🏠 Rudi kwenye tovuti / Back to the website" body="Kurasa za wafanyakazi (/kazi, /mauzo), Maoni na Ajira zina kitufe cha '🏠 Rudi kwenye tovuti' juu (na chini kwenye /kazi) kinachorudisha kwenye ukurasa mkuu wa jikolabibijjj.com. / The staff pages (/kazi, /mauzo), Maoni and Ajira have a '🏠 Back to website' button at the top (and bottom on /kazi) that returns to the jikolabibijjj.com home page." />
         <ChuoBullet title="📋 Mabadiliko / Change Log" body="Zaidi → Mabadiliko: orodha ya nani aliongeza, alibadilisha au alifuta mauzo, gharama, bei, menyu, wafanyakazi na Wakala — na lini. Mfumo wenyewe unaandika, hakuna anayeweza kuifuta. Chagua kundi juu kupunguza orodha. / More → Change Log: who added, changed or deleted sales, costs, prices, menu, staff and Wakala, and when. The database writes it; nobody can delete from it."/>
         <ChuoBullet title="👤 Mameneja / Managers" body="Zaidi → Mameneja: mpe msaidizi wako kuingia na email na neno lake la siri. Anaona tu Leo (wafanyakazi walio kazini + oda), Ingiza mauzo, Kikasha na Oda — hana pesa, faida, mishahara, bei wala mipangilio, na hawezi kubadilisha mauzo. Wewe ndiye unayetengeneza akaunti yake Supabase; usiandike neno lake la siri popote. / More → Managers: let a helper sign in with their own email and password. They only see Today (who is on shift + orders), Enter sales, Inbox and Orders — no money, profit, pay, prices or settings, and they cannot edit sales. You create their account in Supabase; never write their password anywhere."/>
@@ -9499,7 +9512,7 @@ export default function AdminPage({onExit}) {
   return (
     <ThemeCtx.Provider value={{t,dark,toggle,presenterMode,togglePresenter}}>
       <div key={uid||"local"} data-adm="1" style={{minHeight:"100vh",background:t.bg,paddingBottom:80,maxWidth:"100vw",overflowX:"clip"}}>
-        <style>{`@media (max-width:480px){.adm-bk{display:none}}[data-adm] button{min-height:34px;min-width:34px}[data-adm] button:focus-visible,[data-adm] input:focus-visible,[data-adm] select:focus-visible,[data-adm] textarea:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}@keyframes jikoGlow{0%,100%{box-shadow:0 0 6px 1px var(--glow,#ffb300)}50%{box-shadow:0 0 20px 5px var(--glow,#ffb300)}}@keyframes jikoPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}.jiko-glow{animation:jikoGlow 1.6s ease-in-out infinite}.jiko-pulse{animation:jikoPulse 1.2s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.jiko-glow,.jiko-pulse{animation:none}.jiko-glow{box-shadow:0 0 12px 3px var(--glow,#ffb300)}}`}</style>
+        <style>{`@media (max-width:480px){.adm-bk{display:none}}#ms-fold-header-slot:empty{display:none!important}[data-adm] button{min-height:34px;min-width:34px}[data-adm] button:focus-visible,[data-adm] input:focus-visible,[data-adm] select:focus-visible,[data-adm] textarea:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}@keyframes jikoGlow{0%,100%{box-shadow:0 0 6px 1px var(--glow,#ffb300)}50%{box-shadow:0 0 20px 5px var(--glow,#ffb300)}}@keyframes jikoPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.5);opacity:.55}}.jiko-glow{animation:jikoGlow 1.6s ease-in-out infinite}.jiko-pulse{animation:jikoPulse 1.2s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.jiko-glow,.jiko-pulse{animation:none}.jiko-glow{box-shadow:0 0 12px 3px var(--glow,#ffb300)}}`}</style>
         <div style={{background:t.header,borderBottom:"1px solid "+t.border,padding:"0 12px",height:48,boxSizing:"border-box",gap:8,display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:40,backdropFilter:"blur(12px)"}}>
           <button onClick={onExit} aria-label="Rudi / Back" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:13,display:"flex",alignItems:"center",gap:5,flexShrink:0,padding:"4px 2px"}}><i className="ti ti-arrow-left"/><span className="adm-bk"> Back</span></button>
           <div style={{display:"flex",flexDirection:"column",alignItems:"stretch",flex:1,minWidth:0,textAlign:"center",whiteSpace:"nowrap",overflow:"hidden"}}>
@@ -9520,7 +9533,8 @@ export default function AdminPage({onExit}) {
               <i className={"ti "+(presenterMode?"ti-eye-off":"ti-eye")} style={{fontSize:14}}/>{presenterMode?"Presenter":""}
             </button>
             <ThemeToggle/>
-            {!isMgr&&<button onClick={()=>setTab("backup")} style={{background:"none",border:"none",color:t.dim,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,padding:"4px 6px",display:"flex",alignItems:"center",gap:3}} title="Backup"><i className="ti ti-cloud-download" style={{fontSize:14}}/></button>}
+            <div id="ms-fold-header-slot" style={{display:"flex",alignItems:"center",flexShrink:0}}/>
+            {presenterMode&&!isMgr&&<button onClick={()=>setTab("backup")} aria-label="Hifadhi / Backup" style={{background:"none",border:0,color:t.dim,cursor:"pointer",padding:"4px 6px"}}><i className="ti ti-cloud-download" style={{fontSize:14}}/></button>}
             <button onClick={()=>{ signOut(); }} title="Toka / Sign out" aria-label="Toka / Sign out" style={{background:"none",border:"none",color:t.dim2,cursor:"pointer",fontFamily:"sans-serif",fontSize:11,display:"flex",alignItems:"center",gap:3,padding:"4px 6px"}}><i className="ti ti-logout" style={{fontSize:15}}/><span className="adm-bk">Exit</span></button>
           </div>
         </div>
@@ -9574,7 +9588,7 @@ export default function AdminPage({onExit}) {
         {uid&&!presenterMode&&<OrderAlert orders={rootOrders} onOpen={()=>setTab("maagizo")}/>}
         {uid&&owner&&!presenterMode&&<AttRequestBanner/>}
         {presenterMode?<PresenterPreview146 tab={tab} tabLabel={(ALL_TABS.find(x=>x.key===tab)||{}).label||"Msimamizi"} onExit={togglePresenter}/>:<AdminTabBoundary146 key={uid+":"+tab} t={t}>
-        <FoldView t={t} label={(()=>{const active=ALL_TABS.find(x=>x.key===tab);return active?active.label+" / "+active.sub:"Msimamizi";})()}>
+        <FoldView t={t} onBackup={isMgr?undefined:()=>setTab("backup")}>
         {tab==="leo"    &&(isMgr?<ManagerHome onGoTo={k=>{ if(MGR_TABS.includes(k)) setTab(k); }}/>:<LeoTab onGoTo={signatureNavigate} flags={mixFlags}/>)}
         {tab==="ingiza" &&<IngizaTab mgr={isMgr} initialMode={entryIntent}/>}
         {tab==="kikasha" &&<KikashaWrap mgr={isMgr}/>}
