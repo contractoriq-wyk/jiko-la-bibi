@@ -1,4 +1,5 @@
 import {financeTotals,costGroups as costGroups138,expenseGroup as costGroup138,isInventoryPurchase,saleCost,unitCostForSale,attachSaleCosts,FINANCE_FORMULA} from "../lib/financeIntegrity";
+import {WEEK_LABEL,WEEK_DAYS,daysSinceWeekStart,businessDate,shiftDay,weekday,weekStart as businessWeekStart,weekToDate,previousWeekToDate,monthToDate} from "../lib/reportingCalendar";
 import { shortName } from "../lib/namePrivacy";
 import { useState, useMemo, useEffect, useContext, createContext, useRef, Children, Fragment, Component } from "react";
 import { createPortal } from "react-dom";
@@ -102,14 +103,14 @@ const goalColor = (current, goal, t) => {
 };
 const pct = (a,b) => b ? Math.min(100,Math.round(a/b*100)) : 0;
 const BIZ_TZ="Africa/Dar_es_Salaam", US_TZ="America/New_York"; // restaurant day = Tanzania; clock shown in both
-function dateStrET(d = new Date()) { return d.toLocaleDateString("en-CA", { timeZone: BIZ_TZ }); }
+function dateStrET(d = new Date()) { return businessDate(d); }
 // "3:05 PM TZ · 7:05 AM ET"
 function dualTime(ts){ try{ const d=new Date(ts); const f=z=>d.toLocaleTimeString("en-US",{timeZone:z,hour:"numeric",minute:"2-digit"}); return f(BIZ_TZ)+" TZ · "+f(US_TZ)+" ET"; }catch{ return ""; } }
 const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-150c · Business Intelligence Edition";
+const APP_VERSION = "V4.0-151 · Operational Discipline Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -1273,7 +1274,7 @@ function PulseCard(){
   const n=D.cur.length,avg=D.rev/n;
   const sp=D.spark, smx=Math.max(1,...sp.map(Math.abs)), SW=90, SH=26;
   const spPts=sp.map((v,i)=>(i/(Math.max(1,sp.length-1))*SW).toFixed(1)+","+(SH/2-(v/smx)*(SH/2-2)).toFixed(1)).join(" ");
-  const wdN=["Jtt","Jnn","Jtn","Alh","Iju","Jmo","Jpi"], wdMx=Math.max(1,...D.wdAvg), best=D.wdAvg.indexOf(Math.max(...D.wdAvg));
+  const wdN=["Jmo","Jpi","Jtt","Jnn","Jtn","Alh","Iju"], wdMx=Math.max(1,...D.wdAvg), best=D.wdAvg.indexOf(Math.max(...D.wdAvg));
   const tile=(lab,val,col,sub)=><div style={{flex:"1 1 96px",minWidth:0,background:col+"12",border:"1px solid "+col+"33",borderRadius:12,padding:"8px 10px"}}>
     <div style={{fontFamily:"sans-serif",fontSize:9.5,fontWeight:800,color:t.dim2,letterSpacing:".6px"}}>{lab}</div>
     <div style={{fontFamily:"Georgia,serif",fontSize:17,fontWeight:900,color:col,margin:"2px 0",overflowWrap:"anywhere"}}>{val}</div>
@@ -1313,10 +1314,9 @@ function PulseCard(){
   </Frame>;
 }
 function leoRange146(mode,chosen,day=today()){
-  const d=new Date(day+"T12:00:00Z");
   if(mode==="today")return {start:day,end:day,label:"Leo — "+day};
   if(mode==="yesterday"){const y=hrAdd(day,-1);return {start:y,end:y,label:"Jana — "+y};}
-  if(mode==="week"){const start=hrAdd(day,-daysSinceWeekStart(d.getUTCDay()));return {start,end:day,label:"Wiki Hii, Jumamosi-Ijumaa ("+start+" hadi "+day+")"};}
+  if(mode==="week"){const {start,end}=weekToDate(day);return {start,end,label:"Wiki Hii / This week · "+WEEK_LABEL+" ("+start+" hadi "+end+")"};}
   if(mode==="month"){const start=day.slice(0,7)+"-01";return {start,end:day,label:"Mwezi Huu ("+start+" hadi "+day+")"};}
   return {start:chosen,end:chosen,label:chosen};
 }
@@ -1349,7 +1349,7 @@ function Accountability150b({onGoTo}){
 }
 function LeoTab({onGoTo,flags=[]}) {
   const {t, presenterMode} = useT();
-  const {todaySales,todayGross,todayItemCost,todayCosts,itemCosts,includeStaffCosts,synced,goals,updateSale,deleteSale,updateCost,deleteCost,customItems} = useAdmin();
+  const {todaySales,todayGross,todayItemCost,todayCosts,itemCosts,includeStaffCosts,synced,goals,updateSale,deleteSale,updateCost,deleteCost,customItems,ledgerRevision} = useAdmin();
   const [editRec,setEditRec]=useState(null);
   const [focusRequest,setFocusRequest]=useState(null);
   const [editType,setEditType]=useState("sale");
@@ -1371,7 +1371,7 @@ function LeoTab({onGoTo,flags=[]}) {
   const catMixL=useMemo(()=>computeCatMix(todaySales,todayCosts,customItems),[todaySales,todayCosts,customItems]);
   // Goal ring follows the day (or week / month) chosen in "Tuma Ripoti" below
   const selR=getReportRange();
-  const selIsToday=selR.start===today()&&selR.end===today();
+  const selIsToday=reportMode==="today"||reportMode==="custom"&&selR.start===today()&&selR.end===today();
   const [selG,setSelG]=useState(null);
   useEffect(()=>{
     if(selIsToday) return;
@@ -1384,10 +1384,10 @@ function LeoTab({onGoTo,flags=[]}) {
       }catch{ if(alive) setSelG({key,val:null}); }
     })();
     return ()=>{ alive=false; };
-  },[selR.start,selR.end,selIsToday]);
+  },[selR.start,selR.end,selIsToday,ledgerRevision]);
   const selKey=selR.start+"|"+selR.end;
   const selGross=selIsToday?todayGross:(selG&&selG.key===selKey?selG.val:null);
-  const selGoal=selR.start===selR.end?goals.daily:(reportMode==="week"?goals.weekly:(reportMode==="month"?goals.monthly:0));
+  const selGoal=reportMode==="week"?goals.weekly:reportMode==="month"?goals.monthly:selR.start===selR.end?goals.daily:0;
   const selShort=selIsToday?"Leo/Today":(reportMode==="yesterday"?"Jana/Yday":(reportMode==="week"?"Wiki/Week":(reportMode==="month"?"Mwezi/Month":selR.start.slice(5))));
   const h=Number(new Intl.DateTimeFormat("en-US",{timeZone:BIZ_TZ,hour:"numeric",hourCycle:"h23"}).format(new Date()));
   const alerts=[];
@@ -1450,7 +1450,7 @@ function LeoTab({onGoTo,flags=[]}) {
             <Ring label={selShort} current={selGross||0} goal={selGoal} color={goalColor(selGross||0,selGoal,t)} size={80}/>
             <div style={{textAlign:"center"}}>
               <div style={{fontFamily:"Georgia,serif",fontSize:15,fontWeight:900,color:t.gold}}>{presenterMode?"Lengo/Target":fmt(selGoal)}</div>
-              <div style={{fontFamily:"sans-serif",fontSize:"9px",color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",marginTop:2}}>{selR.start===selR.end?"Daily Goal":(reportMode==="week"?"Weekly Goal":"Monthly Goal")}</div>
+              <div style={{fontFamily:"sans-serif",fontSize:"9px",color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",marginTop:2}}>{reportMode==="week"?"Weekly Goal":reportMode==="month"?"Monthly Goal":"Daily Goal"}</div>
               <div style={{fontFamily:"sans-serif",fontSize:12,fontWeight:800,marginTop:6,color:selGross==null?t.dim2:(selGross>=selGoal?t.gr:t.rd)}}>
                 {selGross==null?"Inapakia… / Loading…":(selGross>=selGoal?"✅ Lengo limefikiwa / Goal cleared":(presenterMode?"Bado / Not yet":"Bado "+fmt(selGoal-selGross)+" / to go"))}
               </div>
@@ -1665,14 +1665,16 @@ function IngizaTab({mgr=false,initialMode="sale"}) {
 /* ═══ COMPARISON ROW ═══ */
 function ComparisonRow({range, cStart, cEnd, currentGross}) {
   const {t} = useT();
+  const {ledgerRevision}=useAdmin();
   const [prevGross,setPrevGross] = useState(null);
-  const [loaded,setLoaded] = useState(false);
+  const [loaded,setLoaded] = useState(null);
 
   function getPreviousPeriod(){
     const day=today();
     if(range==="today")return {start:hrAdd(day,-1),end:hrAdd(day,-1),label:"Jana / Yesterday"};
     if(range==="yesterday")return {start:hrAdd(day,-2),end:hrAdd(day,-2),label:"Juzi / Day before"};
-    if(range==="last7")return {start:hrAdd(day,-13),end:hrAdd(day,-7),label:"Siku 7 zilizopita / Previous 7 days"};
+    if(range==="week")return {...previousWeekToDate(day),label:"Wiki iliyopita hadi siku sawa / Prior week to same weekday"};
+    if(range==="last7")return {start:hrAdd(day,-13),end:hrAdd(day,-7),label:"Siku 7 zilizotangulia / Preceding 7 days"};
     if(range==="month"){
       const e=hrAdd(day.slice(0,7)+"-01",-1);
       return {start:e.slice(0,7)+"-01",end:e.slice(0,7)+"-"+String(Math.min(Number(day.slice(8)),Number(e.slice(8)))).padStart(2,"0"),label:"Mwezi uliopita hadi siku sawa / Prior month to same day"};
@@ -1680,17 +1682,18 @@ function ComparisonRow({range, cStart, cEnd, currentGross}) {
     return null;
   }
 
+  const prevPeriod=getPreviousPeriod(),prevKey=prevPeriod?prevPeriod.start+"|"+prevPeriod.end+"|"+ledgerRevision:"";
   useEffect(()=>{
-    let alive=true;setLoaded(false);setPrevGross(null);
+    let alive=true;setLoaded(null);setPrevGross(null);
     async function fetchPrev(){try{
       const p=getPreviousPeriod();if(!p)return;
       const data=await pagedFinanceRows("sales","sale_date",p.start,p.end,"id,total_price,sale_date");
-      if(alive){setPrevGross(data.reduce((s,r)=>s+Number(r.total_price||0),0));setLoaded(true);}
-    }catch{if(alive)setLoaded(false);}}
+      if(alive){setPrevGross(data.reduce((s,r)=>s+Number(r.total_price||0),0));setLoaded(prevKey);}
+    }catch{if(alive)setLoaded(null);}}
     fetchPrev();return()=>{alive=false;};
-  },[range,cStart,cEnd]);
+  },[range,cStart,cEnd,ledgerRevision,prevKey]);
 
-  if(range==="custom"||prevGross===null||!loaded) return null;
+  if(range==="custom"||prevGross===null||loaded!==prevKey) return null;
   const period = getPreviousPeriod(); if(!period) return null;
   const change = prevGross>0 ? Math.round((currentGross-prevGross)/prevGross*100) : null;
   const flat = change==null||Math.abs(change)<=3;
@@ -1980,8 +1983,8 @@ function AttendanceTab(){
   const shifts=useMemo(()=>attShifts(okRows.slice().reverse(),Date.now()),[rows]);  
   const live=shifts.filter(s=>s.flag==="live");
   // week starts Saturday (same as the rest of Msimamizi)
-  const d0=new Date(dateStrET()+"T12:00:00"); d0.setDate(d0.getDate()-((d0.getDay()+1)%7)); const weekStart=dateStrET(d0);
-  const week={}; shifts.forEach(s=>{ if(s.inAt&&attDay(s.inAt)>=weekStart){ const w=(week[s.staff_id]=week[s.staff_id]||{name:s.name,h:0,days:new Set(),open:0}); if(s.hours) w.h+=s.hours; w.days.add(attDay(s.inAt)); if(s.flag==="hakutoka") w.open++; } });
+  const weekStart=businessWeekStart(today());
+  const week={}; shifts.forEach(s=>{ if(s.inAt&&attDay(s.inAt)>=weekStart&&attDay(s.inAt)<=today()){ const w=(week[s.staff_id]=week[s.staff_id]||{name:s.name,h:0,days:new Set(),open:0}); if(s.hours) w.h+=s.hours; w.days.add(attDay(s.inAt)); if(s.flag==="hakutoka") w.open++; } });
   const byDay={}; shifts.forEach(s=>{ const k=attDay(s.inAt||s.outAt); (byDay[k]=byDay[k]||[]).push(s); });
   const dayKeys=Object.keys(byDay).sort().reverse().slice(0,10);
   const nm=id=>{ const s=active.find(x=>String(x.id)===String(id)); return s?s.name:"?"; };
@@ -2741,8 +2744,8 @@ function OutsidersYear({refreshKey}){
 }
 
 // ═══ HR — staff management: pay, hours, bonuses, printable statements (replaces the old "Malipo" tab) ═══
-const hrAdd=(ds,n)=>{ const d=new Date(ds+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
-const hrWeekStart=ds=>hrAdd(ds,-((new Date(ds+"T12:00:00Z").getUTCDay()+1)%7));   // pay week = Saturday → Friday (same as "hours this week" in Mahudhurio)
+const hrAdd=shiftDay;
+const hrWeekStart=businessWeekStart;   // pay week = Saturday → Friday (same as "hours this week" in Mahudhurio)
 const hrShort=ds=>new Date(ds+"T12:00:00Z").toLocaleDateString("en-GB",{timeZone:"UTC",day:"numeric",month:"short"});
 const hrRm=n=>Number(n||0).toLocaleString("en-US");   // statements always show the real numbers (presenter mode only hides the screen)
 const HR_WHY=[["Sikukuu","Holiday work"],["Siku maalum","Special day"],["Kazi nzuri","Great work"]];
@@ -3681,7 +3684,7 @@ function paymentCheck143(sales,split,day){
   const lipa=num(split.lipa),cash=num(split.mkononi);
   if(lipa===null||cash===null||lipa<0||cash<0)return {status:"invalid",sales:gross,records:rows.length};
   const paid=lipa+cash,difference=paid-gross;
-  return {status:rows.length===0?"no-sales":difference===0?"match":"check",sales:gross,records:rows.length,lipa,cash,paid,difference};
+  return {status:difference!==0?"check":rows.length===0?"no-sales":"match",sales:gross,records:rows.length,lipa,cash,paid,difference};
 }
 function ManagerWorkflow143({orders=[],ordersReady=true,inbox=null,onGoTo,asOf=today()}){
   const {t,presenterMode}=useT();
@@ -3721,8 +3724,8 @@ function PaymentClose143({data,date,status="ok",onDate,onRetry,onGoTo}){
       <div style={{background:t.bg3,borderLeft:"3px solid "+color,padding:9,borderRadius:9,margin:"6px 0"}}><b style={{fontSize:12,color}}>{stateLabel[data.status]}</b><div style={sub}>{data.records} rekodi za mauzo / sales entries{date===today()?" · Leo bado inaendelea / Today may be incomplete":""}</div></div>
       {row("Mauzo / Sales",data.sales,t.gold)}{row("Lipa / Digital payments",data.lipa)}{row("Mkononi / Cash payments",data.cash)}{row("Malipo yaliyoandikwa / Recorded payments",data.paid)}
       {row("Tofauti (malipo − mauzo) / Difference (payments − sales)",data.status==="no-sales"?null:data.difference,color)}
-      <p style={sub}>Huu ni ukaguzi wa rekodi tu; si hesabu ya pesa halisi, amana za benki, au Faida. / Record comparison only, not a physical cash count, bank deposit or profit. Hakiki malipo, risiti na mauzo kabla ya kufunga. / Check payments, receipts and sales before closing.</p>
-      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}><button style={btn} onClick={()=>onGoTo("kikasha")}>Fungua Kikasha / Open inbox</button><button style={btn} onClick={onRetry}>Onyesha upya / Refresh</button></div>
+      <p style={sub}>Huu ni ukaguzi wa rekodi tu; si hesabu ya pesa halisi, amana za benki, au Faida. / Record comparison only, not a physical cash count, bank deposit or profit. Hakiki malipo, risiti na mauzo kabla ya kufunga. / Check payments, receipts and sales before closing. Hii si idhini ya kufunga siku / This is not a signed closing record.</p>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}><button style={btn} onClick={()=>onGoTo("kikasha")}>Fungua Kikasha / Open inbox</button><button style={btn} onClick={onRetry}>Onyesha upya / Refresh</button><button style={btn} onClick={()=>onGoTo("ripoti")}>Ripoti / Review ledger</button><button style={btn} onClick={()=>onGoTo("mahudhurio")}>Mahudhurio / Staff attendance</button></div>
     </>}
   </section>;
 }
@@ -3731,10 +3734,11 @@ function PaymentCloseLoader143({onGoTo}){
   return presenterMode?null:<PaymentCloseRead143 onGoTo={onGoTo}/>;
 }
 function PaymentCloseRead143({onGoTo}){
-  const [date,setDate]=useState(today()),[revision,setRevision]=useState(0),[state,setState]=useState(null);
-  const key=date+"|"+revision;
+  const [date,setDate]=useState(()=>shiftDay(today(),-1)),[revision,setRevision]=useState(0),[state,setState]=useState(null);
+  const {ledgerRevision}=useAdmin();
+  const key=date+"|"+revision+"|"+ledgerRevision;
   useEffect(()=>{let alive=true;(async()=>{try{const {supabase}=SUPA;if(!supabase)throw new Error("No connection");
-    const [sales,split]=await Promise.all([pagedFinanceRows("sales","sale_date",date,date,"sale_date,total_price"),supabase.from("day_pay_split").select("biz_date,lipa,mkononi").eq("biz_date",date).maybeSingle()]);
+    const [sales,split]=await Promise.all([pagedFinanceRows("sales","sale_date",date,date,"id,sale_date,total_price"),supabase.from("day_pay_split").select("biz_date,lipa,mkononi").eq("biz_date",date).maybeSingle()]);
     if(split.error)throw split.error;if(alive)setState({key,data:paymentCheck143(sales,split.data,date)});
   }catch{if(alive)setState({key,error:true});}})();return()=>{alive=false;};},[date,key]);
   const change=d=>{if(typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=BUSINESS_START_DATE&&d<=today())setDate(d);};
@@ -4445,13 +4449,8 @@ function StorefrontTab(){
 }
 
 // The business week starts on SATURDAY (JS getDay: 0=Sun … 6=Sat) and runs Saturday → Friday.
-const WEEK_START=6;
-const daysSinceWeekStart=(dow)=>(dow-WEEK_START+7)%7;
 function computeWeekCmp(allSales,customItems){
-    const addD=(str,n)=>{const d=new Date(str+"T12:00:00");d.setDate(d.getDate()+n);return dateStrET(d);};
-    const tdy=today(); const dow=new Date(tdy+"T12:00:00").getDay(); // 0=Sun
-    const sinceMon=daysSinceWeekStart(dow);   // days since this week's Saturday (name kept for the code below)
-    const thisStart=addD(tdy,-sinceMon), lastStart=addD(thisStart,-7), lastSame=addD(lastStart,sinceMon), lastEnd=addD(lastStart,6);
+    const tdy=today(),{start:thisStart}=weekToDate(tdy),{start:lastStart,end:lastSame}=previousWeekToDate(tdy),lastEnd=shiftDay(lastStart,6),sinceMon=daysSinceWeekStart(weekday(tdy));
     const inR=(a,b)=>allSales.filter(r=>r.sale_date>=a&&r.sale_date<=b);
     const cur=computeCatMix(inR(thisStart,tdy),[],customItems);
     const prevSame=computeCatMix(inR(lastStart,lastSame),[],customItems);
@@ -4778,6 +4777,7 @@ function GoalProgressPanel({goals,daily,weekly,monthly,ready,loading,error}){
   return <Card style={{padding:13}}>
     <h2 style={{font:"800 17px system-ui,sans-serif",color:t.text,margin:"0 0 5px"}}>Maendeleo ya Malengo / Goal progress</h2>
     <p style={{fontSize:11,color:t.dim,margin:"0 0 9px"}}>{loading?"Inapakia / Loading":error?"Imeshindwa kupakia / Load failed":"Mauzo halisi dhidi ya malengo yaliyohifadhiwa / Sales vs saved goals"}</p>
+    <p style={{fontSize:11,color:t.dim,margin:"0 0 9px"}}>{WEEK_LABEL} · {businessWeekStart(today())} — {today()}</p>
     {rows.map(([label,value,goal])=>{const p=goal>0&&ready?(value>=goal?Math.round(value/goal*100):Math.floor(value/goal*100)):null,c=p===null?t.dim:p>=100?t.gr:p>=50?t.gold:t.rd;return <div key={label} style={{padding:"10px",marginBottom:7,borderRadius:12,border:"1px solid "+t.border,background:t.bg4,fontFamily:"system-ui,sans-serif"}}>
       <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><b style={{fontSize:12,color:t.text}}>{label}</b><b style={{fontSize:16,color:c}}>{p==null?"—":p+"%"}</b></div>
       <div style={{marginTop:5,display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:4,fontSize:11,color:t.dim}}><span>Mauzo / Sales: <b style={{color:t.text}}>{ready?cash(value):"—"}</b></span><span>Lengo / Goal: <b style={{color:t.text}}>{goal>0?cash(goal):"—"}</b></span></div>
@@ -4805,6 +4805,7 @@ function RipodiTab() {
     const day=today();
     if(range==="today")return{start:day,end:day};
     if(range==="yesterday"){const y=hrAdd(day,-1);return{start:y,end:y};}
+    if(range==="week")return weekToDate(day);
     if(range==="last7")return{start:hrAdd(day,-6),end:day};
     if(range==="month")return{start:day.slice(0,7)+"-01",end:day};
     return{start:cStart,end:cEnd};
@@ -4820,7 +4821,7 @@ function RipodiTab() {
   const filteredCosts = searchLower ? costs.filter(c=>((c.description||"")+" "+(c.category||"")).toLowerCase().includes(searchLower)) : costs;
   const byDate=useMemo(()=>{const m={};sales.forEach(s=>{if(!m[s.sale_date])m[s.sale_date]={gross:0,count:0};m[s.sale_date].gross+=s.total_price;m[s.sale_date].count+=s.quantity;});return Object.entries(m).sort(([a],[b])=>b.localeCompare(a));},[sales]);
   const catMixR=useMemo(()=>computeCatMix(sales,costs,customItems),[sales,costs,customItems]);
-  const wkGoal=range==="last7"&&goals.weekly?goals.weekly:null;
+  const wkGoal=range==="week"&&goals.weekly?goals.weekly:null;
   const moGoal=range==="month"&&goals.monthly?goals.monthly:null;
   const inp={flex:1,minWidth:0,width:"100%",boxSizing:"border-box",padding:"7px 5px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"};
   function doFetch(){reload();}
@@ -4878,8 +4879,9 @@ function RipodiTab() {
       <Card fold={"rp-period"} style={{padding:"1rem"}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Kipindi / Period</p>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:range==="custom"?8:0}}>
-          {[["today","Leo / Today"],["yesterday","Jana / Yesterday"],["last7","Siku 7 / 7 days"],["month","Mwezi / Month"],["custom","Chagua / Custom"]].map(([k,l])=><button key={k} aria-pressed={range===k} onClick={()=>setRange(k)} style={{minHeight:44,padding:"5px 9px",borderRadius:99,border:"1px solid "+(range===k?t.gold:t.border),background:range===k?t.gold+"18":"transparent",color:range===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:range===k?700:400,cursor:"pointer"}}>{l}</button>)}
+          {[["today","Leo / Today"],["yesterday","Jana / Yesterday"],["week","Wiki Hii / This week"],["last7","Siku 7 / Last 7 days"],["month","Mwezi / Month"],["custom","Chagua / Custom"]].map(([k,l])=><button key={k} aria-pressed={range===k} onClick={()=>setRange(k)} style={{minHeight:44,padding:"5px 9px",borderRadius:99,border:"1px solid "+(range===k?t.gold:t.border),background:range===k?t.gold+"18":"transparent",color:range===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:range===k?700:400,cursor:"pointer"}}>{l}</button>)}
         </div>
+        <p style={{fontSize:11,color:t.dim,margin:"8px 0 0"}}>{start} — {end}{range==="week"?" · "+WEEK_LABEL:""}</p>
         {range==="custom"&&<div style={{display:"flex",gap:8,alignItems:"center",marginTop:8}}>
           <input type="date" value={cStart} onChange={e=>{const v=e.target.value;if(v&&v<=today()){setCStart(v);if(v>cEnd)setCEnd(v);}}} max={today()} style={inp}/>
           <span style={{color:t.dim2,fontSize:"11px"}}>—</span>
@@ -4977,15 +4979,13 @@ function MalengoTab() {
     if(goals.weekly) setWv(String(goals.weekly));
     if(goals.monthly) setMv(String(goals.monthly));
   },[goals.daily,goals.weekly,goals.monthly]);
-  const ws=new Date(today()+"T12:00:00Z");ws.setUTCDate(ws.getUTCDate()-daysSinceWeekStart(ws.getUTCDay()));   // week starts Saturday
-  const ms=new Date(today().slice(0,7)+"-01T12:00:00Z");
-  const wkG=allSales.filter(s=>s.sale_date>=ws.toISOString().slice(0,10)).reduce((s,r)=>s+r.total_price,0);
-  const moG=allSales.filter(s=>s.sale_date>=ms.toISOString().slice(0,10)).reduce((s,r)=>s+r.total_price,0);
+  const wsS=businessWeekStart(today()),msS=monthToDate(today()).start;
+  const wkG=allSales.filter(s=>s.sale_date>=wsS&&s.sale_date<=today()).reduce((s,r)=>s+r.total_price,0);
+  const moG=allSales.filter(s=>s.sale_date>=msS&&s.sale_date<=today()).reduce((s,r)=>s+r.total_price,0);
 
   // ═══ MCHANGANYIKO WA MALENGO / GOAL MIX — food vs beverage contribution to each goal (no new DB columns) ═══
   const goalMix=useMemo(()=>{
-    const wsS=ws.toISOString().slice(0,10), msS=ms.toISOString().slice(0,10);
-    const wkS=allSales.filter(s=>s.sale_date>=wsS), moS=allSales.filter(s=>s.sale_date>=msS);
+    const wkS=allSales.filter(s=>s.sale_date>=wsS&&s.sale_date<=today()), moS=allSales.filter(s=>s.sale_date>=msS&&s.sale_date<=today());
     const hist=computeCatMix(allSales.filter(s=>s.sale_date>=BUSINESS_START_DATE),[],customItems);
     return {
       day:computeCatMix(todaySales||[],[],customItems),
@@ -5214,8 +5214,8 @@ function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,inclu
     }
     const best=rows.filter(r=>r.s>0).sort((a,b)=>b.s-a.s||a.d.localeCompare(b.d))[0]||null;
     const worst=rows.filter(r=>r.s-r.c<0).sort((a,b)=>(a.s-a.c)-(b.s-b.c)||a.d.localeCompare(b.d))[0]||null;
-    // Calendar rows are real Mon–Sun weeks; dates outside the selected range are blank.
-    const mon=d=>hrAdd(d,-((new Date(d+"T12:00:00Z").getUTCDay()+6)%7));
+    // Calendar rows follow the business week; dates outside the selected range are blank.
+    const mon=businessWeekStart;
     const first=mon(start)>hrAdd(mon(end),-77)?mon(start):hrAdd(mon(end),-77);
     const heat=[];
     for(let w=first;w<=mon(end);w=hrAdd(w,7)){
@@ -5349,7 +5349,7 @@ function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,inclu
       </div>
       {loading?<p style={sub}>Inapakia / Loading</p>:<>
         <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4,alignItems:"center"}}>
-          {["Jtt","Jnn","Jtn","Alh","Iju","Jmo","Jpi"].map((d,i)=><span key={d} title={["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]} style={{fontSize:10,color:t.dim2,textAlign:"center",fontWeight:700}}>{d}</span>)}
+          {["Jtt","Jnn","Jtn","Alh","Iju","Jmo","Jpi"].map((d,i)=><span key={d} title={["Sat","Sun","Mon","Tue","Wed","Thu","Fri"][i]} style={{fontSize:10,color:t.dim2,textAlign:"center",fontWeight:700}}>{d}</span>)}
           {D.heat.flatMap(w=>w.cells.map((r,i)=>r?<button key={r.d} type="button" aria-label={dt(r.d)+(r.records?(heatMode==="sales"?", Mauzo / Sales ":", Faida ya makadirio / Est. profit ")+money(heatMode==="sales"?r.s:r.balance):", Hakuna rekodi / No records")} aria-pressed={r.d===picked} onClick={()=>setPicked(r.d)} style={{position:"relative",minWidth:0,height:43,minHeight:40,padding:0,borderRadius:7,background:heatColor(r),border:r.d===picked?"2px solid "+t.bl:"1px solid "+t.border,cursor:"pointer",color:t.text,fontSize:11,fontWeight:r.d===picked?850:650}}><span style={{display:"inline-block",padding:"2px 3px",borderRadius:4,background:r.records?t.bg2:"transparent"}}>{r.d.slice(8)}</span></button>:<span key={w.w+"-"+i} aria-hidden="true"/>))}
         </div>
         <div style={{display:"flex",flexWrap:"wrap",gap:"5px 10px",alignItems:"center",fontSize:10.5,color:t.dim,margin:"11px 0"}}>
@@ -5607,7 +5607,7 @@ function AkiliTab({onGoTo}) {
     onGoTo(target);
   }
   const {t, presenterMode} = useT();
-  const {allSales,itemCosts,fetchRange,stockQty,stock,customItems,menuEdits={},goals,setCompassTarget,includeStaffCosts,toggleIncludeStaffCosts,staff,showFullWeek,toggleShowFullWeek,closedWeekday,synced} = useAdmin();
+  const {allSales,itemCosts,stockQty,stock,customItems,menuEdits={},goals,setCompassTarget,includeStaffCosts,toggleIncludeStaffCosts,staff,showFullWeek,toggleShowFullWeek,closedWeekday,synced} = useAdmin();
   const [akiliRange,setAkiliRange]=useState("30days");
   const [topItemsN,setTopItemsN]=useState(10);
   const [slowN,setSlowN]=useState(6);
@@ -5615,10 +5615,10 @@ function AkiliTab({onGoTo}) {
   const [akiliCustomStart,setAkiliCustomStart]=useState(today());
   const [akiliCustomEnd,setAkiliCustomEnd]=useState(today());
   function getAkiliRangeDates(){
-    const now=new Date();
-    const fmtD=d=>dateStrET(d);
-    if(akiliRange==="30days"){ const s=new Date(Date.now()-29*86400000); return {start:fmtD(s),end:today(),label:"Siku 30 / Last 30 Days"}; }
-    if(akiliRange==="month"){ const s=new Date(now.getFullYear(),now.getMonth(),1); return {start:fmtD(s),end:today(),label:"Mwezi Huu / This Month"}; }
+    const day=today();
+    if(akiliRange==="30days")return {start:shiftDay(day,-29),end:day,label:"Siku 30 / Last 30 Days"};
+    if(akiliRange==="week")return {...weekToDate(day),label:"Wiki Hii / This Week · "+WEEK_LABEL};
+    if(akiliRange==="month")return {...monthToDate(day),label:"Mwezi Huu / This Month"};
     if(akiliRange==="alltime"){ return {start:BUSINESS_START_DATE,end:today(),label:"Muda Wote / All-Time"}; }
     return {start:akiliCustomStart,end:akiliCustomEnd,label:"Tarehe Maalum / Custom"};
   }
@@ -5674,8 +5674,8 @@ function AkiliTab({onGoTo}) {
   const itemCls=useMemo(()=>{const o={};s30.forEach(r=>{if(!(r.item_id in o))o[r.item_id]=classifyItem(r.item_id,r.section_id,r.item_name,customSecMap);});return o;},[s30,customSecMap]);
   const itemsView=itemStats.filter(i=>{const c=itemCls[i.id]||"food";return topFilter==="all"||topFilter===c;});
   // Wiki Hii vs Wiki Iliyopita — like-for-like (same weekdays), Saturday-start
-  const wkCmp=useMemo(()=>computeWeekCmp(allSales,customItems),[allSales,customItems]);
-  useEffect(()=>{ const d=new Date(today()+"T12:00:00"); d.setDate(d.getDate()-16); fetchRange(dateStrET(d),today()).catch(()=>{}); },[]);
+  const weekHistory=useFinanceRows(previousWeekToDate(today()).start,today(),true);
+  const wkCmp=useMemo(()=>computeWeekCmp(weekHistory.sales,customItems),[weekHistory.sales,customItems]);
   const svcMap=useMemo(()=>{const m={pickup:0,delivery:0,dinein:0};s30.forEach(s=>{m[s.service_type]=(m[s.service_type]||0)+s.total_price;});return m;},[s30]);
   const CATEGORY_LABELS = {
     gas:"Gas/Gesi", utilities:"Umeme-Maji/Utilities", staff:"Staff/Wafanyakazi", ingredients:"Ingredients/Malighafi",
@@ -5781,13 +5781,13 @@ function AkiliTab({onGoTo}) {
     // so the card isn't just empty — but flag it as an estimate since it may include backfilled data.
     if(hourEntries.length===0){
       const byHourFallback = {};
-      s30.forEach(s=>{ if(s.created_at){ const h=new Date(s.created_at).getHours(); byHourFallback[h]=(byHourFallback[h]||0)+s.total_price; } });
+      s30.forEach(s=>{ if(s.created_at){ const h=Number(new Intl.DateTimeFormat("en-US",{timeZone:BIZ_TZ,hour:"numeric",hourCycle:"h23"}).format(new Date(s.created_at))); byHourFallback[h]=(byHourFallback[h]||0)+s.total_price; } });
       hourEntries = Object.entries(byHourFallback).sort((a,b)=>b[1]-a[1]);
       hourIsEstimate = true;
     }
     const bestDay = dayEntries[0] ? {name:dayNames[dayEntries[0][0]], rev:dayEntries[0][1]} : null;
     const bestHour = hourEntries[0] ? {hour:parseInt(hourEntries[0][0]), rev:hourEntries[0][1], isEstimate:hourIsEstimate} : null;
-    const dayChartFull = [6,0,1,2,3,4,5].map(i=>({name:dayNames[i],dow:i,rev:byDay[i]||0}));   // Saturday first
+    const dayChartFull = WEEK_DAYS.map(i=>({name:dayNames[i],dow:i,rev:byDay[i]||0}));   // Saturday first
     const dayChart = showFullWeek ? dayChartFull : dayChartFull.filter(d=>d.dow!==closedWeekday);
     return { bestDay, bestHour, dayChart };
   },[s30,showFullWeek,closedWeekday]);
@@ -5834,51 +5834,29 @@ function AkiliTab({onGoTo}) {
   // daily points for short ranges, weekly buckets for long ones (e.g. Muda Wote as the
   // business grows) so the chart never becomes hundreds of unreadable daily points.
   const trendData = useMemo(()=>{
-    const [sy,sm,sd] = rangeStart.split("-").map(Number);
-    const [ey,em,ed] = rangeEnd.split("-").map(Number);
-    const start = new Date(sy,sm-1,sd), end = new Date(ey,em-1,ed);
-    const totalDays = Math.round((end-start)/86400000)+1;
-    const DAILY_CAP = 60;
-    const useWeekly = totalDays > DAILY_CAP;
+    const totalDays = Math.round((Date.parse(rangeEnd)-Date.parse(rangeStart))/86400000)+1;
+    const useWeekly = totalDays > 60;
     const revByDate = {};
     s30.forEach(s=>{ revByDate[s.sale_date] = (revByDate[s.sale_date]||0) + s.total_price; });
     const points = [];
-    let cursor = new Date(start);
-    if(useWeekly) cursor.setDate(cursor.getDate()-daysSinceWeekStart(cursor.getDay()));   // weekly bars begin on a Saturday
-    while(cursor<=end){
-      const bucketSize = useWeekly ? 7 : 1;
-      let rev = 0, firstDs = null, anyDay = false;
-      for(let i=0;i<bucketSize;i++){
-        const d = new Date(cursor); d.setDate(d.getDate()+i);
-        if(d>end) break;
-        const ds = dateStrET(d);
-        const [dy,dm,dd] = ds.split("-").map(Number);
-        const dow = new Date(dy,dm-1,dd).getDay(); // weekday of the ET calendar date, not the device's local day
-        if(!showFullWeek && dow===closedWeekday) continue;
-        if(!firstDs) firstDs = ds;
-        anyDay = true;
-        rev += revByDate[ds]||0;
+    for(let cursor=useWeekly?businessWeekStart(rangeStart):rangeStart;cursor<=rangeEnd;cursor=shiftDay(cursor,useWeekly?7:1)){
+      let rev=0,firstDs=null;
+      for(let i=0;i<(useWeekly?7:1);i++){
+        const ds=shiftDay(cursor,i);
+        if(ds<rangeStart||ds>rangeEnd||(!showFullWeek&&weekday(ds)===closedWeekday))continue;
+        if(!firstDs)firstDs=ds;
+        rev+=revByDate[ds]||0;
       }
-      if(anyDay){
-        const [ly,lm,ld] = firstDs.split("-").map(Number);
-        points.push({date:firstDs, rev, label:(useWeekly?"Wiki ya ":"")+ld+"/"+lm});
-      }
-      cursor.setDate(cursor.getDate()+bucketSize);
+      if(firstDs)points.push({date:firstDs,rev,label:(useWeekly?"Wiki ya ":"")+firstDs.slice(8)+"/"+firstDs.slice(5,7)});
     }
     return points;
   },[s30,showFullWeek,closedWeekday,rangeStart,rangeEnd]);
 
   const weekOverWeek = useMemo(()=>{
-    const now = new Date();
-    const thisWeekStart = new Date(now); thisWeekStart.setDate(now.getDate()-6);
-    const lastWeekStart = new Date(now); lastWeekStart.setDate(now.getDate()-13);
-    const lastWeekEnd = new Date(now); lastWeekEnd.setDate(now.getDate()-7);
-    const fmtD = d=>dateStrET(d);
-    const thisWeek = s30.filter(s=>s.sale_date>=fmtD(thisWeekStart)).reduce((s,r)=>s+r.total_price,0);
-    const lastWeek = s30.filter(s=>s.sale_date>=fmtD(lastWeekStart)&&s.sale_date<=fmtD(lastWeekEnd)).reduce((s,r)=>s+r.total_price,0);
-    const pct = lastWeek>0 ? Math.round((thisWeek-lastWeek)/lastWeek*100) : (thisWeek>0?100:0);
-    return {thisWeek, lastWeek, pct};
-  },[s30]);
+    const thisWeek=wkCmp.cur.total,lastWeek=wkCmp.prevSame.total;
+    const pct=weekHistory.ready&&synced&&lastWeek>0?Math.round((thisWeek-lastWeek)/lastWeek*100):null;
+    return {thisWeek,lastWeek,pct};
+  },[wkCmp,weekHistory.ready,synced]);
 
   const insights=[];
   if(!presenterMode)itemStats.filter(i=>i.eligible&&i.margin<0&&i.qty>0).slice(0,2).forEach(i=>insights.push({c:"danger",msg:i.name+" · Mchango hasi / Negative item contribution ("+i.margin.toFixed(1)+"%). Kagua bei na gharama / Review price and unit cost."}));
@@ -6068,7 +6046,7 @@ function AkiliTab({onGoTo}) {
 
       // Stat boxes: Gross, Net, Sales, Total Expenses (4 across, matching the live screen)
       const stats = [
-        {label:"Mapato Ghafi", val: presenterMode?(weekOverWeek.pct>=0?"+":"")+weekOverWeek.pct+"%":fmt(gross), color:"#B8860B"},
+        {label:"Mapato Ghafi", val: presenterMode?(weekOverWeek.pct===null?"—":(weekOverWeek.pct>=0?"+":"")+weekOverWeek.pct+"%"):fmt(gross), color:"#B8860B"},
         {label:"Faida Halisi", val: presenterMode?margin+"%":fmt(net), color: net>=0?"#1B7A20":"#C62828"},
         {label:"Mauzo/Sales", val: String(s30.length), color:"#1565C0"},
         {label:"Gharama Jumla", val: presenterMode?(gross?Math.round(costs/gross*100)+"%":"—"):fmt(costs), color:"#C62828"},
@@ -6388,7 +6366,7 @@ function AkiliTab({onGoTo}) {
       <Card fold={"ak-period"} style={{padding:"1rem",marginBottom:10}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Kipindi cha Uchambuzi / Analysis Period</p>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:akiliRange==="custom"?8:0}}>
-          {[["30days","Siku 30"],["month","Mwezi Huu"],["alltime","Muda Wote"],["custom","Chagua Tarehe"]].map(([k,l])=>(
+          {[["30days","Siku 30"],["week","Wiki Hii"],["month","Mwezi Huu"],["alltime","Muda Wote"],["custom","Chagua Tarehe"]].map(([k,l])=>(
             <button key={k} onClick={()=>setAkiliRange(k)} style={{padding:"5px 11px",borderRadius:99,border:"1px solid "+(akiliRange===k?t.gold:t.border),background:akiliRange===k?t.gold+"18":"transparent",color:akiliRange===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:akiliRange===k?700:400,cursor:"pointer"}}>{l}</button>
           ))}
         </div>
@@ -6487,9 +6465,9 @@ function AkiliTab({onGoTo}) {
         </div>
         {!showFullWeek && <p style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2,margin:"0 0 8px",fontStyle:"italic"}}>Siku ya kufungwa imeondolewa kwenye wastani na chati / Closed day is excluded from the average and chart, so it doesn't show as a false "bad" day.</p>}
         <div style={{display:"flex",alignItems:"center",gap:8,margin:"10px 0 14px"}}>
-          <span style={{fontSize:16,color:weekOverWeek.pct>=0?t.gr:t.rd}}>{weekOverWeek.pct>=0?"▲":"▼"}</span>
-          <span style={{fontFamily:"Georgia,serif",fontSize:20,fontWeight:900,color:weekOverWeek.pct>=0?t.gr:t.rd}}>{Math.abs(weekOverWeek.pct)}%</span>
-          <span style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>wiki hii vs wiki iliyopita / this week vs last</span>
+          <span style={{fontSize:16,color:weekOverWeek.pct>=0?t.gr:t.rd}}>{weekOverWeek.pct===null?"—":weekOverWeek.pct>=0?"▲":"▼"}</span>
+          <span style={{fontFamily:"Georgia,serif",fontSize:20,fontWeight:900,color:weekOverWeek.pct>=0?t.gr:t.rd}}>{weekOverWeek.pct===null?"—":Math.abs(weekOverWeek.pct)+"%"}</span>
+          <span style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>wiki hii vs siku sawa wiki iliyopita / this week vs same days last week</span>
         </div>
         <TrendChart data={trendData} textColor={t.text} dimColor={t.dim2} bgColor={t.bg2} borderColor={t.border}/>
         <div style={{display:"flex",justifyContent:"space-between",marginTop:4}}>
@@ -6541,7 +6519,7 @@ function AkiliTab({onGoTo}) {
           <span style={{fontSize:9,color:t.dim2,fontFamily:"sans-serif",display:"flex",alignItems:"center",gap:3}}><span style={{width:7,height:7,borderRadius:"50%",background:t.rd,display:"inline-block"}}/>Chini ya Wastani</span>
         </div>
       </Card>}
-      {(wkCmp.cur.total>0||wkCmp.prevSame.total>0)&&<Card fold={"ak-week"} foldDef={false} style={{padding:"1rem"}}>
+      {weekHistory.ready&&synced&&(wkCmp.cur.total>0||wkCmp.prevSame.total>0)&&<Card fold={"ak-week"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
           <IconBadge emoji="📆" color={t.gold}/>
           <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Wiki Hii vs Iliyopita / This Week vs Last Week</p>
@@ -8649,7 +8627,7 @@ function localAdvice(ctx,q){
   const SW={Sun:"Jumapili",Mon:"Jumatatu",Tue:"Jumanne",Wed:"Jumatano",Thu:"Alhamisi",Fri:"Ijumaa",Sat:"Jumamosi"};
   const best=wd[0], worst=wd[wd.length-1]; const top=ctx.topItemsLast28||[]; const slow=ctx.slowestSoldItemsLast28||[];
   const L=[];
-  const sumLine=()=>{ L.push("📊 Siku 7 (pamoja na leo): "+f(R.last7Days)+(trend==null?"":(trend>=0?" (▲ ":" (▼ ")+Math.abs(trend)+"% kuliko wiki iliyopita)")+". Siku 28: "+f(R.last28Days)+". / Last 7 days (including today) "+f(R.last7Days)+(trend==null?"":", "+(trend>=0?"up ":"down ")+Math.abs(trend)+"% on the week before")+"; 28 days "+f(R.last28Days)+"."); };
+  const sumLine=()=>{ L.push("📊 Siku 7 (pamoja na leo): "+f(R.last7Days)+(trend==null?"":(trend>=0?" (▲ ":" (▼ ")+Math.abs(trend)+"% kuliko siku 7 zilizotangulia)")+". Siku 28: "+f(R.last28Days)+". / Last 7 days (including today) "+f(R.last7Days)+(trend==null?"":", "+(trend>=0?"up ":"down ")+Math.abs(trend)+"% versus the preceding 7 days")+"; 28 days "+f(R.last28Days)+"."); };
   const dayLine=()=>{ if(best&&worst&&best[0]!==worst[0]) L.push("📅 Siku bora: "+SW[best[0]]+" (wastani "+f(best[1].avg)+"). Siku dhaifu: "+SW[worst[0]]+" ("+f(worst[1].avg)+"). Jaribu ofa ndogo siku dhaifu — mfano punguzo la chai au pilau ya mchana. / Best recorded sales-day average "+best[0]+", lowest "+worst[0]+". Test a small offer, then compare results."); };
   const itemLine=()=>{ if(top.length) L.push("🍲 Vinavyouzwa zaidi: "+top.slice(0,3).map(x=>x.name).join(", ")+". Hakikisha havikosekani, na vipe nafasi mbele kwenye menyu. / Top sellers: keep them always in stock and first on the menu."+(slow.length?" Vinavyouzwa kidogo: "+slow.slice(0,3).map(x=>x.name).join(", ")+" — kagua faida na mahitaji kabla ya ofa au kuondoa. / Lower recorded sales — review demand and contribution before promoting or removing.":"")); };
   const costLine=()=>{ if(ctx.costsLast28Total>0){ const pct=R.last28Days>0?Math.round(ctx.costsLast28Total/R.last28Days*100):null; const cats=Object.entries(ctx.costsLast28ByCategory||{}).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([k,v])=>[k==="item_costs"?"Gharama za bidhaa zilizouzwa / Configured item costs":COST_LABEL_135[k]||"Nyingine / Other",v]); L.push("💰 Gharama siku 28: "+f(ctx.costsLast28Total)+(pct==null?"":" ("+pct+"% ya mauzo)")+". Kubwa zaidi: "+cats.map(c=>c[0]+" "+f(c[1])).join(", ")+". Faida inayokadiriwa: "+f(ctx.roughProfitLast28)+". / Costs "+f(ctx.costsLast28Total)+"; biggest: "+cats.map(c=>c[0]).join(", ")+"; estimated profit after daily expenses and item costs "+f(ctx.roughProfitLast28)+"."); } else L.push("💰 Hakuna gharama zilizoingizwa siku 28 — ingiza gharama ili nikuambie faida halisi. / No costs recorded in 28 days — add them for a real profit picture."); };
@@ -8728,10 +8706,10 @@ function buildAdvisorContext(allSales,allCosts,staff,customItems,itemCosts,inclu
     const sortR=o=>Object.fromEntries(Object.entries(o).sort());
     const daily60={rev:sortR(d60.rev),cost:sortR(d60.cost)};
     const weekly={}; const monthly={};
-    sales.forEach(r=>{ const d=new Date(r.sale_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); weekly[wk]=(weekly[wk]||0)+rev(r); const mo=r.sale_date.slice(0,7); monthly[mo]=(monthly[mo]||0)+rev(r); });
+    sales.forEach(r=>{ const wk=businessWeekStart(r.sale_date); weekly[wk]=(weekly[wk]||0)+rev(r); const mo=r.sale_date.slice(0,7); monthly[mo]=(monthly[mo]||0)+rev(r); });
     const weeklyC={}; const monthlyC={};
-    sales.forEach(r=>{ const d=new Date(r.sale_date+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+1)%7); const wk=d.toISOString().slice(0,10), mo=r.sale_date.slice(0,7); weeklyC[wk]=(weeklyC[wk]||0)+itemCost(r); monthlyC[mo]=(monthlyC[mo]||0)+itemCost(r); });
-    costs.filter(r=>!isInventoryPurchase(r)&&(includeStaffCosts||r.category!=="staff")).forEach(r=>{ const d=new Date(r.cost_date+"T12:00:00Z"); const off=(d.getUTCDay()+1)%7; d.setUTCDate(d.getUTCDate()-off); const wk=d.toISOString().slice(0,10); const a=Number(r.amount)||0; weeklyC[wk]=(weeklyC[wk]||0)+a; const mo=r.cost_date.slice(0,7); monthlyC[mo]=(monthlyC[mo]||0)+a; });
+    sales.forEach(r=>{ const wk=businessWeekStart(r.sale_date), mo=r.sale_date.slice(0,7); weeklyC[wk]=(weeklyC[wk]||0)+itemCost(r); monthlyC[mo]=(monthlyC[mo]||0)+itemCost(r); });
+    costs.filter(r=>!isInventoryPurchase(r)&&(includeStaffCosts||r.category!=="staff")).forEach(r=>{ const wk=businessWeekStart(r.cost_date); const a=Number(r.amount)||0; weeklyC[wk]=(weeklyC[wk]||0)+a; const mo=r.cost_date.slice(0,7); monthlyC[mo]=(monthlyC[mo]||0)+a; });
     const allItems={}; sales.forEach(r=>{ const n=r.item_name||r.item_id||"?"; const o=allItems[n]||(allItems[n]={name:n,qty:0,revenue:0}); o.qty+=Number(r.quantity)||0; o.revenue+=rev(r); });
     const topAll=Object.values(allItems).sort((a,b)=>b.revenue-a.revenue).slice(0,10).map(o=>({name:o.name,qty:o.qty,revenue:Math.round(o.revenue)}));
     const lastK=(o,n)=>Object.fromEntries(Object.keys(o).sort().slice(-n).map(k=>[k,Math.round(o[k])]));
@@ -9178,7 +9156,7 @@ function ChuoTab() {
       </ChuoSection>
 
       <ChuoSection icon="📊" color={t.bl} titleSw="Ripoti / Reports" titleEn="Custom date-range reports" isOpen={open==="ripoti"} onToggle={()=>toggle("ripoti")}>
-        <ChuoBullet title="Period Pills / Vitufe vya Kipindi" body="Leo, Jana, Wiki 7, Mwezi, au Chagua (tarehe zako mwenyewe). Bonyeza 'Get Report' baada ya kuchagua. / Today, Yesterday, Last 7 days, Month, or Custom dates. Tap 'Get Report' after choosing." />
+        <ChuoBullet title="Period Pills / Vitufe vya Kipindi" body="Leo, Jana, Wiki Hii, Siku 7, Mwezi, au Chagua (tarehe zako mwenyewe). Bonyeza 'Get Report' baada ya kuchagua. / Today, Yesterday, This week, Last 7 days, Month, or Custom dates. Tap 'Get Report' after choosing." />
         <ChuoBullet title="Search Box / Sanduku la Kutafuta" body="Andika jina la bidhaa au gharama kutafuta ndani ya mauzo/gharama za kipindi hicho. / Type an item name or expense description to filter within that period's sales/costs." />
         <ChuoBullet title="Tap ✏️ kwenye Mauzo/Gharama" body="Hariri au futa rekodi yoyote moja kwa moja hapa. / Edit or delete any sale/cost record directly from this list." />
         <ChuoBullet title="Send Report / Tuma Ripoti (kijani)" body="Inatuma muhtasari mfupi wa kipindi kupitia WhatsApp. / Sends a short WhatsApp summary of the selected period." />
