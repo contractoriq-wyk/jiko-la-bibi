@@ -24,6 +24,7 @@ import FoldView, {useRememberedFold} from "../components/FoldView";
 import MgahawaOperations from "../components/MgahawaOperations";
 import PaymentVerification from "../components/PaymentVerification";
 import AccountabilityCenter from "../components/AccountabilityCenter";
+import GrowthCenter from "../components/GrowthCenter";
 import DecisionBrief, {decisionRange} from "../components/DecisionBrief";
 
 /* ═══ THEME SYSTEM ═══ */
@@ -114,7 +115,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-151e · Monthly Review Edition";
+const APP_VERSION = "V4.0-152 · Growth Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -1307,7 +1308,7 @@ function leoRange146(mode,chosen,day=today()){
   return range?{...range,label:range.label+" ("+range.start+" hadi "+range.end+")"+(["last7","last30"].includes(mode)?" · Pamoja na leo / Includes today":"")}:{start:chosen,end:chosen,label:chosen};
 }
 // V150 owner overview. Existing paged ledger reads and historical cost snapshots remain authoritative.
-function SignatureOverview150({onGoTo,onActions,onAccountability,onMgahawa}){
+function SignatureOverview150({onGoTo,onActions,onAccountability,onMgahawa,onGrowth}){
   const {t,presenterMode}=useT();
   const {synced,goals,itemCosts,includeStaffCosts,customItems,menuEdits={},orders=[],stockQty={}}=useAdmin();
   const [period,setPeriod]=useState("today");
@@ -1321,7 +1322,7 @@ function SignatureOverview150({onGoTo,onActions,onAccountability,onMgahawa}){
     if(names[target]&&Number.isInteger(detail))try{localStorage.setItem("jiko-sub-focus-"+names[target],String(detail));}catch{}
     onGoTo(target,detail);
   }
-  return <CommandCenter t={t} presenterMode={presenterMode} period={period} onPeriod={setPeriod} range={range} summary={summary} goal={Number(goals[currentGoalKey(period)]||0)} ready={synced&&history.ready} error={history.error||(!synced&&!history.loading)} onRetry={()=>{if(!synced&&!history.loading)window.location.reload();else history.reload();}} prioritiesReady={synced} counts={counts} staffIncluded={includeStaffCosts} onNavigate={navigate} onActions={onActions} onAccountability={onAccountability} onMgahawa={onMgahawa}/>;
+  return <CommandCenter t={t} presenterMode={presenterMode} period={period} onPeriod={setPeriod} range={range} summary={summary} goal={Number(goals[currentGoalKey(period)]||0)} ready={synced&&history.ready} error={history.error||(!synced&&!history.loading)} onRetry={()=>{if(!synced&&!history.loading)window.location.reload();else history.reload();}} prioritiesReady={synced} counts={counts} staffIncluded={includeStaffCosts} onNavigate={navigate} onActions={onActions} onAccountability={onAccountability} onMgahawa={onMgahawa} onGrowth={onGrowth}/>;
 }
 function Accountability150b({onGoTo}){
   const {t,presenterMode}=useT();
@@ -1335,9 +1336,10 @@ function Accountability150b({onGoTo}){
 }
 function LeoTab({onGoTo,flags=[]}) {
   const {t, presenterMode} = useT();
-  const {todaySales,todayGross,todayItemCost,todayCosts,itemCosts,includeStaffCosts,synced,goals,updateSale,deleteSale,updateCost,deleteCost,customItems,ledgerRevision} = useAdmin();
+  const {todaySales,todayGross,todayItemCost,todayCosts,itemCosts,includeStaffCosts,synced,goals,updateSale,deleteSale,updateCost,deleteCost,customItems,ledgerRevision,menuEdits,orders} = useAdmin();
   const [editRec,setEditRec]=useState(null);
   const [focusRequest,setFocusRequest]=useState(null);
+  const growthCatalog=useMemo(()=>productCatalog140(customItems,menuEdits),[customItems,menuEdits]);
   const [editType,setEditType]=useState("sale");
   const [reportMode,setReportMode]=useState("today");
   const [reportDate,setReportDate]=useState(today());
@@ -1385,7 +1387,7 @@ function LeoTab({onGoTo,flags=[]}) {
     <div style={{padding:"12px clamp(10px,3vw,22px) 24px",maxWidth:1000,margin:"0 auto"}}>
       <FocusDeck title="Leo / Today" requested={focusRequest}>
         <FocusPanel key="overview" sw="Muhtasari" en="Overview" icon="ti-dashboard">
-      <SignatureOverview150 onGoTo={onGoTo} onActions={()=>setFocusRequest({index:5})} onAccountability={()=>setFocusRequest({index:6})} onMgahawa={()=>setFocusRequest({index:7})}/>
+      <SignatureOverview150 onGoTo={onGoTo} onActions={()=>setFocusRequest({index:5})} onAccountability={()=>setFocusRequest({index:6})} onMgahawa={()=>setFocusRequest({index:7})} onGrowth={()=>setFocusRequest({index:9})}/>
         </FocusPanel>
         <FocusPanel key="sales" sw="Mauzo" en="Sales" icon="ti-cash">
       <FoodDrinkCard mix={catMixL}/>
@@ -1469,6 +1471,13 @@ function LeoTab({onGoTo,flags=[]}) {
         </FocusPanel>
         <FocusPanel key="payment-verification" sw="Uhakiki" en="Receipt checks" icon="ti-receipt" lazy>
           <PaymentVerification t={t} ledgerRevision={ledgerRevision}/>
+        </FocusPanel>
+        <FocusPanel key="growth" sw="Ukuaji" en="Growth" lazy>
+          <GrowthCenter t={t} client={SUPA.supabase} day={today()} catalog={growthCatalog} ledgerRevision={ledgerRevision} orders={orders} presenterMode={presenterMode}
+            onOrders={()=>{try{localStorage.setItem("jiko-sub-focus-maagizo","0");}catch{}onGoTo("maagizo");}}
+            onRewards={()=>onGoTo("mihuri")}
+            onOffers={()=>{try{localStorage.setItem("jiko-sub-focus-tovuti","2");}catch{}onGoTo("tovuti");}}
+            onProducts={()=>{try{localStorage.setItem("jiko-sub-focus-menyu","1");}catch{}onGoTo("menyu");}}/>
         </FocusPanel>
       </FocusDeck>
       {editRec&&<EditModal type={editType} record={editRec} onSave={editType==="sale"?updateSale:updateCost} onDelete={editType==="sale"?deleteSale:deleteCost} onClose={()=>setEditRec(null)}/>}
