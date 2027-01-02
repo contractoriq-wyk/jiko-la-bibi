@@ -2,7 +2,7 @@
 // No writes, new tables, or changes to cost snapshots.
 import {useEffect,useState} from "react";
 import {financeTotals,validCost,FINANCE_FORMULA} from "../lib/financeIntegrity";
-import {WEEK_LABEL} from "../lib/reportingCalendar";
+import {WEEK_LABEL,currentGoalKey} from "../lib/reportingCalendar";
 import {bizStatus} from "../lib/bizHours";
 
 export function commandSummary(sales,costs,itemCosts,includeStaff){
@@ -18,12 +18,12 @@ export function commandPriorities(catalog,itemCosts,orders,stockQty,low=5){
   };
 }
 const gold="#F0D28A",green="#85E6BA",amber="#F8C58C",muted="#CBD5E1";
-const periods=[["today","Leo","Today"],["week","Wiki","Week"],["month","Mwezi","Month"]];
+const periods=[["today","Leo","Today"],["week","Wiki Hii","This week"],["last7","Siku 7","Last 7 days"],["month","Mwezi Huu","This month"],["previousMonth","Mwezi Uliopita","Last month"],["last30","Siku 30","Last 30 days"]];
 const shortcuts=[["ti-plus","Ingiza Mauzo","Record sales","ingiza","sale"],["ti-shopping-cart","Manunuzi","Purchases","ingiza","purchase"],["ti-receipt","Gharama","Expenses","ingiza","cost"],["ti-chart-bar","Ripoti","Reports","ripoti",0]];
 const priorities=[
   ["missing","Gharama za bidhaa pungufu","Products missing configured costs","menu",3,"ti-calculator"],
   ["pending","Oda zinazosubiri","Pending orders · latest 100 loaded","maagizo",0,"ti-clipboard-list"],
-  ["low","Stoo inahitaji ukaguzi","Recorded packaged drink counts ≤ 5","menu",2,"ti-package"]
+  ["low","Bidhaa zinahitaji ukaguzi","Recorded packaged drink counts ≤ 5","menu",2,"ti-package"]
 ];
 const icon=(name,color)=> <i aria-hidden="true" className={"ti "+name} style={{fontSize:20,color,flexShrink:0}}/>;
 const grid={display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8};
@@ -33,7 +33,8 @@ export default function CommandCenter({t,period,onPeriod,range,summary,goal,read
   const [open,setOpen]=useState(()=>bizStatus().open);
   useEffect(()=>{const update=()=>setOpen(bizStatus().open);const timer=setInterval(update,15000);return()=>clearInterval(timer);},[]);
   const format=n=>!ready||n==null||!Number.isFinite(n)?"—":presenterMode?"TZS •••":"TZS "+n.toLocaleString("en-US");
-  const achieved=ready&&goal>0?Math.max(0,Math.round(summary.gross/goal*100)):null;
+  const goalApplicable=!!currentGoalKey(period);
+  const achieved=goalApplicable&&ready&&goal>0?Math.max(0,Math.round(summary.gross/goal*100)):null;
   const coverage=ready?summary.coverage:null;
   const safePct=n=>Number.isFinite(n)?Math.max(0,Math.min(100,n)):0;
   const surface={background:t.cardBg,border:"1px solid "+t.border,borderRadius:16,padding:12,minWidth:0,boxShadow:t.cardShadow};
@@ -43,7 +44,7 @@ export default function CommandCenter({t,period,onPeriod,range,summary,goal,read
   const amount=(n,color)=><strong style={{display:"block",fontSize:"clamp(15px,4.6vw,23px)",lineHeight:1.2,color,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere",marginTop:4}}>{format(n)}</strong>;
   const progress=(value,label)=><div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={safePct(value)} style={{height:7,borderRadius:99,background:"#40536B",overflow:"hidden",marginTop:5}}><div style={{height:"100%",width:safePct(value)+"%",background:"linear-gradient(90deg,#B38D43,#F2D58A)",borderRadius:99}}/></div>;
   const countString=n=>prioritiesReady?(presenterMode?"•••":String(n)):"—";
-  const advice=!ready?"Takwimu hazijathibitishwa. / Wait for confirmed data before making decisions.":summary.missing>0?"Kagua gharama za mauzo zilizokosekana. / Review missing sale costs before evaluating profit.":prioritiesReady&&counts.missing>0?"Kamilisha gharama za bidhaa kwa mauzo yajayo. / Complete product costs for future sales.":prioritiesReady&&counts.pending>0?"Kagua oda zinazosubiri. / Review pending orders.":prioritiesReady&&counts.low>0?"Hakiki idadi ya stoo. / Verify low recorded stock counts.":achieved!==null&&achieved<100?"Fuatilia lengo la mauzo kwa kipindi hiki. / Monitor the sales target for this period.":"Angalia mwenendo wa biashara. / Review business performance in Analytics.";
+  const advice=!ready?"Takwimu hazijathibitishwa. / Wait for confirmed data before making decisions.":summary.missing>0?"Kagua gharama za mauzo zilizokosekana. / Review missing sale costs before evaluating profit.":prioritiesReady&&counts.missing>0?"Kamilisha gharama za bidhaa kwa mauzo yajayo. / Complete product costs for future sales.":prioritiesReady&&counts.pending>0?"Kagua oda zinazosubiri. / Review pending orders.":prioritiesReady&&counts.low>0?"Hakiki kiasi cha bidhaa. / Verify low recorded stock counts.":achieved!==null&&achieved<100?"Fuatilia lengo la mauzo kwa kipindi hiki. / Monitor the sales target for this period.":"Angalia mwenendo wa biashara. / Review business performance in Analytics.";
   const adviceTarget=ready&&summary.missing>0?["ripoti",0]:prioritiesReady&&counts.missing>0?["menu",3]:prioritiesReady&&counts.pending>0?["maagizo",0]:prioritiesReady&&counts.low>0?["menu",2]:["akili",0];
   return <div className="signature150" style={{fontFamily:"system-ui,sans-serif",display:"grid",gap:10,minWidth:0,marginBottom:12,color:t.text}}>
     <style>{`.signature150 button{min-height:46px;cursor:pointer;font:inherit;}.signature150 button:focus-visible{outline:2px solid #D4AF37;outline-offset:2px}.sig150-columns{display:grid;gap:10px;min-width:0;align-items:start}.sig150-column{display:grid;gap:10px;min-width:0}@media(min-width:780px){.sig150-columns{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}`}</style>
@@ -51,10 +52,10 @@ export default function CommandCenter({t,period,onPeriod,range,summary,goal,read
       <div style={{minWidth:0}}><h2 style={{fontFamily:"Georgia,serif",fontSize:24,margin:"0 0 2px",lineHeight:1.1}}>Karibu, Msimamizi</h2><p style={note}>Jiko La Bibi JJJ · Dar es Salaam</p></div>
       <span style={{border:"1px solid "+t.border,background:t.bg3,borderRadius:12,padding:"6px 8px",fontSize:10,flexShrink:0,color:open?t.gr:t.gold,lineHeight:1.4}}>{open?"Wazi / Open":"Imefungwa / Closed"}<br/><span style={{color:t.dim}}>Ratiba / Schedule</span></span>
     </div>
-    <div role="group" aria-label="Kipindi / Reporting period" style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:5,background:t.bg3,border:"1px solid "+t.border,borderRadius:12,padding:4}}>
-      {periods.map(([key,sw,en])=><button key={key} type="button" aria-pressed={period===key} onClick={()=>onPeriod(key)} style={{background:period===key?t.gold:t.bg2,color:period===key?t.onGold:t.text,border:"1px solid "+(period===key?t.gold:t.border),borderRadius:8,fontWeight:750,lineHeight:1.15,padding:6,minWidth:0}}><span style={{display:"block",fontSize:13}}>{sw}</span><span style={{display:"block",fontSize:10}}>{en}</span></button>)}
+    <div role="group" aria-label="Kipindi / Reporting period" style={{display:"flex",overflowX:"auto",scrollbarWidth:"thin",gap:5,background:t.bg3,border:"1px solid "+t.border,borderRadius:12,padding:4}}>
+      {periods.map(([key,sw,en])=><button key={key} type="button" aria-pressed={period===key} onClick={()=>onPeriod(key)} style={{background:period===key?t.gold:t.bg2,color:period===key?t.onGold:t.text,border:"1px solid "+(period===key?t.gold:t.border),borderRadius:8,fontWeight:750,lineHeight:1.15,padding:6,minWidth:92,flex:"1 0 92px"}}><span style={{display:"block",fontSize:13}}>{sw}</span><span style={{display:"block",fontSize:10}}>{en}</span></button>)}
     </div>
-    <div style={{...flex,fontSize:11,color:t.dim,flexWrap:"wrap"}}><span>{range.start===range.end?range.start:range.start+" — "+range.end}{period==="week"?" · "+WEEK_LABEL:""}</span><span role="status" style={{color:ready?t.gr:t.gold,fontWeight:700}}>{ready?"✓ Imethibitishwa / Loaded":error?"Haijathibitishwa / Unavailable":"Inapakia / Loading"}</span></div>
+    <div style={{...flex,fontSize:11,color:t.dim,flexWrap:"wrap"}}><span>{range.start===range.end?range.start:range.start+" — "+range.end}{period==="week"?" · "+WEEK_LABEL:""}{["last7","last30"].includes(period)?" · Pamoja na leo / Includes today":""}</span><span role="status" style={{color:ready?t.gr:t.gold,fontWeight:700}}>{ready?"✓ Imethibitishwa / Loaded":error?"Haijathibitishwa / Unavailable":"Inapakia / Loading"}</span></div>
     {error&&<button type="button" onClick={onRetry} style={{background:t.bg3,color:t.text,border:"1px solid "+t.border,borderRadius:9}}>Jaribu tena / Retry report</button>}
     <div className="sig150-columns">
       <div className="sig150-column">
@@ -62,8 +63,8 @@ export default function CommandCenter({t,period,onPeriod,range,summary,goal,read
           <div style={flex}><span style={{color:gold,fontWeight:800,fontSize:11,letterSpacing:".6px"}}>MAUZO / TOTAL SALES</span>{icon("ti-chart-bar",gold)}</div>
           <strong style={{display:"block",fontFamily:"Georgia,serif",fontSize:"clamp(28px,7.5vw,45px)",lineHeight:1.2,color:gold,fontVariantNumeric:"tabular-nums",overflowWrap:"anywhere",margin:"4px 0"}}>{format(summary.gross)}</strong>
           <div style={heroNote}>{ready?summary.count+" rekodi / sales records":"Inasubiri takwimu / Waiting for data"}</div>
-          <div style={{...flex,...heroNote,marginTop:10}}><span>Lengo / Target: {goal>0&&ready?format(goal):"—"}</span><b style={{color:gold}}>{achieved===null?"—":achieved+"%"}</b></div>
-          {ready&&goal>0?progress(achieved,"Lengo / Sales target"):ready?<button onClick={()=>onNavigate("malengo",2)} type="button" style={{marginTop:5,border:"1px solid #556780",borderRadius:8,color:gold,background:"#10243A",padding:"5px 10px",fontSize:11}}>Weka lengo / Set target ›</button>:null}
+          {goalApplicable&&<><div style={{...flex,...heroNote,marginTop:10}}><span>Lengo / Target: {goal>0&&ready?format(goal):"—"}</span><b style={{color:gold}}>{achieved===null?"—":achieved+"%"}</b></div>
+          {ready&&goal>0?progress(achieved,"Lengo / Sales target"):ready?<button onClick={()=>onNavigate("malengo",2)} type="button" style={{marginTop:5,border:"1px solid #556780",borderRadius:8,color:gold,background:"#10243A",padding:"5px 10px",fontSize:11}}>Weka lengo / Set target ›</button>:null}</>}
           <div style={{...grid,marginTop:12}}>
             <div style={tile}><span style={heroNote}>Matumizi / Recorded spending</span>{amount(summary.cashSpending,amber)}</div>
             <div style={tile}><span style={heroNote}>Salio la rekodi / Recorded cash surplus</span>{amount(summary.cashSurplus,summary.cashSurplus<0?"#FDA4AF":green)}</div>
