@@ -22,6 +22,7 @@ import CostIntelligence from "../components/CostIntelligence";
 import RecipeCosting from "../components/RecipeCosting";
 import FoldView, {useRememberedFold} from "../components/FoldView";
 import MgahawaOperations from "../components/MgahawaOperations";
+import PaymentVerification from "../components/PaymentVerification";
 import AccountabilityCenter from "../components/AccountabilityCenter";
 import DecisionBrief, {decisionRange} from "../components/DecisionBrief";
 
@@ -113,7 +114,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-151c · Seamless Operations Edition";
+const APP_VERSION = "V4.0-151d · Operational Verification Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -1468,6 +1469,9 @@ function LeoTab({onGoTo,flags=[]}) {
         </FocusPanel>
         <FocusPanel key="mgahawa" sw="Mgahawa" en="Operations" icon="ti-tools-kitchen-2" lazy>
           <MgahawaOperations t={t} presenterMode={presenterMode} ledgerRevision={ledgerRevision} onPurchases={()=>onGoTo("ingiza","purchase")} onReports={()=>onGoTo("ripoti")}/>
+        </FocusPanel>
+        <FocusPanel key="payment-verification" sw="Uhakiki" en="Receipt checks" icon="ti-receipt" lazy>
+          <PaymentVerification t={t} ledgerRevision={ledgerRevision}/>
         </FocusPanel>
       </FocusDeck>
       {editRec&&<EditModal type={editType} record={editRec} onSave={editType==="sale"?updateSale:updateCost} onDelete={editType==="sale"?deleteSale:deleteCost} onClose={()=>setEditRec(null)}/>}
