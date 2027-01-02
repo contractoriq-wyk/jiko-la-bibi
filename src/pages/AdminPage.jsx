@@ -1,5 +1,5 @@
 import {financeTotals,costGroups as costGroups138,expenseGroup as costGroup138,isInventoryPurchase,saleCost,unitCostForSale,attachSaleCosts,FINANCE_FORMULA} from "../lib/financeIntegrity";
-import {WEEK_LABEL,WEEK_DAYS,daysSinceWeekStart,businessDate,shiftDay,weekday,weekStart as businessWeekStart,weekToDate,previousWeekToDate,monthToDate} from "../lib/reportingCalendar";
+import {WEEK_LABEL,WEEK_DAYS,daysSinceWeekStart,businessDate,shiftDay,weekday,weekStart as businessWeekStart,weekToDate,previousWeekToDate,monthToDate,reviewPeriod,reviewComparison,chartDays,currentGoalKey} from "../lib/reportingCalendar";
 import { shortName } from "../lib/namePrivacy";
 import { useState, useMemo, useEffect, useContext, createContext, useRef, Children, Fragment, Component } from "react";
 import { createPortal } from "react-dom";
@@ -114,7 +114,7 @@ const today = () => dateStrET();
 // Bump the month number after each future upload (e.g. Agosti 2026 => "V2.6-8").
 // Fomu: V{toleo kuu}.{tarakimu ya mwisho ya mwaka}-{namba ya mwezi} · tarehe na saa ya kutengeneza
 const tintC=(c,a)=>c.replace(/[\d.]+\)$/,a+")");   // alpha on an rgba() theme colour (hex alpha is invalid on these)
-const APP_VERSION = "V4.0-151d · Operational Verification Edition";
+const APP_VERSION = "V4.0-151e · Monthly Review Edition";
 
 // Only owner-controlled website settings use these helpers. Existing role and
 // ledger logic remain in AdminContext. A successful HTTP response without a
@@ -1303,11 +1303,8 @@ function PulseCard(){
   </Frame>;
 }
 function leoRange146(mode,chosen,day=today()){
-  if(mode==="today")return {start:day,end:day,label:"Leo — "+day};
-  if(mode==="yesterday"){const y=hrAdd(day,-1);return {start:y,end:y,label:"Jana — "+y};}
-  if(mode==="week"){const {start,end}=weekToDate(day);return {start,end,label:"Wiki Hii / This week · "+WEEK_LABEL+" ("+start+" hadi "+end+")"};}
-  if(mode==="month"){const start=day.slice(0,7)+"-01";return {start,end:day,label:"Mwezi Huu ("+start+" hadi "+day+")"};}
-  return {start:chosen,end:chosen,label:chosen};
+  const range=reviewPeriod(day,mode);
+  return range?{...range,label:range.label+" ("+range.start+" hadi "+range.end+")"+(["last7","last30"].includes(mode)?" · Pamoja na leo / Includes today":"")}:{start:chosen,end:chosen,label:chosen};
 }
 // V150 owner overview. Existing paged ledger reads and historical cost snapshots remain authoritative.
 function SignatureOverview150({onGoTo,onActions,onAccountability,onMgahawa}){
@@ -1324,7 +1321,7 @@ function SignatureOverview150({onGoTo,onActions,onAccountability,onMgahawa}){
     if(names[target]&&Number.isInteger(detail))try{localStorage.setItem("jiko-sub-focus-"+names[target],String(detail));}catch{}
     onGoTo(target,detail);
   }
-  return <CommandCenter t={t} presenterMode={presenterMode} period={period} onPeriod={setPeriod} range={range} summary={summary} goal={Number(goals[period==="today"?"daily":period==="week"?"weekly":"monthly"]||0)} ready={synced&&history.ready} error={history.error||(!synced&&!history.loading)} onRetry={()=>{if(!synced&&!history.loading)window.location.reload();else history.reload();}} prioritiesReady={synced} counts={counts} staffIncluded={includeStaffCosts} onNavigate={navigate} onActions={onActions} onAccountability={onAccountability} onMgahawa={onMgahawa}/>;
+  return <CommandCenter t={t} presenterMode={presenterMode} period={period} onPeriod={setPeriod} range={range} summary={summary} goal={Number(goals[currentGoalKey(period)]||0)} ready={synced&&history.ready} error={history.error||(!synced&&!history.loading)} onRetry={()=>{if(!synced&&!history.loading)window.location.reload();else history.reload();}} prioritiesReady={synced} counts={counts} staffIncluded={includeStaffCosts} onNavigate={navigate} onActions={onActions} onAccountability={onAccountability} onMgahawa={onMgahawa}/>;
 }
 function Accountability150b({onGoTo}){
   const {t,presenterMode}=useT();
@@ -1419,13 +1416,13 @@ function LeoTab({onGoTo,flags=[]}) {
       <Card fold={"leo-wa"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><IconBadge emoji="💬" color={"#0F7A3F"}/><p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:0}}>Tuma Ripoti / Send Report</p></div>
         <div style={{display:"flex",gap:5,marginBottom:10,flexWrap:"wrap"}}>
-          {[["today","Leo"],["yesterday","Jana"],["week","Wiki Hii"],["month","Mwezi Huu"],["custom","Chagua Tarehe"]].map(([k,l])=>(
+          {[["today","Leo"],["yesterday","Jana"],["week","Wiki Hii"],["last7","Siku 7"],["month","Mwezi Huu"],["previousMonth","Mwezi Uliopita"],["last30","Siku 30"],["custom","Chagua Tarehe"]].map(([k,l])=>(
             <button key={k} onClick={()=>setReportMode(k)} style={{padding:"6px 12px",borderRadius:99,border:"1px solid "+(reportMode===k?t.gold:t.border),background:reportMode===k?t.gold+"18":"transparent",color:reportMode===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:reportMode===k?700:400,cursor:"pointer"}}>{l}</button>
           ))}
         </div>
         {reportMode!=="custom" && <div style={{marginBottom:10,padding:"9px 12px",borderRadius:10,background:t.gold+"12",display:"flex",alignItems:"center",gap:7}}>
           <i className="ti ti-calendar" style={{fontSize:14,color:t.gold}}/>
-          <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{getReportRange().start} → {getReportRange().end}</span>
+          <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{getReportRange().start} → {getReportRange().end}{["last7","last30"].includes(reportMode)?" · Pamoja na leo / Includes today":""}</span>
         </div>}
         {reportMode==="custom" && <input type="date" value={reportDate} onChange={e=>setReportDate(e.target.value)} max={today()} style={{width:"100%",padding:"9px 12px",borderRadius:10,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:13,color:t.inputColor,outline:"none",boxSizing:"border-box",marginBottom:8}}/>}
         <button onClick={sendPickedDateWhatsApp} disabled={waSending} style={{width:"100%",background:waSending?t.bg4:"rgba(37,211,102,0.12)",color:waSending?t.dim2:t.waInk,border:"1px solid "+(waSending?t.border:"rgba(37,211,102,0.3)"),borderRadius:12,padding:12,fontFamily:"sans-serif",fontSize:13,fontWeight:700,cursor:waSending?"default":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
@@ -1664,18 +1661,7 @@ function ComparisonRow({range, cStart, cEnd, currentGross}) {
   const [prevGross,setPrevGross] = useState(null);
   const [loaded,setLoaded] = useState(null);
 
-  function getPreviousPeriod(){
-    const day=today();
-    if(range==="today")return {start:hrAdd(day,-1),end:hrAdd(day,-1),label:"Jana / Yesterday"};
-    if(range==="yesterday")return {start:hrAdd(day,-2),end:hrAdd(day,-2),label:"Juzi / Day before"};
-    if(range==="week")return {...previousWeekToDate(day),label:"Wiki iliyopita hadi siku sawa / Prior week to same weekday"};
-    if(range==="last7")return {start:hrAdd(day,-13),end:hrAdd(day,-7),label:"Siku 7 zilizotangulia / Preceding 7 days"};
-    if(range==="month"){
-      const e=hrAdd(day.slice(0,7)+"-01",-1);
-      return {start:e.slice(0,7)+"-01",end:e.slice(0,7)+"-"+String(Math.min(Number(day.slice(8)),Number(e.slice(8)))).padStart(2,"0"),label:"Mwezi uliopita hadi siku sawa / Prior month to same day"};
-    }
-    return null;
-  }
+  function getPreviousPeriod(){return reviewComparison(today(),range);}
 
   const prevPeriod=getPreviousPeriod(),prevKey=prevPeriod?prevPeriod.start+"|"+prevPeriod.end+"|"+ledgerRevision:"";
   useEffect(()=>{
@@ -1699,7 +1685,7 @@ function ComparisonRow({range, cStart, cEnd, currentGross}) {
     <Card style={{padding:"12px 14px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
       <div>
         <div style={{fontFamily:"sans-serif",fontSize:"10px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"0.5px"}}>Linganisha / Compare: {period.label}</div>
-        <div style={{fontFamily:"sans-serif",fontSize:"11px",color:t.dim,marginTop:2}}>Awali / Previous: {fmt(prevGross)}</div>
+        <div style={{fontFamily:"sans-serif",fontSize:"11px",color:t.dim,marginTop:2}}>Awali / Previous: {fmt(prevGross)} · {period.start} — {period.end}</div>
       </div>
       <div style={{display:"flex",alignItems:"center",gap:5}}>
         <span style={{fontSize:18,color:trendColor}}>{arrow}</span>
@@ -3840,7 +3826,7 @@ const CL_GROUPS=[
   {k:"wakala",sw:"Wakala",          en:"Wakala",    t:["wakala_entries","wakala_counts","wakala_cfg"]},
   {k:"set",   sw:"Mipangilio",      en:"Settings",  t:["business_settings","site_flags","customer_orders"]},
 ];
-const CL_TBL={sales:"Mauzo",daily_costs:"Gharama",item_costs:"Gharama ya bidhaa",monthly_overheads:"Gharama za mwezi",price_overrides:"Bei",stock_status:"Imeisha/ipo",stock_quantities:"Stoo",menu_item_edits:"Menyu",custom_menu_items:"Bidhaa ya menyu",menu_sections:"Sehemu za menyu",popular_dishes:"Vipendwa",site_offers:"Ofa",site_flags:"Mipangilio ya tovuti",staff_members:"Mfanyakazi",staff_warnings:"Onyo",staff_points:"Pointi",attendance_log:"Mahudhurio",attendance_settings:"Mipangilio ya mahudhurio",signed_contracts:"Mkataba",business_settings:"Mipangilio ya biashara",points_settings:"Mipangilio ya pointi",wakala_entries:"Wakala (rekodi)",wakala_counts:"Wakala (hesabu)",wakala_cfg:"Wakala (kubadili /kazi)",customer_orders:"Oda ya mteja",job_applicants:"Mwombaji kazi",service_ratings:"Maoni"};
+const CL_TBL={sales:"Mauzo",daily_costs:"Gharama",item_costs:"Gharama ya bidhaa",monthly_overheads:"Gharama za mwezi",price_overrides:"Bei",stock_status:"Imeisha/ipo",stock_quantities:"Hesabu za bidhaa",menu_item_edits:"Menyu",custom_menu_items:"Bidhaa ya menyu",menu_sections:"Sehemu za menyu",popular_dishes:"Vipendwa",site_offers:"Ofa",site_flags:"Mipangilio ya tovuti",staff_members:"Mfanyakazi",staff_warnings:"Onyo",staff_points:"Pointi",attendance_log:"Mahudhurio",attendance_settings:"Mipangilio ya mahudhurio",signed_contracts:"Mkataba",business_settings:"Mipangilio ya biashara",points_settings:"Mipangilio ya pointi",wakala_entries:"Wakala (rekodi)",wakala_counts:"Wakala (hesabu)",wakala_cfg:"Wakala (kubadili /kazi)",customer_orders:"Oda ya mteja",job_applicants:"Mwombaji kazi",service_ratings:"Maoni"};
 const CL_COL={price:"Bei",total_price:"Jumla",unit_price:"Bei",qty:"Idadi",item_name:"Bidhaa",name:"Jina",sw:"Jina",en:"Name",salary:"Mshahara",amount:"Kiasi",note:"Maelezo",notes:"Maelezo",out_of_stock:"Imeisha",hidden:"Imefichwa",active:"Inatumika",ph:"Picha",em:"Alama",kind:"Aina",day:"Siku",network:"Mtandao",kazi_on:"/kazi imewashwa",status:"Hali",stars:"Nyota",comment:"Maoni",public_ok:"Onyesha tovuti",total:"Jumla",service:"Huduma",cash:"Taslimu",bank:"Benki",mpesa:"M-Pesa",tigo:"Tigo",airtel:"Airtel",halo:"Halo",cost_date:"Siku",sale_date:"Siku",item_id:"Bidhaa",bonus_pct:"Bonasi %",nightly_on:"Muhtasari wa usiku",break_minutes:"Mapumziko (dak)"};
 const clVal=v=>{ const x=String(v==null?"":v); if(x==="true") return "ndiyo"; if(x==="false") return "hapana"; if(x===""||x==="null") return "—"; return /^\d{5,}$/.test(x)?Number(x).toLocaleString("en-US"):x; };
 function ChangeLogTab(){
@@ -4464,7 +4450,7 @@ function buildMixFlags(wk){
       const sh=Math.round(bevC/cw.total*100), shP=Math.round(bevP/pw.total*100);
       if(Math.abs(sh-shP)>=10) out.push({glow:true,c:"info",msg:"📊 Sehemu ya vinywaji kwenye mauzo imebadilika: "+shP+"% → "+sh+"% (wiki iliyopita → hii). / Beverage share of sales moved from "+shP+"% to "+sh+"%."});
       const alcC=cw.alc, alcP=pw.alc;
-      if(alcP>0&&alcC>0){ const ag=Math.round((alcC-alcP)/alcP*100); if(ag-fg>=25&&ag>=20) out.push({glow:true,c:"info",msg:"🍺 Pombe inakua kwa +"+ag+"% (chakula "+(fg>0?"+":"")+fg+"%). Hakikisha stock ya bia/pombe kali inatosha. / Alcohol is up +"+ag+"% — make sure beer/spirits stock keeps up."}); }
+      if(alcP>0&&alcC>0){ const ag=Math.round((alcC-alcP)/alcP*100); if(ag-fg>=25&&ag>=20) out.push({glow:true,c:"info",msg:"🍺 Pombe inakua kwa +"+ag+"% (chakula "+(fg>0?"+":"")+fg+"%). Hakikisha akiba ya bia/pombe kali inatosha. / Alcohol is up +"+ag+"% — make sure beer/spirits stock keeps up."}); }
     } else if(cw.total>0&&pw.total>0&&foodP===0&&bevP>0&&foodC>0) out.push({glow:true,c:"good",msg:"🍛 Chakula kimeanza kuuzwa wiki hii baada ya wiki iliyopita kuwa bila chakula. / Food sales picked up this week after none in the same days last week."});
     else if(cw.total>0&&pw.total>0&&bevP===0&&bevC>0&&foodP>0) out.push({glow:true,c:"good",msg:"🥂 Vinywaji vimeanza kuuzwa wiki hii (wiki iliyopita hakukuwa na). / Drink sales started this week (none in the same days last week)."});
   }
@@ -4529,7 +4515,7 @@ function FoodDrinkCard({mix}){
         <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.pu}}>{presenterMode?pc(mix.alc)+"%":fmt(mix.alc)}</div>
       </div>
     </div>
-    {!presenterMode&&mix.buyTotal>0&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"10px 0 0"}}>Stock ya vinywaji iliyonunuliwa / Beverage stock bought: <b>{fmt(mix.buyTotal)}</b></p>}
+    {!presenterMode&&mix.buyTotal>0&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"10px 0 0"}}>Vinywaji vilivyonunuliwa kwa akiba / Beverage stock bought: <b>{fmt(mix.buyTotal)}</b></p>}
   </Card>);
 }
 // Finance reads are paged and ordered by date + unique id. No writes or context export changes.
@@ -4636,7 +4622,7 @@ function CostTimeline138({rows,staff=true,months=[],start,end,loading=false,erro
   return <div style={{minWidth:0,fontFamily:"system-ui,sans-serif",fontSize:11,color:t.dim}}>
     <div role="group" aria-label="Aina ya chati / Chart type" style={{display:"flex",gap:6,marginBottom:7}}>{[["costs","Mauzo na gharama / Sales & costs"],["profit","Faida kabla ya mishahara / Profit before staff pay"]].map(([k,l])=><button type="button" key={k} aria-pressed={mode===k} onClick={()=>setMode(k)} style={{flex:1,minWidth:0,minHeight:36,borderRadius:8,border:"1px solid "+(mode===k?t.gold:t.border),background:t.bg4,color:mode===k?t.gold:t.text,fontSize:11}}>{l}</button>)}</div>
     {mode==="costs"?<><div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:5}}>{[["s","Mauzo / Sales"],["goods","Bidhaa / Goods"],["operations","Uendeshaji / Operations"]].map(([k,l])=><span key={k}><b style={{color:colors[k]}}>■ </b>{l}</span>)}</div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat("+rows.length+",minmax(0,1fr))",gap:2}}>
+    <div style={{display:"grid",gridTemplateColumns:"repeat("+rows.length+",minmax(23px,1fr))",overflowX:"auto",gap:2}}>
       {rows.map(x=><button type="button" key={x.d} aria-pressed={r.d===x.d} aria-label={x.d+" — "+(x.recorded?"Mauzo / Sales "+fmt(x.s)+", "+COST_GROUP_LABELS_138.goods+" "+fmt(x.goods)+", "+COST_GROUP_LABELS_138.operations+" "+fmt(x.operations):"Hakuna rekodi / No records")} onClick={()=>setSelected(x.d)} style={{minWidth:0,minHeight:0,padding:"2px 0",border:"1px solid "+(r.d===x.d?t.gold:"transparent"),borderRadius:4,background:t.bg4,color:t.dim,cursor:"pointer"}}>
         <div style={{height:72,display:"flex",alignItems:"flex-end",gap:1,justifyContent:"center"}}>{x.recorded?[["s",x.s],["goods",x.goods],["operations",x.operations]].map(([k,v])=><Fragment key={k}>{bar(v,k,max,72)}</Fragment>):"—"}</div>
 
@@ -4644,7 +4630,7 @@ function CostTimeline138({rows,staff=true,months=[],start,end,loading=false,erro
       </button>)}
     </div>
 
-    </>:<div style={{display:"grid",gridTemplateColumns:"repeat("+rows.length+",minmax(0,1fr))",gap:2,marginBottom:6}}>{rows.map(x=><button key={x.d} type="button" aria-pressed={r.d===x.d} aria-label={x.d+" · "+(x.recorded?fmt(x.p):"Hakuna rekodi / No records")} onClick={()=>setSelected(x.d)} style={{minWidth:0,minHeight:0,padding:"1px",borderRadius:4,border:"1px solid "+(r.d===x.d?t.gold:"transparent"),background:t.bg4,color:t.dim2}}><div style={{height:50,display:"flex",alignItems:"flex-end",justifyContent:"center"}}>{x.recorded&&x.p>0&&<span style={{width:"85%",height:Math.max(2,x.p/pMax*49),background:t.gr,borderRadius:2}}/>}</div><div style={{height:50,borderTop:"1px solid "+t.border,display:"flex",alignItems:"flex-start",justifyContent:"center"}}>{x.recorded&&x.p<0&&<span style={{width:"85%",height:Math.max(2,-x.p/pMax*49),background:t.rd,borderRadius:2}}/>}</div><div style={{fontSize:8}}>{rows.length<=14||Number(x.d.slice(-2))%3===0?x.d.slice(-2):"·"}</div></button>)}</div>}
+    </>:<div style={{display:"grid",gridTemplateColumns:"repeat("+rows.length+",minmax(23px,1fr))",overflowX:"auto",gap:2,marginBottom:6}}>{rows.map(x=><button key={x.d} type="button" aria-pressed={r.d===x.d} aria-label={x.d+" · "+(x.recorded?fmt(x.p):"Hakuna rekodi / No records")} onClick={()=>setSelected(x.d)} style={{minWidth:0,minHeight:0,padding:"1px",borderRadius:4,border:"1px solid "+(r.d===x.d?t.gold:"transparent"),background:t.bg4,color:t.dim2}}><div style={{height:50,display:"flex",alignItems:"flex-end",justifyContent:"center"}}>{x.recorded&&x.p>0&&<span style={{width:"85%",height:Math.max(2,x.p/pMax*49),background:t.gr,borderRadius:2}}/>}</div><div style={{height:50,borderTop:"1px solid "+t.border,display:"flex",alignItems:"flex-start",justifyContent:"center"}}>{x.recorded&&x.p<0&&<span style={{width:"85%",height:Math.max(2,-x.p/pMax*49),background:t.rd,borderRadius:2}}/>}</div><div style={{fontSize:8}}>{rows.length<=14||Number(x.d.slice(-2))%3===0?x.d.slice(-2):"·"}</div></button>)}</div>}
     {mode==="costs"&&rows.some(x=>[x.s,x.goods,x.operations].some(v=>v<0))&&<p style={{fontSize:10,color:t.dim}}>Pau zilizofifia ni kiasi hasi / Faded bars are negative amounts.</p>}
     <label style={{display:"flex",alignItems:"center",gap:8,margin:"8px 0 4px"}}>Tarehe / Date <select value={r.d} onChange={e=>setSelected(e.target.value)} style={{minWidth:0,maxWidth:"100%",minHeight:36,border:"1px solid "+t.border,background:t.inputBg,color:t.inputColor,borderRadius:7,padding:5}}>{rows.map(x=><option key={x.d} value={x.d}>{x.d}</option>)}</select></label>
     {r.recorded?<div style={{background:t.bg4,padding:9,borderRadius:9,overflowWrap:"anywhere"}}><div style={{display:"flex",justifyContent:"space-between",gap:7,flexWrap:"wrap",color:t.text}}><span>Mauzo / Sales <b>{fmt(r.s)}</b></span><span>Faida kabla ya mishahara / Profit before staff pay <b style={{color:r.p<0?t.rd:t.gr}}>{fmt(r.p)}</b></span></div><div style={{display:"grid",gap:4,marginTop:6}}><span>{COST_GROUP_LABELS_138.goods}: <b>{fmt(r.goods)}</b></span><span>{COST_GROUP_LABELS_138.operations}: <b>{fmt(r.operations)}</b></span><span>Bidhaa + uendeshaji / Goods + operations: <b>{fmt(r.goods+r.operations)}</b></span></div><p style={{fontSize:10,margin:"5px 0 0"}}>{staff?(r.staff>0?"Malipo ya wafanyakazi yaliyolipwa siku hii / Staff pay paid this day: "+fmt(r.staff)+". ":"")+"Faida ya kipindi kizima inajumuisha malipo ya wafanyakazi; yanaonyeshwa kwa mwezi hapa chini. / Whole-period profit includes staff pay; it is shown by month below.":"Bila malipo ya wafanyakazi / Staff pay excluded."}</p></div>:<div>Hakuna rekodi / No records</div>}
@@ -4761,9 +4747,13 @@ function ReportMoneyPanel({gross,totalCost,net,groups,count,missing,ready,loadin
   </section>;
 }
 function ReportDailyChart({sales,costs,itemCosts,t,start,end,staff}){
-  const payroll=useMonthlyStaff138(start,end,staff);
-  const recent=useMemo(()=>costDailyRows138(sales,costs,itemCosts,staff).slice(-14),[sales,costs,itemCosts,staff]);
-  return <Card style={{padding:13}}><h3 style={{font:"800 15px system-ui,sans-serif",color:t.text,margin:"0 0 4px"}}>Mwenendo / Daily performance</h3><p style={{fontSize:11,color:t.dim,margin:"0 0 8px"}}>Siku {recent.length} za mwisho zenye rekodi / Last {recent.length} days with records, {start}–{end}.</p><CostTimeline138 rows={recent} staff={staff} {...payroll}/></Card>;
+  const payroll={months:monthlyStaff138(costs,start,end,true),start,end};
+  const recent=useMemo(()=>{
+    const by=new Map(costDailyRows138(sales,costs,itemCosts,staff).map(r=>[r.d,r]));
+    return chartDays(start,end).map(d=>by.get(d)||{d,s:0,goods:0,operations:0,staff:0,p:0,c:0,recorded:false});
+  },[sales,costs,itemCosts,staff,start,end]);
+  const n=recent.filter(r=>r.recorded).length;
+  return <Card style={{padding:13}}><h3 style={{font:"800 15px system-ui,sans-serif",color:t.text,margin:"0 0 4px"}}>Mwenendo / Daily performance</h3><p style={{fontSize:11,color:t.dim,margin:"0 0 8px"}}>Siku {recent.length} za kalenda / {recent.length} calendar days · {recent[0]?.d||start}–{end} · {n} zenye rekodi / with records.{recent[0]?.d!==start?" Chati ya siku 31 za mwisho ndani ya kipindi / Latest 31 calendar days within period.":""}</p><CostTimeline138 rows={recent} staff={staff} {...payroll}/></Card>;
 }
 function GoalProgressPanel({goals,daily,weekly,monthly,ready,loading,error}){
   const {t,presenterMode}=useT();
@@ -4797,13 +4787,7 @@ function RipodiTab() {
   const [editType,setEditType]=useState("sale");
   const [search,setSearch]=useState("");
   function getRangeDates(){
-    const day=today();
-    if(range==="today")return{start:day,end:day};
-    if(range==="yesterday"){const y=hrAdd(day,-1);return{start:y,end:y};}
-    if(range==="week")return weekToDate(day);
-    if(range==="last7")return{start:hrAdd(day,-6),end:day};
-    if(range==="month")return{start:day.slice(0,7)+"-01",end:day};
-    return{start:cStart,end:cEnd};
+    return reviewPeriod(today(),range)||{start:cStart,end:cEnd};
   }
   const {start,end}=getRangeDates();
   const fetched=useFinanceRows(start,end);
@@ -4874,9 +4858,9 @@ function RipodiTab() {
       <Card fold={"rp-period"} style={{padding:"1rem"}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Kipindi / Period</p>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:range==="custom"?8:0}}>
-          {[["today","Leo / Today"],["yesterday","Jana / Yesterday"],["week","Wiki Hii / This week"],["last7","Siku 7 / Last 7 days"],["month","Mwezi / Month"],["custom","Chagua / Custom"]].map(([k,l])=><button key={k} aria-pressed={range===k} onClick={()=>setRange(k)} style={{minHeight:44,padding:"5px 9px",borderRadius:99,border:"1px solid "+(range===k?t.gold:t.border),background:range===k?t.gold+"18":"transparent",color:range===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:range===k?700:400,cursor:"pointer"}}>{l}</button>)}
+          {[["today","Leo / Today"],["yesterday","Jana / Yesterday"],["week","Wiki Hii / This week"],["last7","Siku 7 / Last 7 days"],["month","Mwezi Huu / This month"],["previousMonth","Mwezi Uliopita / Last month"],["last30","Siku 30 / Last 30 days"],["custom","Chagua / Custom"]].map(([k,l])=><button key={k} aria-pressed={range===k} onClick={()=>setRange(k)} style={{minHeight:44,padding:"5px 9px",borderRadius:99,border:"1px solid "+(range===k?t.gold:t.border),background:range===k?t.gold+"18":"transparent",color:range===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:range===k?700:400,cursor:"pointer"}}>{l}</button>)}
         </div>
-        <p style={{fontSize:11,color:t.dim,margin:"8px 0 0"}}>{start} — {end}{range==="week"?" · "+WEEK_LABEL:""}</p>
+        <p style={{fontSize:11,color:t.dim,margin:"8px 0 0"}}>{start} — {end}{range==="week"?" · "+WEEK_LABEL:""}{["last7","last30"].includes(range)?" · Pamoja na leo / Includes today":""}</p>
         {range==="custom"&&<div style={{display:"flex",gap:8,alignItems:"center",marginTop:8}}>
           <input type="date" value={cStart} onChange={e=>{const v=e.target.value;if(v&&v<=today()){setCStart(v);if(v>cEnd)setCEnd(v);}}} max={today()} style={inp}/>
           <span style={{color:t.dim2,fontSize:"11px"}}>—</span>
@@ -5184,9 +5168,9 @@ function MalengoTab() {
 /* ═══ TAB 5: AKILI ═══ */
 
 // ═══ AKILI V4.0-132 — financial command center (selected range, recorded daily expenses) ═══
-function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,includeStaffCosts=true,loading=false,drivers}){
+function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,includeStaffCosts=true,loading=false,error=false,drivers}){
   const {t,dark,presenterMode}=useT();
-  const payroll=useMonthlyStaff138(start,end,includeStaffCosts);
+  const payroll={months:monthlyStaff138(costs,start,end,true),start,end,loading,error};
   const [chartMode,setChartMode]=useState("cum");
   const [heatMode,setHeatMode]=useState("sales");
   const [picked,setPicked]=useState(null);
@@ -5363,7 +5347,7 @@ function AkiliHero({sales,costs,itemCosts,start,end,gross,spend,net,margin,inclu
 // V140 — item-level contribution uses actual recorded sales and the current configured unit cost.
 // It is not Faida (full business profit); mixed serving units and unknown/zero costs are excluded.
 const PRODUCT_KIND_140={all:"Zote / All",food:"Chakula / Food",soft:"Bila pombe / Soft drinks",beer:"Bia / Beer",spirits:"Pombe kali / Spirits"};
-const PRODUCT_STATUS_140={star:"Tangaza / Promote candidate",price:"Kagua bei / Review price",visibility:"Jaribu mwonekano / Test visibility",review:"Kagua menyu / Review assortment",negative:"Chini ya gharama / Below cost",sample:"Sampuli ndogo / Limited sample",missing:"Gharama haijawekwa / Cost missing",zero:"Hakiki gharama sifuri / Verify zero cost",mixed:"Vipimo tofauti / Mixed servings",unknown:"Bidhaa haijatambuliwa / Unknown product",invalid:"Hakiki rekodi / Verify records",inactive:"Haipo kwenye menyu / Inactive item",stock:"Hakiki stoo / Check stock"};
+const PRODUCT_STATUS_140={star:"Tangaza / Promote candidate",price:"Kagua bei / Review price",visibility:"Jaribu mwonekano / Test visibility",review:"Kagua menyu / Review assortment",negative:"Chini ya gharama / Below cost",sample:"Sampuli ndogo / Limited sample",missing:"Gharama haijawekwa / Cost missing",zero:"Hakiki gharama sifuri / Verify zero cost",mixed:"Vipimo tofauti / Mixed servings",unknown:"Bidhaa haijatambuliwa / Unknown product",invalid:"Hakiki rekodi / Verify records",inactive:"Haipo kwenye menyu / Inactive item",stock:"Hakiki kiasi cha bidhaa / Check stock"};
 const productNumber140=v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v))?Number(v):null;
 function productCatalog140(customItems=[],menuEdits={}){
   const cm=Object.fromEntries(customItems.map(c=>[c.id,c.sectionName||""]));
@@ -5476,13 +5460,13 @@ function ProductIntelligence140({data,ready=true,loading=false,error=false,start
             {r.eligible&&<><p style={{color:t.text,fontWeight:800,margin:"8px 0 4px"}}>Jaribio la bei / Price scenario</p>
             <div style={{display:"flex",gap:5}}>{[30,40,50].map(n=><button type="button" key={n} aria-pressed={target===n} onClick={()=>setTarget(n)} style={{...pill(target===n),flex:1}}>{n}%</button>)}</div>
             <p style={{margin:"6px 0 4px"}}>Bei ya mfano kwa mchango wa {target}% / Example price for {target}% contribution margin: <b style={{color:t.text}}>{money(targetPrice)}</b>. Gharama ÷ (1 − lengo), hadi TZS 100 inayofuata. / Cost ÷ (1 − target), rounded up to TZS 100. Si bei iliyopendekezwa moja kwa moja / Not an automatic price recommendation.</p>
-            {r.stockUnknown&&<p style={{color:t.gold,margin:"5px 0"}}>Idadi ya stoo haijulikani / Verify stock count before promotion.</p>}
+            {r.stockUnknown&&<p style={{color:t.gold,margin:"5px 0"}}>Kiasi cha bidhaa hakijulikani / Verify stock count before promotion.</p>}
             {data.benchmarks[r.kind]&&<p style={{margin:"5px 0 0"}}>Kiwango cha kati cha aina hii / Category medians: {data.benchmarks[r.kind].qty} units · {fmt(data.benchmarks[r.kind].unit)} mchango kwa kipimo / contribution per unit.</p>}</>}
           </div>}
         </article>;
       })}
       {ranked.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+5)} style={{...pill(false),width:"100%",marginTop:6}}>Zaidi / Show more ({ranked.length-limit})</button>}
-      <p style={{fontSize:10.5,color:t.dim,lineHeight:1.45,margin:"9px 0 0"}}>Uamuzi: idadi na mchango kwa kipimo dhidi ya kiwango cha kati cha aina; bidhaa 2 au zaidi na idadi 3 au zaidi. / Candidates use category medians, at least 2 eligible active products and 3 net units. Missing, zero or mixed-unit costs excluded. Kagua stoo na gharama; si utabiri / Verify stock and costs; not a forecast.</p>
+      <p style={{fontSize:10.5,color:t.dim,lineHeight:1.45,margin:"9px 0 0"}}>Uamuzi: idadi na mchango kwa kipimo dhidi ya kiwango cha kati cha aina; bidhaa 2 au zaidi na idadi 3 au zaidi. / Candidates use category medians, at least 2 eligible active products and 3 net units. Missing, zero or mixed-unit costs excluded. Kagua kiasi cha bidhaa na gharama; si utabiri / Verify stock and costs; not a forecast.</p>
       <p style={{fontSize:10.5,color:t.dim,lineHeight:1.45,margin:"5px 0 0"}}>Gharama ya sasa tu; hakuna mgawo wa ununuzi, malipo ya wafanyakazi au uendeshaji. / Current configured costs only; no allocation of purchases, staff pay or operations. No recipe or historical cost ledger.</p>
     </div>}
   </section>;
@@ -5611,11 +5595,8 @@ function AkiliTab({onGoTo}) {
   const [akiliCustomEnd,setAkiliCustomEnd]=useState(today());
   function getAkiliRangeDates(){
     const day=today();
-    if(akiliRange==="30days")return {start:shiftDay(day,-29),end:day,label:"Siku 30 / Last 30 Days"};
-    if(akiliRange==="week")return {...weekToDate(day),label:"Wiki Hii / This Week · "+WEEK_LABEL};
-    if(akiliRange==="month")return {...monthToDate(day),label:"Mwezi Huu / This Month"};
-    if(akiliRange==="alltime"){ return {start:BUSINESS_START_DATE,end:today(),label:"Muda Wote / All-Time"}; }
-    return {start:akiliCustomStart,end:akiliCustomEnd,label:"Tarehe Maalum / Custom"};
+    if(akiliRange==="alltime")return {start:BUSINESS_START_DATE,end:day,label:"Muda Wote / All-Time"};
+    return reviewPeriod(day,akiliRange)||{start:akiliCustomStart,end:akiliCustomEnd,label:"Tarehe Maalum / Custom"};
   }
   const {start:rangeStart,end:rangeEnd,label:rangeLabel} = getAkiliRangeDates();
   const period=useFinanceRows(rangeStart,rangeEnd);
@@ -5855,7 +5836,7 @@ function AkiliTab({onGoTo}) {
 
   const insights=[];
   if(!presenterMode)itemStats.filter(i=>i.eligible&&i.margin<0&&i.qty>0).slice(0,2).forEach(i=>insights.push({c:"danger",msg:i.name+" · Mchango hasi / Negative item contribution ("+i.margin.toFixed(1)+"%). Kagua bei na gharama / Review price and unit cost."}));
-  if(!presenterMode)itemStats.filter(i=>i.status==="star").slice(0,2).forEach(i=>insights.push({c:"good",msg:i.name+" · Jaribu kutangaza baada ya kukagua stoo / Promotion candidate; verify stock first."}));
+  if(!presenterMode)itemStats.filter(i=>i.status==="star").slice(0,2).forEach(i=>insights.push({c:"good",msg:i.name+" · Jaribu kutangaza baada ya kukagua kiasi cha bidhaa / Promotion candidate; verify stock first."}));
   if(costs>gross*0.6&&gross>0)insights.push({c:"warn",msg:"Expenses are "+Math.round(costs/gross*100)+"% of revenue. Reduce costs to increase profit."});
   buildMixFlags(wkCmp).slice().reverse().forEach(f=>insights.unshift(f));
   if(products.unknownCount)insights.push({c:"info",msg:products.unknownCount+" bidhaa hazikubaliki kwa makadirio ya mchango / Sold products excluded from contribution estimates. Kagua gharama na vipimo / Review costs and units."});
@@ -5916,7 +5897,7 @@ function AkiliTab({onGoTo}) {
     }
     const lowStock = !presenterMode&&synced&&stockHistory.ready?stockPlan.rows.filter(r=>["zero","urgent","low"].includes(r.status)):[];
     if(lowStock.length>0){
-      lines.push(`📦 Stoki Inayoisha / Low Stock: ${lowStock.length} bidhaa`);
+      lines.push(`📦 Bidhaa Zinazokaribia Kuisha / Low Stock: ${lowStock.length} bidhaa`);
     }
     lines.push(``,`— Unyamwezini Jiko La Bibi JJJ`);
     setAkiliPreview(lines.join("\n"));
@@ -6110,10 +6091,10 @@ function AkiliTab({onGoTo}) {
         y += rowsForItems*46 + 30;
       }
 
-      // Stock Forecast — was missing from this export entirely; mirrors the live Utabiri wa Stoki card
+      // Stock Forecast — was missing from this export entirely; mirrors the live Utabiri wa Akiba ya Bidhaa card
       if(stockList.length>0){
         ctx.fillStyle = "#0B1F45"; ctx.font="bold 15px Arial"; ctx.textAlign="left";
-        ctx.fillText("\ud83d\udce6 Stoo (siku 30 kamili) / Stock cover (30 complete days)", PAD, y);
+        ctx.fillText("\ud83d\udce6 Akiba ya bidhaa (siku 30 kamili) / Stock cover (30 complete days)", PAD, y);
         y += 22;
         stockList.slice(0,stockShown).forEach(p=>{
           const qty = p.qty;
@@ -6215,7 +6196,7 @@ function AkiliTab({onGoTo}) {
         ctx.fillStyle="rgba(11,31,69,0.75)"; ctx.font="12px Arial"; ctx.textAlign="left";
         ctx.fillText("Vinywaji Jumla / Beverages: "+fmt(catMix.bev)+" ("+Math.round(catMix.bev/catMix.total*100)+"%)  \u00b7  Pombe / Alcohol: "+fmt(catMix.alc)+"  \u00b7  Bila Pombe / Non-alc: "+fmt(catMix.soft), PAD, y);
         y += 22;
-        if(catMix.buyTotal>0){ ctx.fillText("Stock ya vinywaji iliyonunuliwa / Beverage stock bought: "+fmt(catMix.buyTotal), PAD, y); y += 22; }
+        if(catMix.buyTotal>0){ ctx.fillText("Vinywaji vilivyonunuliwa kwa akiba / Beverage stock bought: "+fmt(catMix.buyTotal), PAD, y); y += 22; }
         y += 20;
       }
 
@@ -6361,14 +6342,14 @@ function AkiliTab({onGoTo}) {
       <Card fold={"ak-period"} style={{padding:"1rem",marginBottom:10}}>
         <p style={{fontFamily:"sans-serif",fontSize:"9px",fontWeight:700,color:t.dim2,textTransform:"uppercase",letterSpacing:"1px",margin:"0 0 8px"}}>Kipindi cha Uchambuzi / Analysis Period</p>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:akiliRange==="custom"?8:0}}>
-          {[["30days","Siku 30"],["week","Wiki Hii"],["month","Mwezi Huu"],["alltime","Muda Wote"],["custom","Chagua Tarehe"]].map(([k,l])=>(
+          {[["30days","Siku 30"],["week","Wiki Hii"],["last7","Siku 7"],["month","Mwezi Huu"],["previousMonth","Mwezi Uliopita"],["alltime","Muda Wote"],["custom","Chagua Tarehe"]].map(([k,l])=>(
             <button key={k} onClick={()=>setAkiliRange(k)} style={{padding:"5px 11px",borderRadius:99,border:"1px solid "+(akiliRange===k?t.gold:t.border),background:akiliRange===k?t.gold+"18":"transparent",color:akiliRange===k?t.gold:t.dim2,fontFamily:"sans-serif",fontSize:"11px",fontWeight:akiliRange===k?700:400,cursor:"pointer"}}>{l}</button>
           ))}
         </div>
         <div style={{marginTop:10,padding:"9px 12px",borderRadius:10,background:t.gold+"12",display:"flex",alignItems:"center",gap:7}}>
           <i className="ti ti-calendar" style={{fontSize:14,color:t.gold}}/>
           <span style={{fontFamily:"sans-serif",fontSize:13,fontWeight:700,color:t.text}}>{rangeStart} → {rangeEnd}</span>
-          <span style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>({rangeLabel})</span>
+          <span style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2}}>({rangeLabel}){["last7","30days"].includes(akiliRange)?" · Pamoja na leo / Includes today":""}</span>
         </div>
         {akiliRange==="custom" && <div style={{display:"flex",gap:8,alignItems:"center",marginTop:8}}>
           <input type="date" value={akiliCustomStart} onChange={e=>{const v=e.target.value;if(v&&v<=today()){setAkiliCustomStart(v);if(v>akiliCustomEnd)setAkiliCustomEnd(v);}}} min={BUSINESS_START_DATE} max={today()} style={{flex:1,minWidth:0,width:"100%",boxSizing:"border-box",padding:"7px 6px",borderRadius:8,border:"1px solid "+t.border,background:t.inputBg,fontFamily:"sans-serif",fontSize:12,color:t.inputColor,outline:"none"}}/>
@@ -6380,7 +6361,7 @@ function AkiliTab({onGoTo}) {
       {period.error&&<Card><p style={{color:t.rd}}>Imeshindwa kupakia rekodi / Could not load complete records.</p><button onClick={period.reload}>Jaribu tena / Retry</button></Card>}
       </>}>
         <FocusPanel key="overview" sw="Muhtasari" en="Overview" icon="ti-dashboard">
-      <AkiliHero sales={s30} itemCosts={itemCosts} costs={c30} start={rangeStart} end={rangeEnd} gross={gross} spend={costs} net={net} margin={margin} includeStaffCosts={includeStaffCosts} loading={loading} drivers={drivers}/>
+      <AkiliHero sales={s30} itemCosts={itemCosts} costs={c30} start={rangeStart} end={rangeEnd} gross={gross} spend={costs} net={net} margin={margin} includeStaffCosts={includeStaffCosts} loading={loading} error={period.error} drivers={drivers}/>
       {/* ═══ DIRA YA BIASHARA / BUSINESS COMPASS — bold, always visible, never masked ═══ */}
       <Card glow style={{padding:"1.3rem",marginBottom:10,border:"2px solid "+compassZone(costs>0?compassFull:1).color+"55"}}>
         <div style={{textAlign:"center",marginBottom:12}}>
@@ -6591,7 +6572,7 @@ function AkiliTab({onGoTo}) {
             <div style={{fontFamily:"sans-serif",fontSize:13,fontWeight:800,color:t.pu}}>{presenterMode?Math.round(catMix.alc/catMix.bev*100)+"%":fmt(catMix.alc)}</div>
           </div>
         </div>}
-        {!presenterMode&&catMix.buyTotal>0&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"10px 0 0"}}>Vinywaji: mauzo {fmt(catMix.bev)} − stock iliyonunuliwa {fmt(catMix.buyTotal)} = <b style={{color:catMix.bev-catMix.buyTotal>=0?t.gr:t.rd}}>{fmt(catMix.bev-catMix.buyTotal)}</b></p>}
+        {!presenterMode&&catMix.buyTotal>0&&<p style={{fontFamily:"sans-serif",fontSize:10,color:t.dim2,margin:"10px 0 0"}}>Vinywaji: mauzo {fmt(catMix.bev)} − ununuzi wa bidhaa za akiba {fmt(catMix.buyTotal)} = <b style={{color:catMix.bev-catMix.buyTotal>=0?t.gr:t.rd}}>{fmt(catMix.bev-catMix.buyTotal)}</b></p>}
       </Card>}
       {itemStats.length>0&&<Card fold={"ak-items"} foldDef={false} style={{padding:"1rem"}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:12}}>
@@ -6798,16 +6779,16 @@ function StockIntelligencePanel142({data,status="ok",onRetry,compact=false}){
   if(presenterMode)return null;
   const box={background:t.cardBg,border:"1px solid "+t.border,borderRadius:15,padding:12,margin:"10px 0",minWidth:0,fontFamily:"system-ui,sans-serif",color:t.text};
   const sub={fontSize:11,color:t.dim,lineHeight:1.45,margin:"6px 0"};
-  const title=<b style={{fontSize:15,color:t.gold}}>Akili ya stoo / Stock intelligence</b>;
+  const title=<b style={{fontSize:15,color:t.gold}}>Uchambuzi wa akiba ya bidhaa / Stock intelligence</b>;
   if(status!=="ok"||!data)return <section style={box}>{title}<p style={sub}>{status==="error"?"Historia haipatikani / History unavailable":"Inapakia / Loading"}</p>{status==="error"&&onRetry&&<button onClick={onRetry}>Jaribu tena / Retry</button>}</section>;
   const d=data,m=n=>Number.isFinite(n)?fmt(Math.round(n)):"—",count=n=>n===null?"—":n;
   const kpi=(l,v,color)=><div style={{background:t.bg3,borderRadius:10,padding:9,minWidth:0}}><div style={{fontSize:10.5,color:t.dim}}>{l}</div><b style={{display:"block",fontSize:22,color,overflowWrap:"anywhere"}}>{v}</b></div>;
   const opts=[["action","Kagua / Review"],["order","Nunua / Reorder"],["slow","Mauzo sifuri / No sales"],["all","Zote / All"]];
   const filtered=d.rows.filter(r=>filter==="all"||filter==="order"&&r.reorder>0||filter==="slow"&&r.slow||filter==="action"&&!["ok","sample"].includes(r.status));
-  return <section style={box} aria-label="Akili ya stoo / Stock intelligence">
+  return <section style={box} aria-label="Uchambuzi wa akiba ya bidhaa / Stock intelligence">
     {title}<p style={sub}>{d.start} – {d.end} · Siku 30 kamili / 30 complete days · {d.days}/30 siku zenye mauzo / sales days. Vinywaji vya vipande sawa tu / Compatible packaged drinks only.</p>
     <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
-      {kpi("Stoo inayohitaji ukaguzi / Shortage alerts",d.shortages,t.rd)}{kpi("Hali haitoshei / Count-status mismatch",d.conflicts,t.gold)}
+      {kpi("Bidhaa zinazohitaji ukaguzi / Shortage alerts",d.shortages,t.rd)}{kpi("Hali haitoshei / Count-status mismatch",d.conflicts,t.gold)}
       {kpi("Idadi haijulikani / Unknown counts",d.unknown,t.bl)}{kpi("Hakuna mauzo / No recorded sales",d.slow,t.pu)}
     </div>
     <div style={{display:"flex",justifyContent:"space-between",gap:6,fontSize:11,marginTop:9}}><span>Idadi iliyowekwa / Recorded count coverage</span><b>{d.known}/{d.rows.length}</b></div>
@@ -6818,19 +6799,19 @@ function StockIntelligencePanel142({data,status="ok",onRetry,compact=false}){
       <b style={{fontSize:19,color:t.gold,overflowWrap:"anywhere"}}>{d.pricedOrders?m(d.orderValue):"—"}</b>
       <div style={sub}>{d.orders} bidhaa / items · {d.pricedOrders} zenye gharama / priced. Si Gharama iliyolipwa / Not recorded expense.</div>
     </div>
-    <div role="group" aria-label="Chuja stoo / Stock filters" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}>{opts.map(([k,l])=><button key={k} aria-pressed={filter===k} onClick={()=>{setFilter(k);setLimit(5)}} style={{minHeight:42,minWidth:0,padding:5,borderRadius:9,border:"1px solid "+(filter===k?t.gold:t.border),background:filter===k?t.bg3:"transparent",color:filter===k?t.gold:t.text,fontWeight:750,fontSize:11}}>{l}</button>)}</div>
+    <div role="group" aria-label="Chuja bidhaa / Stock filters" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:5}}>{opts.map(([k,l])=><button key={k} aria-pressed={filter===k} onClick={()=>{setFilter(k);setLimit(5)}} style={{minHeight:42,minWidth:0,padding:5,borderRadius:9,border:"1px solid "+(filter===k?t.gold:t.border),background:filter===k?t.bg3:"transparent",color:filter===k?t.gold:t.text,fontWeight:750,fontSize:11}}>{l}</button>)}</div>
     {!filtered.length&&<p style={sub}>Hakuna bidhaa zinazolingana / No matching products.</p>}
     {filtered.slice(0,compact?Math.min(limit,5):limit).map(r=>{
       const c=["zero","urgent","conflict"].includes(r.status)?t.rd:r.status==="ok"?t.gr:t.gold;
       return <article key={r.id} style={{borderTop:"1px solid "+t.border,padding:"8px 0",marginTop:4,minWidth:0}}>
         <div style={{display:"flex",alignItems:"start",justifyContent:"space-between",gap:6}}><div style={{minWidth:0,overflowWrap:"anywhere"}}><b style={{fontSize:12.5}}>{r.name}</b><div style={{fontSize:10.5,color:c}}>{STOCK_STATUS_142[r.status]}</div></div><b style={{fontSize:13,overflowWrap:"anywhere",minWidth:0}}>{count(r.qty)} <span style={{fontSize:10,color:t.dim}}>vipande / units</span></b></div>
-        {r.cover!==null&&<><div style={{display:"flex",justifyContent:"space-between",gap:5,fontSize:11,marginTop:5}}><span>Siku za stoo / Est. cover</span><b>{r.cover.toFixed(1)}</b></div><div style={{height:7,background:t.bg3,borderRadius:5,overflow:"hidden",margin:"4px 0"}}><div style={{height:"100%",background:c,width:Math.min(100,r.cover/7*100)+"%"}}/></div></>}
+        {r.cover!==null&&<><div style={{display:"flex",justifyContent:"space-between",gap:5,fontSize:11,marginTop:5}}><span>Siku za akiba / Est. cover</span><b>{r.cover.toFixed(1)}</b></div><div style={{height:7,background:t.bg3,borderRadius:5,overflow:"hidden",margin:"4px 0"}}><div style={{height:"100%",background:c,width:Math.min(100,r.cover/7*100)+"%"}}/></div></>}
         {r.reorder>0&&<div style={{fontSize:11,color:t.gold}}>Pendekezo / Reorder: <b>{r.reorder} vipande / units</b> · {m(r.orderValue)}</div>}
         {r.invalid&&<p style={sub}>Hakiki rekodi kabla ya kuagiza / Verify sales records before ordering.</p>}
       </article>;
     })}
     {!compact&&filtered.length>limit&&<button onClick={()=>setLimit(v=>v+10)} style={{width:"100%",minHeight:42,borderRadius:8,border:"1px solid "+t.border,background:t.bg3,color:t.text}}>Zaidi / More ({filtered.length-limit})</button>}
-    <p style={sub}>Kasi = mauzo ÷ siku 30 za kalenda; siku bila rekodi = 0. Angalau siku 7 za mauzo na 3 za bidhaa. / Sales pace = units ÷ 30 calendar days; missing dates = 0. At least 7 business sales days and 3 product sales days. Thibitisha vipimo na stoo halisi / Verify unit compatibility and physical stock. Si ushahidi wa upotevu / Not evidence of loss.</p>
+    <p style={sub}>Kasi = mauzo ÷ siku 30 za kalenda; siku bila rekodi = 0. Angalau siku 7 za mauzo na 3 za bidhaa. / Sales pace = units ÷ 30 calendar days; missing dates = 0. At least 7 business sales days and 3 product sales days. Thibitisha vipimo na kiasi halisi cha bidhaa / Verify unit compatibility and physical stock. Si ushahidi wa upotevu / Not evidence of loss.</p>
   </section>;
 }
 function StockReconciliation142({data}){
@@ -6843,7 +6824,7 @@ function StockReconciliation142({data}){
   const labels=[["opening","Idadi ya mwanzo / Opening count"],["received","Zilizopokelewa / Received"],["sold","Zilizouzwa halisi / Physically sold"],["waste","Zilizoharibika / Recorded waste"],["other","Zilizotoka nyingine / Other out"],["closing","Idadi ya mwisho halisi / Physical closing count"]];
   return <section style={{padding:12,margin:"10px 0",borderRadius:15,border:"1px solid "+t.border,background:t.cardBg,color:t.text,fontFamily:"system-ui,sans-serif",minWidth:0}} aria-label="Ukaguzi wa upotevu / Waste and count check">
     <b style={{fontSize:15,color:t.gold}}>Ukaguzi wa upotevu / Waste & count check</b>
-    <p style={sub}>Karatasi ya ukaguzi wa siku moja; haihifadhiwi wala kubadili stoo au Faida. / One-day worksheet; not saved and does not change stock or profit. Jaza idadi halisi; marejesho, zawadi na uhamisho lazima zilinganishwe kwa vipimo sawa. / Confirm physical movements in matching units; returned units that re-enter stock count as received, gifts/transfers out as other out.</p>
+    <p style={sub}>Karatasi ya ukaguzi wa siku moja; haihifadhiwi wala kubadili akiba ya bidhaa au Faida. / One-day worksheet; not saved and does not change stock or profit. Jaza idadi halisi; marejesho, zawadi na uhamisho lazima zilinganishwe kwa vipimo sawa. / Confirm physical movements in matching units; returned units that re-enter stock count as received, gifts/transfers out as other out.</p>
     <label style={{fontSize:11,display:"block"}}>Bidhaa / Product<select value={id} onChange={e=>{setId(e.target.value);setDraft({})}} style={field}><option value="">Chagua / Choose</option>{(data?.rows||[]).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
     {item&&<><label style={{fontSize:11,display:"block",marginTop:7}}>Tarehe / Date<input type="date" max={data.end} min={BUSINESS_START_DATE} value={day} onChange={e=>{setDay(e.target.value);setDraft({})}} style={field}/></label>
     <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:7,marginTop:8}}>{labels.map(([k,l])=><label key={k} style={{fontSize:11,minWidth:0,overflowWrap:"anywhere"}}>{l}<input inputMode="numeric" maxLength={8} value={draft[k]??""} placeholder="0" onChange={e=>setDraft(v=>({...v,[k]:e.target.value}))} style={field}/></label>)}</div>
@@ -6952,16 +6933,16 @@ function InventoryIntelligencePanel(){
   const stat=(label,value,sub,color)=> <div style={{minWidth:0,padding:10,border:"1px solid #ffffff25",borderRadius:12,background:"#ffffff0b"}}>
     <div style={{fontSize:10.5,color:"#D3DDEA",lineHeight:1.35}}>{label}</div><div style={{fontWeight:850,fontSize:"clamp(17px,4.9vw,24px)",color,overflowWrap:"anywhere",fontVariantNumeric:"tabular-nums",margin:"4px 0"}}>{value}</div><div style={{fontSize:10,color:"#D3DDEA",lineHeight:1.35}}>{sub}</div>
   </div>;
-  return <section aria-label="Stoo na gharama / Inventory and costs" style={{fontFamily:"system-ui,sans-serif",minWidth:0}}>
+  return <section aria-label="Akiba ya bidhaa na gharama / Inventory and costs" style={{fontFamily:"system-ui,sans-serif",minWidth:0}}>
     <div style={{background:"linear-gradient(135deg,#0B1F45,#182E48)",border:"1px solid #D4AF3755",borderRadius:18,padding:14,color:"#fff",marginBottom:10}}>
       <div style={{fontSize:11,fontWeight:750,color:"#F4D48A"}}>MENYU · JIKO LA BIBI JJJ</div>
-      <h2 style={{fontSize:21,lineHeight:1.2,fontWeight:850,margin:"4px 0 6px"}}>Stoo na gharama / Inventory & costs</h2>
-      <div style={{fontSize:11,color:"#D3DDEA",lineHeight:1.4,marginBottom:10}}>Stoo iliyorekodiwa, si hesabu ya moja kwa moja. / Recorded counts, not live physical inventory.</div>
+      <h2 style={{fontSize:21,lineHeight:1.2,fontWeight:850,margin:"4px 0 6px"}}>Akiba ya bidhaa na gharama / Inventory & costs</h2>
+      <div style={{fontSize:11,color:"#D3DDEA",lineHeight:1.4,marginBottom:10}}>Kiasi kilichorekodiwa, si hesabu ya moja kwa moja. / Recorded counts, not live physical inventory.</div>
       {!synced&&<p role="status" style={{fontSize:11,color:"#F5D488",margin:"0 0 8px"}}>Muunganisho haujathibitishwa / Connection not confirmed</p>}
       <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
         {stat("Thamani inayokadiriwa / Known stock value",readyStock&&data.valued?money(data.value):"—",data.valued+" / "+data.rows.length+" bidhaa zenye thamani / valued items","#F5D488")}
-        {stat("Tahadhari / Alerts",readyStock?data.attention:"—","Stoo "+INV_LOW+" au chini / "+INV_LOW+" or fewer","#FDA4AF")}
-        {stat("Stoo iliyorekodiwa / Counted items",readyStock?data.known+" / "+data.rows.length:"—","Idadi haijulikani kwa nyingine / Others unknown","#7DD3FC")}
+        {stat("Tahadhari / Alerts",readyStock?data.attention:"—","Kiasi "+INV_LOW+" au chini / "+INV_LOW+" or fewer","#FDA4AF")}
+        {stat("Bidhaa zilizohesabiwa / Counted items",readyStock?data.known+" / "+data.rows.length:"—","Idadi haijulikani kwa nyingine / Others unknown","#7DD3FC")}
         {stat("Gharama haijawekwa / Cost missing",readyStock?data.missing:"—","Bei ya ununuzi au gharama / Unit cost","#F5D488")}
       </div>
       <div style={{display:"flex",alignItems:"center",gap:8,marginTop:10}}>
@@ -6974,7 +6955,7 @@ function InventoryIntelligencePanel(){
     <ProductIntelligence140 data={products} ready={history.ready&&synced} loading={history.loading} error={history.error} start={start} end={end}/>
     <Card style={{padding:12}}>
       <div style={{display:"flex",alignItems:"start",justifyContent:"space-between",gap:10,marginBottom:9}}>
-        <div style={{minWidth:0}}><h3 style={{fontSize:15,fontWeight:850,color:t.text,margin:0}}>Hatua zinazofuata / Next actions</h3><div style={{fontSize:11,color:t.dim,lineHeight:1.4,marginTop:3}}>Kagua stoo halisi kabla ya kuagiza. / Verify physical counts before buying.</div></div>
+        <div style={{minWidth:0}}><h3 style={{fontSize:15,fontWeight:850,color:t.text,margin:0}}>Hatua zinazofuata / Next actions</h3><div style={{fontSize:11,color:t.dim,lineHeight:1.4,marginTop:3}}>Kagua kiasi halisi cha bidhaa kabla ya kuagiza. / Verify physical counts before buying.</div></div>
         <button type="button" onClick={history.reload} disabled={history.loading} style={{...pill(false),flexShrink:0}}>↻ Onyesha / Refresh</button>
       </div>
       <div style={{fontSize:11,color:history.error?t.rd:t.dim,marginBottom:9}}>{history.loading?"Inapakia historia / Loading history":history.error?"Historia haikupatikana / History unavailable":start+" – "+end+" · Siku 30 kamili / 30 complete days"}</div>
@@ -6984,7 +6965,7 @@ function InventoryIntelligencePanel(){
       </div>
       <input aria-label="Tafuta bidhaa / Search products" placeholder="Tafuta bidhaa / Search products" value={query} onChange={e=>{setQuery(e.target.value);setLimit(6);setEdit(null);}} style={{margin:"10px 0 5px",width:"100%",minWidth:0,minHeight:44,boxSizing:"border-box",border:"1px solid "+t.border,borderRadius:10,background:t.inputBg,color:t.inputColor,padding:"9px 11px",fontSize:13}}/>
       {filter==="restock"&&<p style={{fontSize:11,color:t.dim,lineHeight:1.5,margin:"5px 0"}}>Makadirio: siku 7 za mahitaji kwa kasi ya mauzo ya siku 30; vinywaji vilivyofungwa tu. / Estimated 7-day need at 30-day sales pace; packaged drinks only. Use only if stock and sale units match.</p>}
-      {filter==="slow"&&<p style={{fontSize:11,color:t.dim,lineHeight:1.5}}>Stoo chanya bila mauzo yaliyorekodiwa katika siku 30; si ushahidi wa upotevu. / Positive stock with no recorded sales in 30 days; not proof of waste.</p>}
+      {filter==="slow"&&<p style={{fontSize:11,color:t.dim,lineHeight:1.5}}>Bidhaa zilizopo bila mauzo yaliyorekodiwa katika siku 30; si ushahidi wa upotevu. / Positive stock with no recorded sales in 30 days; not proof of waste.</p>}
       {!!notice&&<p role="status" style={{fontSize:11,color:t.dim,lineHeight:1.4}}>{notice}</p>}
       {visible.length===0&&<p style={{fontSize:12,color:t.dim,padding:"10px 0"}}>{(filter==="restock"||filter==="slow")&&!history.ready?"Takwimu za mauzo hazijapatikana / Sales history unavailable":"Hakuna bidhaa zinazolingana / No matching products"}</p>}
       {visible.slice(0,limit).map(r=>{
@@ -7009,7 +6990,7 @@ function InventoryIntelligencePanel(){
           {r.mixed&&<div style={{fontSize:10.5,color:t.dim,marginTop:5}}>Vipimo tofauti; thamani na nafasi ya faida hazikadiriwi. / Mixed units; value and contribution not estimated.</div>}
           {r.contribution!==null&&<div style={{fontSize:11,color:r.contribution<0?t.rd:t.dim,marginTop:5}}>Mauzo − gharama za bidhaa / Sales less item costs (30d): <b>{money(r.contribution)}</b><span style={{display:"block",fontSize:10}}>Kabla ya gharama za siku / Before daily expenses</span></div>}
           {r.cover!==null&&!r.conflict&&<div style={{background:t.bg4,borderRadius:8,padding:"7px 8px",marginTop:7,fontSize:11,color:t.text}}>
-            <div style={{display:"flex",justifyContent:"space-between",gap:6}}><span>Siku za stoo / Est. days of stock</span><b>{r.cover.toFixed(1)}</b></div>
+            <div style={{display:"flex",justifyContent:"space-between",gap:6}}><span>Siku za akiba / Est. days of stock</span><b>{r.cover.toFixed(1)}</b></div>
             <div style={{height:6,background:t.border,borderRadius:99,overflow:"hidden",margin:"7px 0"}}><div style={{width:Math.min(100,r.cover/INV_COVER_DAYS*100)+"%",height:"100%",background:r.cover<INV_COVER_DAYS?t.gold:t.gr,borderRadius:99}}/></div>
             {r.order>0&&<b style={{color:t.gold}}>Pendekezo / Est. reorder: {r.order} vipande / units</b>}
           </div>}
@@ -7253,7 +7234,7 @@ function MenuTab() {
                 </div>:<button onClick={()=>{setCed(item.id);setCv(String(cost||""));}} style={{background:"none",border:"none",fontFamily:"sans-serif",fontSize:10,color:cost?t.gr:t.dim2,cursor:"pointer",padding:0}}>{cost?fmt(cost):"Set cost"}</button>}
               </div>
               <div style={{display:"flex",alignItems:"center",gap:6,paddingLeft:26,marginTop:3}}>
-                <span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>Stoki/Stock:</span>
+                <span style={{fontFamily:"sans-serif",fontSize:9,color:t.dim2}}>Kiasi / Stock:</span>
                 {qed===item.id?<div style={{display:"flex",gap:4}}>
                   <input type="number" value={qv} onChange={e=>setQv(e.target.value)} autoFocus placeholder="0" style={{width:62,padding:"2px 6px",borderRadius:4,border:"1px solid "+t.bl,background:t.inputBg,fontFamily:"sans-serif",fontSize:11,color:t.inputColor,outline:"none"}}/>
                   <button onClick={async()=>{if(await setStockQty(item.id,qv))setQed(null);}} style={{background:t.bl,color:"#fff",border:"none",borderRadius:4,padding:"2px 7px",fontSize:11,cursor:"pointer",fontWeight:700}}>OK</button>
@@ -7319,7 +7300,7 @@ function MenuTab() {
         </div>
       </div>
         </FocusPanel>
-        <FocusPanel key="inventory" sw="Stoo" en="Inventory" icon="ti-package">
+        <FocusPanel key="inventory" sw="Akiba ya bidhaa" en="Inventory" icon="ti-package">
       <InventoryIntelligencePanel/>
         </FocusPanel>
         <FocusPanel key="cost-intelligence" sw="Gharama" en="Cost intelligence" icon="ti-calculator">
@@ -8649,15 +8630,15 @@ function localAdvice(ctx,q){
   }
   if(ctx.productIntelligence28&&/chakula|menu|dish|bei|price|food|product|bidhaa|margin/.test(ql)){
     const d=ctx.productIntelligence28;
-    L.push("🍛 Mchango wa bidhaa / Eligible contribution: "+(d.eligibleProducts?f(d.eligibleContribution):"—")+" ("+d.eligibleProducts+"/"+d.soldProducts+" products). Si Faida / Not full profit. "+d.excludedProducts+" bidhaa zimeondolewa kwa gharama au vipimo / excluded for cost or unit eligibility. "+d.leaders.slice(0,3).map(r=>r.name+": "+f(r.contribution)).join("; ")+". Kagua gharama za sasa na stoo kabla ya kutangaza / Verify current costs and stock before promotion.");
+    L.push("🍛 Mchango wa bidhaa / Eligible contribution: "+(d.eligibleProducts?f(d.eligibleContribution):"—")+" ("+d.eligibleProducts+"/"+d.soldProducts+" products). Si Faida / Not full profit. "+d.excludedProducts+" bidhaa zimeondolewa kwa gharama au vipimo / excluded for cost or unit eligibility. "+d.leaders.slice(0,3).map(r=>r.name+": "+f(r.contribution)).join("; ")+". Kagua gharama za sasa na akiba ya bidhaa kabla ya kutangaza / Verify current costs and stock before promotion.");
   }
   if(ctx.monthlyForecast&&/forecast|project|target|mwezi|makadirio|lengo|break.even/.test(ql)){
     const d=ctx.monthlyForecast;
     L.push("Makadirio ya mwezi / Monthly outlook ("+d.start.slice(0,7)+", through "+d.yesterday+"): "+(d.salesReady?f(d.projectedSales)+" mauzo / projected sales":"Mauzo hayajakadirika / Sales estimate unavailable")+". "+(d.profitReady?f(d.profit)+" faida / projected profit; "+f(d.total)+" mauzo ya kufidia gharama / sales to cover projected costs. "+costText138({goods:d.goods,staff:d.payroll,operations:d.operations},d.staff).join("; "):"Faida haijakadiriwa / Profit estimate withheld due to record coverage or payroll baseline.")+" Mfano tu / Scenario only; 28 completed calendar days; payroll separate monthly estimate, all projected costs fixed for sales sensitivity.");
   }
-  if(ctx.stockIntelligence&&/stoo|stoki|stock|inventory|waste|upotevu|nunua|reorder/.test(ql)){
+  if(ctx.stockIntelligence&&/stoo|stoki|stock|inventory|akiba|hesabu za bidhaa|bidhaa gani|waste|upotevu|nunua|reorder/.test(ql)){
     const d=ctx.stockIntelligence;
-    L.push("Akili ya stoo / Stock intelligence: "+d.shortages+" tahadhari za stoo / shortage alerts, "+d.conflicts+" hali na idadi hazilingani / count-status mismatches, "+d.unknownCounts+" idadi haijulikani / unknown counts. "+d.orders+" bidhaa za kukagua ununuzi / items to review for purchasing. "+d.alerts.map(r=>r.name+": "+(STOCK_STATUS_142[r.status]||r.status)+(r.reorderUnits>0?" · "+r.reorderUnits+" vipande / units":"")).join("; ")+". Hakiki idadi halisi; hakuna daftari la upotevu / Verify physical counts; no waste ledger. Hii si ushahidi wa wizi / Not proof of theft.");
+    L.push("Uchambuzi wa akiba ya bidhaa / Stock intelligence: "+d.shortages+" tahadhari za akiba ya bidhaa / shortage alerts, "+d.conflicts+" hali na idadi hazilingani / count-status mismatches, "+d.unknownCounts+" idadi haijulikani / unknown counts. "+d.orders+" bidhaa za kukagua ununuzi / items to review for purchasing. "+d.alerts.map(r=>r.name+": "+(STOCK_STATUS_142[r.status]||r.status)+(r.reorderUnits>0?" · "+r.reorderUnits+" vipande / units":"")).join("; ")+". Hakiki idadi halisi; hakuna daftari la upotevu / Verify physical counts; no waste ledger. Hii si ushahidi wa wizi / Not proof of theft.");
   }
   L.push("➡️ Hatua ya wiki hii: chagua jambo MOJA hapo juu na ulijaribu kwa siku 7, kisha linganisha mauzo. / This week: pick ONE point above, try it for 7 days, then compare sales.");
   L.push("ℹ️ Hii ni uchambuzi wa msingi kutoka takwimu zako (si AI). Unganisha Claude/Gemini/ChatGPT/Grok upate ushauri wa kina zaidi. / Basic analysis from your numbers (not AI). Connect an AI for deeper advice.");
@@ -8671,7 +8652,7 @@ const ADV_PROVIDERS=[
   {k:"grok",   name:"Grok",    by:"xAI",       c:"#6B7280"},
 ];
 const ADV_QUICK=[
-  ["📦","Stoo gani inahitaji ukaguzi na ununuzi?","Which stock items need checking and reordering?"],
+  ["📦","Bidhaa gani zinahitaji ukaguzi na ununuzi?","Which stock items need checking and reordering?"],
   ["📅","Makadirio ya mauzo na faida ya mwezi huu ni yapi?","What is this month’s sales and profit outlook?"],
   ["📈","Biashara yangu inaendeleaje? Nieleze kwa lugha rahisi.","How is my business doing? Explain simply."],
   ["💡","Nifanye nini wiki hii kuongeza mauzo?","What should I do this week to raise sales?"],
@@ -8830,14 +8811,14 @@ function AdvisorDecisionPanel({ctx,state,staffIncluded,onRefresh,onQuestion}){
   const noAmount="—";
   const actions=[];
   if(ctx.monthlyForecast?.profitReady&&ctx.monthlyForecast.profit<0)actions.push({c:t.rd,head:"Hasara ya makadirio / Projected loss",detail:"Kagua mwelekeo wa mwezi na lengo la mauzo / Review monthly outlook and sales target.",q:"Makadirio ya mwezi huu na lengo la mauzo ni yapi?"});
-  if(ctx.stockIntelligence?.conflicts>0)actions.push({c:t.gold,head:"Kagua tofauti za stoo / Review stock mismatches",detail:"Idadi na hali ya bidhaa hazilingani / Recorded count and availability disagree.",q:"Stoo gani inahitaji ukaguzi na ununuzi?"});
+  if(ctx.stockIntelligence?.conflicts>0)actions.push({c:t.gold,head:"Kagua tofauti za hesabu za bidhaa / Review stock mismatches",detail:"Idadi na hali ya bidhaa hazilingani / Recorded count and availability disagree.",q:"Bidhaa gani zinahitaji ukaguzi na ununuzi?"});
   if(!hasRecords)actions.push({c:t.gold,head:"Hakuna rekodi / No records",detail:"Ingiza mauzo na gharama kabla ya kufanya uamuzi. / Record sales and expenses before deciding.",q:"Nifanye nini kuhakikisha rekodi za biashara ni kamili?"});
   if(missing)actions.push({c:t.gold,head:"Kamilisha gharama za bidhaa / Complete item costs",detail:missing+" rekodi hazina gharama ya bidhaa; Faida inaweza kuwa kubwa kuliko halisi. / Records lack item costs; profit may be overstated.",q:"Nihakikishe vipi gharama za bidhaa zimekamilika?"});
   if(hasRecords&&ctx.daysWithDailyExpensesLast28===0)actions.push({c:t.gold,head:"Kagua gharama za siku / Check daily expenses",detail:"Hakuna gharama za siku zilizoandikwa katika kipindi hiki. / No daily expenses recorded in this period.",q:"Nifuatilieje gharama za siku?"});
   if(hasRecords&&net<0)actions.push({c:t.rd,head:"Gharama zinazidi mauzo / Costs exceed sales",detail:"Pengo la kufidia / Gap to cover: "+fmtN(-net)+". Tofautisha malipo ya wafanyakazi na uendeshaji kabla ya kufanya uamuzi. / Distinguish staff payments from operating costs before deciding.",q:"Gharama zipi nipunguze bila kuharibu ubora?"});
   if(staffIncluded&&ctx.costGroupsLast28.staff>0)actions.push({c:t.pu,head:"Malipo ya wafanyakazi / Staff pay",detail:"Malipo yanaonyeshwa kwa mwezi, si gharama za uendeshaji za siku. / Staff pay is shown by month, separate from daily operations.",q:"Tenganisha gharama za bidhaa, malipo ya wafanyakazi na uendeshaji."});
   if(change!==null&&change<0)actions.push({c:t.gold,head:"Mauzo yameshuka / Sales fell",detail:Math.abs(change)+"% dhidi ya siku 7 zilizotangulia. / Versus the preceding 7 days. Leo bado inaweza kuendelea / Today may be incomplete.",q:"Nifanye nini wiki hii kuongeza mauzo?"});
-  if(ctx.topItemsLast28.length)actions.push({c:t.bl,head:"Linda bidhaa zinazoongoza / Protect top sellers",detail:ctx.topItemsLast28[0].name+" · "+fmtN(ctx.topItemsLast28[0].revenue)+" mauzo / sales. Kagua stoo / Check stock.",q:"Chakula gani nikiongeze, nikiondoa au nibadilishe bei?"});
+  if(ctx.topItemsLast28.length)actions.push({c:t.bl,head:"Linda bidhaa zinazoongoza / Protect top sellers",detail:ctx.topItemsLast28[0].name+" · "+fmtN(ctx.topItemsLast28[0].revenue)+" mauzo / sales. Kagua kiasi cha bidhaa / Check stock.",q:"Chakula gani nikiongeze, nikiondoa au nibadilishe bei?"});
   if(!actions.length)actions.push({c:t.bl,head:"Kagua rekodi / Review records",detail:"Linganisha gharama na mauzo; hakikisha hakuna gharama iliyokosekana. / Reconcile costs and sales; verify no expenses are missing.",q:"Biashara yangu inaendeleaje?"});
   const visible=expanded?actions:actions.slice(0,1);
   const previousMax=Math.max(R.last7Days,R.previous7Days,1);
@@ -8856,7 +8837,7 @@ function AdvisorDecisionPanel({ctx,state,staffIncluded,onRefresh,onQuestion}){
       </div>
       <div style={{fontSize:10.5,color:"#CBD5E1",lineHeight:1.4,marginTop:8}}>{FINANCE_FORMULA} Mauzo ya zamani ni makadirio / Older sales use current cost estimates.</div>
     </div>
-    {ctx.stockIntelligence&&<div style={box}><b style={{fontSize:13,color:t.gold}}>Akili ya stoo / Stock intelligence</b><p style={sub}>{ctx.stockIntelligence.shortages} tahadhari / shortage alerts · {ctx.stockIntelligence.conflicts} tofauti / mismatches · {ctx.stockIntelligence.unknownCounts} idadi haijulikani / unknown counts.</p>{ctx.stockIntelligence.alerts.slice(0,3).map((r,i)=><div key={i} style={{borderTop:"1px solid "+t.border,padding:"6px 0",fontSize:11,overflowWrap:"anywhere"}}><b>{r.name}</b> · {STOCK_STATUS_142[r.status]}{r.reorderUnits>0?" · "+r.reorderUnits+" vipande / units":""}</div>)}<p style={sub}>Kagua idadi halisi; si ushahidi wa upotevu / Verify counts; not proof of loss.</p><button style={{...btn,width:"100%"}} onClick={()=>onQuestion("Stoo gani inahitaji ukaguzi na ununuzi?")}>Uliza kuhusu stoo / Ask about stock</button></div>}
+    {ctx.stockIntelligence&&<div style={box}><b style={{fontSize:13,color:t.gold}}>Uchambuzi wa akiba ya bidhaa / Stock intelligence</b><p style={sub}>{ctx.stockIntelligence.shortages} tahadhari / shortage alerts · {ctx.stockIntelligence.conflicts} tofauti / mismatches · {ctx.stockIntelligence.unknownCounts} idadi haijulikani / unknown counts.</p>{ctx.stockIntelligence.alerts.slice(0,3).map((r,i)=><div key={i} style={{borderTop:"1px solid "+t.border,padding:"6px 0",fontSize:11,overflowWrap:"anywhere"}}><b>{r.name}</b> · {STOCK_STATUS_142[r.status]}{r.reorderUnits>0?" · "+r.reorderUnits+" vipande / units":""}</div>)}<p style={sub}>Kagua idadi halisi; si ushahidi wa upotevu / Verify counts; not proof of loss.</p><button style={{...btn,width:"100%"}} onClick={()=>onQuestion("Bidhaa gani zinahitaji ukaguzi na ununuzi?")}>Uliza kuhusu akiba ya bidhaa / Ask about stock</button></div>}
     <Forecast141 data={ctx.monthlyForecast}/>
     <ProfitDrivers139 data={ctx.profitDrivers28} status={ctx.profitDrivers28?"ok":"unavailable"} onQuestion={onQuestion}/>
     {ctx.productIntelligence28&&<div style={box}>
@@ -9143,7 +9124,7 @@ function ChuoTab() {
         <ChuoBullet title="Kadi Kubwa ya Mapato / Big Revenue Card" body="Chagua Leo, Wiki au Mwezi kuona mauzo, matumizi na faida ya makadirio. / Choose Today, Week or Month to see sales, spending and estimated profit." />
         <ChuoBullet title="Record Sale / Mauzo (kitufe cha kijani)" body="Kinapeleka kwenye tabu ya Ingiza kuandika mauzo mapya. / Green button — jumps to Ingiza tab to record a new sale." />
         <ChuoBullet title="Record Expense / Gharama (kitufe chekundu)" body="Kinapeleka kwenye tabu ya Ingiza kuandika gharama. / Red button — jumps to Ingiza tab to record an expense." />
-        <ChuoBullet title="Tuma Ripoti / Send Report" body="Chagua Leo/Jana/Wiki Hii/Mwezi Huu/Chagua Tarehe, kisha bonyeza kitufe cha kijani cha WhatsApp. Utaona 'Preview' kabla ya kutuma — bonyeza 'Tuma Sasa' kutuma kwenye WhatsApp. / Pick a period, tap the green WhatsApp button, review the preview, then tap 'Send Now' to open WhatsApp with the report pre-written." />
+        <ChuoBullet title="Tuma Ripoti / Send Report" body="Chagua Leo/Jana/Wiki Hii/Siku 7/Mwezi Huu/Mwezi Uliopita/Siku 30/Chagua Tarehe, kisha bonyeza kitufe cha kijani cha WhatsApp. Utaona 'Preview' kabla ya kutuma — bonyeza 'Tuma Sasa' kutuma kwenye WhatsApp. / Pick a period, tap the green WhatsApp button, review the preview, then tap 'Send Now' to open WhatsApp with the report pre-written." />
         <ChuoBullet title="💰 Gharama za Kuendesha / Cost to Run" body="Chini ya Muhtasari wa Haraka. Chagua Mwezi huu au Uliopita. Inaonyesha mauzo, gharama BILA mshahara, mishahara, gharama ZOTE, na faida bila na na mshahara. Mishahara inatoka kwenye gharama ulizoandika kwa aina ya 'Wafanyakazi' kwenye Ingiza. / Below Quick Look. Pick This month or Last. Shows sales, running cost WITHOUT salary, salaries, total cost, and profit with and without salary. Salaries come from costs logged under the 'Staff' category in Ingiza." />
         <ChuoBullet title="Muhtasari wa Haraka / Quick Look" body="Juu ya Leo kuna vigae 4: Kazini Sasa (nani amegonga kuingia), Oda Zinazosubiri, Zimeisha (bidhaa zilizowekwa IMEISHA), na Maoni Mapya. Bonyeza kigae kuruka kwenye tabu yake. Siku za sikukuu kuna kadi ya nne ya Sikukuu inayoonyesha kama Zawadi ya Sikukuu imewashwa. / Four tiles at the top of Leo: On Shift Now (who clocked in), Orders Waiting, Sold Out (items marked sold out) and New Feedback. Tap a tile to jump to its tab. Near a festival an extra Festival card shows whether the Festival Gift is ON — tap it to change." />
         <ChuoBullet title="Today's Sales List" body="Orodha ya mauzo yote ya leo. Bonyeza ✏️ kwenye mauzo yoyote kuhariri kiasi, bei, au huduma. / List of today's sales. Tap ✏️ on any sale to edit quantity, price, or service type." />
@@ -9163,7 +9144,7 @@ function ChuoTab() {
       </ChuoSection>
 
       <ChuoSection icon="📊" color={t.bl} titleSw="Ripoti / Reports" titleEn="Custom date-range reports" isOpen={open==="ripoti"} onToggle={()=>toggle("ripoti")}>
-        <ChuoBullet title="Period Pills / Vitufe vya Kipindi" body="Leo, Jana, Wiki Hii, Siku 7, Mwezi, au Chagua (tarehe zako mwenyewe). Bonyeza 'Get Report' baada ya kuchagua. / Today, Yesterday, This week, Last 7 days, Month, or Custom dates. Tap 'Get Report' after choosing." />
+        <ChuoBullet title="Period Pills / Vitufe vya Kipindi" body="Leo, Jana, Wiki Hii, Siku 7, Mwezi Huu, Mwezi Uliopita, Siku 30, au Chagua (tarehe zako mwenyewe). Ripoti inapakiwa unapochagua; bonyeza Onyesha upya ikihitajika. / Today, Yesterday, This week, Last 7 days, This month, Last month, Last 30 days, or Custom dates. The report loads on selection; tap Refresh report if needed." />
         <ChuoBullet title="Search Box / Sanduku la Kutafuta" body="Andika jina la bidhaa au gharama kutafuta ndani ya mauzo/gharama za kipindi hicho. / Type an item name or expense description to filter within that period's sales/costs." />
         <ChuoBullet title="Tap ✏️ kwenye Mauzo/Gharama" body="Hariri au futa rekodi yoyote moja kwa moja hapa. / Edit or delete any sale/cost record directly from this list." />
         <ChuoBullet title="Send Report / Tuma Ripoti (kijani)" body="Inatuma muhtasari mfupi wa kipindi kupitia WhatsApp. / Sends a short WhatsApp summary of the selected period." />
@@ -9180,23 +9161,23 @@ function ChuoTab() {
       <ChuoSection icon="🧠" color={t.pu} titleSw="Akili / Analytics" titleEn="Business intelligence dashboard" isOpen={open==="akili"} onToggle={()=>toggle("akili")}>
         <ChuoBullet title="🧭 Dira ya Biashara / Business Compass" body="Uwiano wa mapato dhidi ya gharama, umeandikwa kama '1:X'. X chini ya 1 = unapoteza pesa. X karibu 1 = unavunja sawa. X zaidi ya lengo lako = umefikia lengo. Kadi ya 'Jumla' inajumuisha mishahara; 'Bila Wafanyakazi' haijumuishi. Bonyeza 'Lengo Lako' chini ya kadi kuweka lengo lako mwenyewe (mfano 1:3) — utaonekana umefikia lengo pale uwiano utakapopanda zaidi ya namba hiyo. Hii HAIFICHWI kwenye Presenter Mode kwa sababu ni uwiano tu, si namba halisi. / The revenue-to-cost ratio, shown as '1:X'. X below 1 = losing money. X near 1 = breaking even. X above your target = target reached. The 'Full' card includes payroll; 'Excluding Staff' doesn't. Tap 'Your Target' under the card to set your own goal (e.g. 1:3) — you'll be marked as having reached target once the ratio climbs past that number. This is NEVER hidden by Presenter Mode since it's just a ratio, not a real figure." />
         <ChuoBullet title="Afya ya Biashara / Business Health" body="Alama ya 0-100 inayoonyesha jinsi biashara inavyofanya vizuri kwa ujumla (mauzo, faida, aina mbalimbali za bidhaa). / A 0-100 score showing overall business performance (sales, profit, item variety)." />
-        <ChuoBullet title="Mwenendo wa Mauzo / Revenue Trend" body="Chati inafuata kipindi ulichochagua juu (Siku 30/Mwezi Huu/Muda Wote/Chagua Tarehe) — kama kipindi ni kirefu (zaidi ya siku 60), inaonyesha kwa wiki badala ya siku ili ibaki rahisi kusoma. GUSA NA BURUTA kidole chako juu ya chati kuona tarehe na kiasi halisi. / The chart follows whichever period you selected above (30 Days/This Month/All-Time/Custom) — if the period is long (over 60 days), it shows weekly points instead of daily so it stays readable. TOUCH AND DRAG your finger across the chart to see the exact date and revenue for any point." />
+        <ChuoBullet title="Mwenendo wa Mauzo / Revenue Trend" body="Chati inafuata kipindi ulichochagua juu (Siku 30/Wiki Hii/Siku 7/Mwezi Huu/Mwezi Uliopita/Muda Wote/Chagua Tarehe) — kama kipindi ni kirefu (zaidi ya siku 60), inaonyesha kwa wiki badala ya siku ili ibaki rahisi kusoma. GUSA NA BURUTA kidole chako juu ya chati kuona tarehe na kiasi halisi. / The chart follows whichever period you selected above (30 Days/This Month/All-Time/Custom) — if the period is long (over 60 days), it shows weekly points instead of daily so it stays readable. TOUCH AND DRAG your finger across the chart to see the exact date and revenue for any point." />
         <ChuoBullet title="Wiki 7 / Siku 6 za Kazi Toggle" body="Bonyeza kitufe cha 'Wiki 7 / Siku 6' juu ya Mwenendo wa Mauzo. Ikiwa una siku ya kufungwa (mfano Jumapili), chagua 'Siku 6 za Kazi' ili siku hiyo isionekane 'mbaya' isivyo kweli — inaondolewa kabisa kwenye wastani na chati. WIKI INAANZA JUMAMOSI (Jumamosi hadi Ijumaa) — 'Wiki Hii' na malengo ya wiki yanaanzia Jumamosi. / Tap the 'Full Week / 6 Operating Days' button above Revenue Trend. If you have a closed day (e.g. Sunday), choose '6 Operating Days' so that day doesn't falsely show as 'bad' — it's fully excluded from the average and chart." />
-        <ChuoBullet title="Utabiri wa Stoki / Stock Forecast" body="Kinaonyesha siku ngapi zimebaki kabla stoki haijaisha, kulingana na kasi ya mauzo. Nyekundu = dharura, Dhahabu = tahadhari, Kijani = salama. / Shows days remaining before stock runs out, based on sales pace. Red = urgent, Gold = caution, Green = safe." />
-        <ChuoBullet title="Chagua Idadi / Choose How Many" body="Kwenye Bidhaa Bora, Bidhaa Zisizouzwa, Utabiri wa Stoki, na Kishauri cha Faida, unaweza kuchagua uonyeshe ngapi (5, 10, 20, au Zote) kwa kubonyeza vitufe hivyo juu ya kila sehemu. / On Top Items, Slow-Moving Items, Stock Forecast, and Margin Advisor, you can choose how many to show (5, 10, 20, or All) by tapping the buttons above each section." />
+        <ChuoBullet title="Utabiri wa Akiba ya Bidhaa / Stock Forecast" body="Kinaonyesha siku ngapi zimebaki kabla bidhaa hazijaisha, kulingana na kasi ya mauzo. Nyekundu = dharura, Dhahabu = tahadhari, Kijani = salama. / Shows days remaining before stock runs out, based on sales pace. Red = urgent, Gold = caution, Green = safe." />
+        <ChuoBullet title="Chagua Idadi / Choose How Many" body="Kwenye Bidhaa Bora, Bidhaa Zisizouzwa, Utabiri wa Akiba ya Bidhaa, na Kishauri cha Faida, unaweza kuchagua uonyeshe ngapi (5, 10, 20, au Zote) kwa kubonyeza vitufe hivyo juu ya kila sehemu. / On Top Items, Slow-Moving Items, Stock Forecast, and Margin Advisor, you can choose how many to show (5, 10, 20, or All) by tapping the buttons above each section." />
         <ChuoBullet title="Kishauri cha Faida / Margin Advisor" body="Kinaonyesha gharama zinazokula mauzo yako zaidi (mfano: malighafi, umeme, kodi) na hatua halisi za kuchukua kwa kila moja — si maelezo tu, bali ushauri wa kufanya nini. Pia kinaonyesha ni asilimia ngapi ya gharama kubwa zaidi unahitaji kupunguza ili kufikia lengo lako la Dira ya Biashara. / Shows which cost categories are eating your revenue most (e.g. ingredients, electricity, rent) and concrete steps for each — not just facts, but what to actually do. Also shows exactly what % cut to your biggest cost category would hit your Business Compass target." />
         <ChuoBullet title="Siku na Saa Bora / Best Day & Hour" body="Inaonyesha siku ya wiki na saa inayouza zaidi — msaada wa kupanga zamu za wafanyakazi. / Shows your best-selling weekday and hour — useful for staff scheduling." />
         <ChuoBullet title="Bidhaa Zisizouzwa / Slow-Moving Items" body="Bidhaa ambazo hazijauzwa kwa siku 14+ zinaonekana hapa na alama nyekundu ⚠️. / Items unsold for 14+ days appear here flagged with a red ⚠️." />
         <ChuoBullet title="Top Items — 🔥❄️🌤️" body="🔥 = bidhaa inayouzwa sana, ❄️ = polepole, 🌤️ = wastani. Inategemea mauzo ya siku 30 ukilinganisha na bidhaa bora. / 🔥 = hot seller, ❄️ = slow, 🌤️ = average — based on 30-day sales relative to your top item." />
         <ChuoBullet title="Wateja wa Kudumu / Repeat Customers (kwenye Maagizo)" body="Wateja walioagiza mara 2+ wanaonekana kwenye tabu ya Maagizo, wamepangwa kwa idadi ya maagizo. / Customers who've ordered 2+ times appear in the Maagizo tab, ranked by order count." />
-        <ChuoBullet title="Tuma Ripoti ya Akili / Send Analytics Report" body="Kinatuma muhtasari wa afya ya biashara, bidhaa bora, siku bora, na maonyo ya stoki/bidhaa polepole kupitia WhatsApp. / Sends a summary of business health, top items, best day, and stock/slow-item warnings via WhatsApp." />
+        <ChuoBullet title="Tuma Ripoti ya Akili / Send Analytics Report" body="Kinatuma muhtasari wa afya ya biashara, bidhaa bora, siku bora, na tahadhari za bidhaa chache au zinazouzwa polepole kupitia WhatsApp. / Sends a summary of business health, top items, best day, and stock/slow-item warnings via WhatsApp." />
       </ChuoSection>
 
       <ChuoSection icon="🍽️" color={t.gold} titleSw="Menyu / Menu" titleEn="Prices, stock, and custom items" isOpen={open==="menyu"} onToggle={()=>toggle("menyu")}>
         <ChuoBullet title="Bei / Price (bonyeza namba)" body="Bonyeza bei ya bidhaa yoyote kuibadilisha — mabadiliko yanaonekana MARA MOJA kwenye tovuti ya wateja. / Tap any item's price to change it — updates appear INSTANTLY on the customer-facing website." />
         <ChuoBullet title="IPO / IMEISHA (stock toggle)" body="Bonyeza kubadilisha kama bidhaa ipo au imeisha. Ikiisha, wateja wataona 'IMEISHA' na hawawezi kuagiza. / Tap to toggle in-stock/out-of-stock. When out, customers see 'IMEISHA' and can't order it." />
         <ChuoBullet title="Cost/unit — Gharama ya Kila Kimoja" body="Weka gharama ya kutengeneza bidhaa moja — hii inasaidia Akili kuhesabu faida halisi (margin). / Set the cost to make one unit — this helps Akili calculate true profit margins." />
-        <ChuoBullet title="Stoki/Stock (kiasi)" body="Weka idadi ya vitu ulivyonavyo sasa — Akili itakuonyesha siku ngapi zimebaki kabla havijaisha. / Enter how many units you currently have — Akili will show you days remaining before it runs out." />
+        <ChuoBullet title="Akiba ya bidhaa / Stock (count)" body="Weka idadi ya vitu ulivyonavyo sasa — Akili itakuonyesha siku ngapi zimebaki kabla havijaisha. / Enter how many units you currently have — Akili will show you days remaining before it runs out." />
         <ChuoBullet title="Bidhaa Mpya / Custom Items" body="Ongeza bidhaa mpya bila kuandika code — jaza jina, bei, picha (hiari), na sehemu — inaonekana kwenye tovuti mara moja. / Add new menu items without writing code — fill in name, price, photo (optional), and section — appears on the live website instantly." />
         <ChuoBullet title="📷 Kubadilisha Picha ya Chakula / Changing a dish photo" body="1) Bonyeza ✏️ Hariri kwenye bidhaa. 2) Bonyeza 'Pakia Picha / Upload photo' na chagua picha. 3) Subiri ujumbe wa kijani '✓ Picha imepakiwa'. 4) LAZIMA bonyeza 'Hifadhi / Save' — bila hapo picha haibadiliki. 5) Juu ya skrini itatokea kisanduku cha kijani (imehifadhiwa) au chekundu (imeshindikana — soma maneno yake). Picha mpya inaonekana kwenye tovuti ya wateja moja kwa moja, ikiwemo kwenye Vipendwa. / 1) Tap ✏️ Hariri on the item. 2) Tap 'Upload photo' and pick a picture. 3) Wait for the green '✓ Uploaded' message. 4) You MUST tap 'Save' — otherwise the photo does not change. 5) A green (saved) or red (failed — read its words) banner appears at the top. The new photo then shows on the customer website, including in Favorites." />
         <ChuoBullet title="Picha haipandi? / Photo will not upload?" body="Ujumbe mwekundu unaeleza sababu: 'Mtandao dhaifu' = jaribu tena; 'Simu haiwezi kusoma picha (HEIC)' = piga picha tena au chagua JPG/PNG; 'Hujaingia kama msimamizi' = toka na uingie tena. Picha ya uwazi (PNG) hupata mandhari nyeupe. / The red message tells you why: 'Weak network' = try again; 'Phone cannot read the picture (HEIC)' = retake it or pick a JPG/PNG; 'Not signed in as admin' = sign out and in again. Transparent PNGs get a white background." />
@@ -9309,7 +9290,7 @@ function ChuoTab() {
       </ChuoSection>
 
       <ChuoSection icon="☁️" color={t.bl} titleSw="Hifadhi / Backup" titleEn="Data backup & export" isOpen={open==="hifadhi"} onToggle={()=>toggle("hifadhi")}>
-        <ChuoBullet title="Download Backup / Pakua" body="Inapakua faili moja (.json) yenye kila kitu — bei, stoki, gharama, malengo, maagizo. Hifadhi mahali salama kila wiki. / Downloads one file (.json) with everything — prices, stock, costs, goals, orders. Save it somewhere safe weekly." />
+        <ChuoBullet title="Download Backup / Pakua" body="Inapakua faili moja (.json) yenye kila kitu — bei, akiba ya bidhaa, gharama, malengo, maagizo. Hifadhi mahali salama kila wiki. / Downloads one file (.json) with everything — prices, stock, costs, goals, orders. Save it somewhere safe weekly." />
         <ChuoBullet title="Mauzo CSV / Gharama CSV" body="Faili zinazofungua moja kwa moja kwenye Excel — nzuri kwa mhasibu wako. / Files that open directly in Excel — great for handing to your accountant." />
         <ChuoBullet title="Restore / Rejesha" body="Ukipoteza data, chagua faili la backup ulilopakua hapo awali kurejesha kila kitu. / If you lose data, select a previously downloaded backup file to restore everything." />
       </ChuoSection>
